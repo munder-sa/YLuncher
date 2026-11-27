@@ -99,7 +99,9 @@ final class Guard {
                         + "if [ -x /data/local/tmp/aameta ] && [ -r /data/local/tmp/aameta-watch.sh ] "
                         + "&& ! /system/bin/pgrep -f 'logcat -v raw -s [M]ediaInfo:D' >/dev/null; then "
                         // 背景に回すのは単純なコマンドだけ。{ } を背景に回すと外側の sh が adb の出力を握り、LocalAdb.shell が終わらない
-                        // adbd の cgroup に残ると ctl.stop adbd で init に一緒に終了させられるので、子を作る前にルートの cgroup へ移る
+                        // adbd の cgroup に残ると ctl.stop adbd で init に一緒に終了させられるので、子を作る前にルートの cgroup へ移る。
+                        // 子の中で移るだけだと、移る前に adbd が止まって殺される競合があった(11-27 の起動で発生)ので、このシェルごと先に移る
+                        + "echo $$ >/sys/fs/cgroup/cgroup.procs; "
                         + "/system/bin/nohup /system/bin/sh -c 'echo $$ >/sys/fs/cgroup/cgroup.procs; exec /system/bin/sh /data/local/tmp/aameta-watch.sh' "
                         + "</dev/null >/dev/null 2>&1 & fi; "
                         + "echo GUARD_ONESHOT_OK";
