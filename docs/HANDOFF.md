@@ -9,6 +9,7 @@
 - 副作用: 最初の試し撃ち(0x8001 のまま)で、DHU の State/Source が `STOPPED / tulip - EP` に上書きされた。純正は音声の開始/停止のときだけ再生状態を送るので、一時停止→再生では戻らない。つなぎ直しで戻るはず(未確認)。
 - 常駐: **ipv6guard v1.2(版3)** の起動時ワンショット(root)で、`/data/local/tmp/aameta` と `aameta-watch.sh` があり未起動なら watch を起動する。APK SHA-256 `e527b1fc…5a374a96`、GT8D に導入済み。落とし穴3つ(実機で確認して直した): ① `pgrep -f` が自分の `sh -c` の引数(パスを含む)に一致 → `logcat -v raw -s [M]ediaInfo:D` で判定 ② `{ … } … &` は外側の sh が adb の出力を握り `LocalAdb.shell` が終わらない → 単純コマンドだけ背景へ ③ adbd の cgroup(`/uid_0/pid_<adbd>`)に残ると `ctl.stop adbd` で消える → 起動直後に `/sys/fs/cgroup/cgroup.procs` へ移る。手動の試験で、すぐ戻る・二重起動しない・`ctl.restart adbd` 後も生存、を確認。**v1.2 で無線デバッグ OFF から再起動して確認(23:57)**: 起動時ワンショットで watch が起動(cgroup `0::/`)→ adbd 停止(`listen_addrs` 空)後も生存 → 再生で `send rc=0 why=cq5`、DHU に曲情報。
 - YouTube も MediaSession 経由で届く(曲名=動画名、アーティスト=チャンネル名、アルバムは空)。DHU の窓は文字列を Latin-1 で表示する(1バイト `é` は正しく、UTF-8 の `é` は `Ã©`)。日本語は DHU では原理的に化ける。実車で確認する。
+- **Source 欄は純正が固定で「YouTube Music」**(2026-11-27): `libSdAutoReverse.so` の `auto_reverse_audio_start` 付近に定数 `YouTube Music`(0x721cbb)、`sendMsgPlaybackStatus(const char* source, int state, bool, bool, bool, int)` は名前を引数で受ける。DHU では Apple Music 再生中も常に YouTube Music。ユーザー確認: 本物の Android Auto では車の実機にアプリ名が出る=車は Source を表示する。直すなら aameta から再生状態も実アプリ名で送る(状態を誤ると停止表示を作るので慎重に)。11-28 の実車確認の結果を見て判断。手順書は `docs/car-test-2026-11-28.md`。
 - 未確認: 別アーティスト・別アルバムへの曲送り(アプリの切り替えでは古いアルバムが残らないことを確認)、投影の切断→再接続、実車のメーター。
 
 ## Drive Mode Launcher を分割の行き先で開く (2026-11-19、**v2.3.10 正式版(版80)を GT8D に導入・push・GitHub Release 公開**)
