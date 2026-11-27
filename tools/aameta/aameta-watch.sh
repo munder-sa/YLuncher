@@ -3,7 +3,8 @@
 # MainAiBox は変わった項目だけ AT#CQ を送るが、ログの "reportMediaInfo duration=…" 行は毎回 4 項目そろっているので、それを保持する。
 # 使い方(root): sh aameta-watch.sh   (止めるときは kill。何も書き換えない)
 AAMETA=${AAMETA:-/data/local/tmp/aameta}
-have=0 sent_conn= src_key=
+have=0 sent_conn= src_key= last_st= last_pos=0
+POS_SEC=${POS_SEC:-1} # 再生中に再生位置を送り直す間隔(秒)。MainAiBox の isPlay 行が毎秒なので 1 で毎秒
 
 send_now() {
     out=$("$AAMETA" send "$title" "$artist" "$album" "$duration" 2>&1)
@@ -27,13 +28,20 @@ send_source() {
     com.amazon.mp3) name="Amazon Music" ;;
     *) name=${pkg##*.} ;; # shortcut: 表にないアプリはパッケージ名の末尾。増えたら表に足す
     esac
-    key="$name@$sent_conn@${st%% *}"
+    key="$name@$sent_conn"
     [ "$key" = "$src_key" ] && return
-    play=; [ "${st%% *}" = play ] && play=play
-    out=$("$AAMETA" source "$name" $play 2>&1)
+    out=$("$AAMETA" source "$name" 2>&1)
     rc=$?
     log -t AAMeta "source rc=$rc pkg=$pkg $out"
-    [ $rc -eq 0 ] && src_key=$key
+    [ $rc -eq 0 ] && src_key=$key && last_st= # 名前が変わったら次の isPlay の行で状態も送り直す
+}
+
+# 純正は再生の開始で STOPPED、停止で PAUSED を送るので止めてあり(aameta source)、状態と位置はここから送る
+send_state() {
+    out=$("$AAMETA" state "$1" "$2" 2>&1)
+    rc=$?
+    [ "$1" != "$last_st" ] && log -t AAMeta "state rc=$rc $out" # 位置だけの送り直しは記録しない
+    [ $rc -eq 0 ] && last_st=$1 && last_pos=$2
 }
 
 # -T 1: 起動前の古いログは使わない(前の曲が混ざらない)
@@ -51,5 +59,12 @@ logcat -v raw -s MediaInfo:D -T 1 | while IFS= read -r line; do
     "reportMediaInfo totalLen="*"sendCQCmd=false")
         # つなぎ直し・初回・前回送れなかったときだけ送る(毎秒は送らない)
         if [ $have -eq 1 ] && conn=$("$AAMETA" conn) && [ "$conn" != "$sent_conn" ]; then send_now reconnect; fi ;;
+    "reportMediaInfoCr"*"isPlay="*)
+        # 例: reportMediaInfoCr======== isPlay=true  position=44661(ミリ秒)。毎秒来る
+        pos=${line##*position=}; pos=$(( ${pos%%[!0-9]*}0 / 10000 ))
+        case "$line" in *isPlay=true*) st=2 ;; *) st=3 ;; esac
+        if [ "$st" != "$last_st" ] || [ $pos -lt $last_pos ] || { [ $st -eq 2 ] && [ $((pos - last_pos)) -ge $POS_SEC ]; }; then
+            send_state $st $pos
+        fi ;;
     esac
 done

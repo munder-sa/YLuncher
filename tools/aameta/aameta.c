@@ -5,13 +5,14 @@
  * ファイルシステムは一切書き換えない。ptrace で主スレッドを止め、sp より下の未使用スタックに文字列と引数を置き、
  * 関数を 1 回呼んでから、そのスタック領域とレジスタを元に戻して detach する。デーモンを再起動すれば痕跡は残らない。
  *
- * 使い方(root):  aameta status | conn | send <title> <artist> <album> <duration_ms> | source <name> [play]
+ * 使い方(root):  aameta status | conn | send <title> <artist> <album> <duration_ms> | source <name> | state <1|2|3> <seconds>
  *   status : 読み取りだけ(pid・endpoint・準備フラグ・チャネル)
  *   conn   : 準備済みなら "<pid>:<endpoint>" を出す(aameta-watch.sh がつなぎ直しを見分ける)。準備前は終了コード 1
  *   send   : 1 組を送る。"unKnow"(MainAiBox の空の印)は空文字列にする
- *   source : 純正が再生の開始/停止で送るアプリ名の定数 "YouTube Music" を <name>(ASCII 13 バイトまで)に書き換える。
- *            以後の開始/停止は正しい名前で出る(このプロセスの私有ページだけ。デーモンが入れ替われば元に戻る)。
- *            play を付けると、純正の再生開始と同じ引数で sendMsgPlaybackStatus を 1 回呼び、すぐ表示を直す
+ *   source : 純正のアプリ名の定数 "YouTube Music" を <name>(ASCII 13 バイトまで)に書き換え、純正の再生状態の送信 2 か所を止める
+ *            (純正は音声の開始で 1=STOPPED、停止で 3=PAUSED を送り、実際の再生と合わない)。このプロセスの私有ページだけで、
+ *            デーモンが入れ替われば元に戻る(watch がつなぎ直しでやり直す)
+ *   state  : 再生状態を送る。1=STOPPED 2=PLAYING 3=PAUSED(DHU で確認)、<seconds> は再生位置。アプリ名は今の定数
  * 前提: libSdAutoReverse.so が sha256 f2a665a8… の版(関数の先頭バイトを照合し、違えば何もしない)。
  *
  * ビルド: zig cc -target arm-linux-musleabihf -static -Os aameta.c -o aameta
@@ -46,6 +47,10 @@ static const uint8_t EXPECT_MSGID_INSN[4] = {0x48, 0xf2, 0x01, 0x01};
 static const char NEXT_STR[] = "send navi audio";
 #define STATUS_FUNC_OFF 0x2026dcu /* MediaPlaybackStatusEndpoint::sendMsgPlaybackStatus (Thumb) */
 static const uint8_t EXPECT_STATUS_PROLOGUE[8] = {0x2d, 0xe9, 0xf0, 0x4f, 0x03, 0xaf, 0x93, 0xb0};
+/* 純正の auto_reverse_audio_start / _stop の中の sendMsgPlaybackStatus 呼び出し(blx)。source で nop.w にする。戻り値は使われない */
+static const uint32_t STOCK_CALL_OFF[2] = {0x1f9988u, 0x1fa324u};
+static const uint8_t STOCK_CALL_BYTES[2][4] = {{0xda, 0xf7, 0xf4, 0xeb}, {0xd9, 0xf7, 0x26, 0xef}};
+static const uint8_t NOP_W[4] = {0xaf, 0xf3, 0x00, 0x80};
 #define RET_MAGIC 0xdead0000u
 #define MAX_STR 512
 #define SCRATCH 0x1000u           /* sp の下に使う領域(文字列 3×513 + 引数) */
@@ -79,6 +84,11 @@ static uint32_t find_base(pid_t pid) {
     return base;
 }
 
+static int stock_call_ok(pid_t p, uint32_t base, int i) {
+    uint8_t b[4];
+    return !memrd(p, base + STOCK_CALL_OFF[i], b, 4) && (!memcmp(b, STOCK_CALL_BYTES[i], 4) || !memcmp(b, NOP_W, 4));
+}
+
 /* 親と子の 2 つがある。endpoint が非 null のもの(接続を持つ子)を選ぶ。複数なら pid が大きい方 */
 static int find_target(target_t *t) {
     DIR *d = opendir("/proc");
@@ -104,7 +114,8 @@ static int find_target(target_t *t) {
         if (memrd(p, base + FUNC_OFF, pro, 8) || memcmp(pro, EXPECT_PROLOGUE, 8) ||
             memrd(p, base + MSGID_INSN_OFF, insn, 4) || memcmp(insn, EXPECT_MSGID_INSN, 4) ||
             memrd(p, base + STATUS_FUNC_OFF, spro, 8) || memcmp(spro, EXPECT_STATUS_PROLOGUE, 8) ||
-            memrd(p, base + SRC_STR_OFF + SRC_MAX + 1, next, sizeof next) || memcmp(next, NEXT_STR, sizeof next)) {
+            memrd(p, base + SRC_STR_OFF + SRC_MAX + 1, next, sizeof next) || memcmp(next, NEXT_STR, sizeof next) ||
+            !stock_call_ok(p, base, 0) || !stock_call_ok(p, base, 1)) {
             fprintf(stderr, "関数の先頭バイトが想定と違います(別の版のライブラリ)。何もしません\n");
             closedir(d);
             return -2;
@@ -148,7 +159,7 @@ static size_t clean(const char *s, char *out) {
 }
 
 /* strs: send のときは曲名・アーティスト・アルバム、source のときは strs[0] がアプリ名(call=0 なら書き換えだけ) */
-static int remote(const target_t *t, int is_source, int call, char *const strs[3], int duration_ms) {
+static int remote(const target_t *t, int is_source, int call, char *const strs[3], int duration_ms, uint32_t a2, uint32_t a6) {
     pid_t tid = t->pid;
     char path[64];
     snprintf(path, sizeof path, "/proc/%d/mem", tid);
@@ -181,17 +192,19 @@ static int remote(const target_t *t, int is_source, int call, char *const strs[3
         char name[SRC_MAX + 1] = {0}; /* 残りは NUL で埋める */
         strncpy(name, strs[0], SRC_MAX);
         if (pwrite(memfd, name, sizeof name, t->base + SRC_STR_OFF) != (ssize_t)sizeof name) { perror("アプリ名の書き換え"); goto restore_regs; }
+        for (int i = 0; i < 2; i++)
+            if (pwrite(memfd, NOP_W, 4, t->base + STOCK_CALL_OFF[i]) != 4) { perror("純正の送信の停止"); goto restore_regs; }
         if (!call) { rc = 0; goto restore_regs; }
     }
     if (pread(memfd, backup, SCRATCH, lo) != SCRATCH) { perror("スタックの退避"); goto restore_regs; }
     memset(img, 0, SCRATCH);
     if (is_source) {
-        /* 純正の再生開始(0x1f9978〜)と同じ: (ep, 名前, 1, 0, [0, 0, 1]) */
-        uint32_t stk[3] = {0, 0, 1};
+        /* (ep, 名前, 再生位置[秒], shuffle=0, [repeat=0, repeat_one=0, 状態])。並びは DHU で確認 */
+        uint32_t stk[3] = {0, 0, a6};
         memcpy(img, stk, sizeof stk);
         if (pwrite(memfd, img, SCRATCH, lo) != SCRATCH) { perror("スタックへの書き込み"); goto restore_mem; }
         w.r[1] = t->base + SRC_STR_OFF;
-        w.r[2] = 1;
+        w.r[2] = a2;
         w.r[3] = 0;
         goto do_call;
     }
@@ -233,7 +246,7 @@ restore_regs:
 }
 
 static int usage(const char *a0) {
-    fprintf(stderr, "usage: %s status | conn | send <title> <artist> <album> <duration_ms> | source <name> [play]\n", a0);
+    fprintf(stderr, "usage: %s status | conn | send <title> <artist> <album> <duration_ms> | source <name> | state <1|2|3> <seconds>\n", a0);
     return 2;
 }
 
@@ -242,9 +255,17 @@ int main(int argc, char **argv) {
     const char *mode = argv[1];
     int is_status = !strcmp(mode, "status"), is_conn = !strcmp(mode, "conn"), is_send = !strcmp(mode, "send");
     int is_source = !strcmp(mode, "source");
-    int play = is_source && argc == 4 && !strcmp(argv[3], "play");
+    int is_state = !strcmp(mode, "state");
+    long st = 0, sec = 0;
+    if (is_state) {
+        char *e1, *e2;
+        if (argc != 4) return usage(argv[0]);
+        st = strtol(argv[2], &e1, 10);
+        sec = strtol(argv[3], &e2, 10);
+        if (*e1 || *e2 || !*argv[2] || !*argv[3] || st < 1 || st > 3 || sec < 0 || sec > 0x7fffffffL) return usage(argv[0]);
+    }
     if (!(is_status && argc == 2) && !(is_conn && argc == 2) && !(is_send && argc == 6) &&
-        !(is_source && (argc == 3 || play))) return usage(argv[0]);
+        !(is_source && argc == 3) && !is_state) return usage(argv[0]);
     if (is_source) { /* 定数の場所に入る ASCII だけ(車の表示に出る短い名前) */
         if (!*argv[2]) return usage(argv[0]);
         for (const char *c = argv[2]; *c; c++) if (*c < 0x20 || *c > 0x7e) return usage(argv[0]);
@@ -268,11 +289,19 @@ int main(int argc, char **argv) {
     if (is_conn) { printf("%d:%08x\n", t.pid, t.ep); return 0; }
 
     if (is_source) {
-        if (remote(&t, 1, play, argv + 2, 0)) return 1;
-        printf("source=%.13s%s\n", argv[2], play ? " (status sent)" : "");
+        if (remote(&t, 1, 0, argv + 2, 0, 0, 0)) return 1;
+        printf("source=%.13s\n", argv[2]);
         return 0;
     }
-    if (remote(&t, 0, 1, argv + 2, (int)dur)) return 1;
+    if (is_state) { /* 名前は今の定数をそのまま書き直す(純正の送信の停止も兼ねる) */
+        char cur[SRC_MAX + 1] = {0};
+        if (memrd(t.pid, t.base + SRC_STR_OFF, cur, SRC_MAX)) return 1;
+        char *v[3] = {cur, NULL, NULL};
+        if (remote(&t, 1, 1, v, 0, (uint32_t)sec, (uint32_t)st)) return 1;
+        printf("state=%ld seconds=%ld source=%s\n", st, sec, cur);
+        return 0;
+    }
+    if (remote(&t, 0, 1, argv + 2, (int)dur, 0, 0)) return 1;
     printf("sent title=%s artist=%s album=%s duration_ms=%ld\n", argv[2], argv[3], argv[4], dur);
     return 0;
 }
