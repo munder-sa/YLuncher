@@ -1,0 +1,4 @@
+write app/src/main/java/com/gt8d/launcher/edge/EdgeGesture.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/test/java/com/gt8d/launcher/edge/EdgeGestureTest.kt
+command /home/munde/tools/gradle-run.sh :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.gt8d.launcher.edge.*'
