@@ -411,6 +411,7 @@ object AppGraph {
                 EdgeAction.Next -> runner.next()
                 EdgeAction.Prev -> runner.prev()
                 EdgeAction.Home -> runner.home()
+                EdgeAction.Car -> if (bridge.carHomeAvailable) bridge.switchToCarScreen()
                 EdgeAction.None -> Unit
             }
         }

@@ -41,6 +41,55 @@ class EdgeGestureTest {
     }
 
     @Test
+    fun classify_verticalSwipeOnEitherSide_isCar() {
+        for (side in listOf(Side.Left, Side.Right)) {
+            for (dy in listOf(-64f, 64f)) {
+                val action = EdgeGesture.classify(
+                    side = side,
+                    downX = dp(8f),
+                    downY = dp(100f),
+                    upX = dp(12f),
+                    upY = dp(100f + dy),
+                    durationMs = 200L,
+                    longPressMs = longPressMs,
+                    density = density,
+                )
+                assertEquals("side=$side, dy=$dy", EdgeAction.Car, action)
+            }
+        }
+    }
+
+    @Test
+    fun classify_vertical63dpAtDoubleDensity_isNone() {
+        val action = EdgeGesture.classify(
+            side = Side.Left,
+            downX = 0f,
+            downY = 0f,
+            upX = 0f,
+            upY = 126f,
+            durationMs = 200L,
+            longPressMs = longPressMs,
+            density = 2f,
+        )
+        assertEquals(EdgeAction.None, action)
+    }
+
+    @Test
+    fun classify_horizontalMovementAtHalfVerticalDistance_isNone() {
+        val action = EdgeGesture.classify(
+            side = Side.Right,
+            downX = dp(1000f),
+            downY = dp(100f),
+            upX = dp(968f),
+            upY = dp(164f),
+            durationMs = 200L,
+            longPressMs = longPressMs,
+            density = density,
+        )
+        assertEquals(EdgeAction.None, action)
+    }
+
+    @Test
     fun classify_longPress_isHome() {
         val action = EdgeGesture.classify(
             side = Side.Left,
