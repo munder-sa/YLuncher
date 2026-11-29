@@ -1,0 +1,6 @@
+write app/src/main/java/com/gt8d/launcher/ui/home/WeatherBadge.kt
+write app/src/main/res/xml/apple_music_backup_rules.xml
+write app/src/main/res/xml/apple_music_data_extraction_rules.xml
+write app/src/test/java/com/gt8d/launcher/ui/home/WeatherBadgeTest.kt(クレジットの文言と
+write app/src/test/java/com/gt8d/launcher/ui/layout/LayoutMatrixTest.kt(必要なら)
+command /home/munde/tools/gradle-run.sh :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.*'
