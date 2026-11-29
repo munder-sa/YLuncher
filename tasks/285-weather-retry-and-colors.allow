@@ -1,0 +1,5 @@
+write app/src/main/java/com/gt8d/launcher/weather/WeatherRepository.kt
+write app/src/main/java/com/gt8d/launcher/settings/WeatherScreen.kt
+write app/src/test/java/com/gt8d/launcher/weather/WeatherRepositoryTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/WeatherScreenTest.kt
+command /home/munde/tools/gradle-run.sh :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.gt8d.launcher.weather.*' --tests 'com.gt8d.launcher.settings.*'
