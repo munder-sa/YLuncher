@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホームと分割パネルの寸法比較 | YLuncher</title>
+<style>
+  html { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #192823; background: #f5f5ef; font: 16px/1.55 Roboto, "Noto Sans JP", sans-serif; }
+  main { max-width: 1232px; margin: auto; padding: 40px clamp(14px, 4vw, 56px) 60px; }
+  header, .figure-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 24px; }
+  header { padding-bottom: 20px; border-bottom: 1px solid #9ea8a2; }
+  h1, h2, h3, p, figure, dl, dd { margin: 0; }
+  h1 { font-size: clamp(25px, 4vw, 42px); letter-spacing: -.04em; }
+  h2 { font-size: 24px; }
+  h3 { font-size: 19px; }
+  header p, dt { color: #526158; }
+  nav { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 10px 0; background: #f5f5ef; border-bottom: 1px solid #c4cbc4; }
+  nav a { flex: 1; display: grid; place-items: center; min-height: 44px; text-decoration: none; border-radius: 6px; color: #253c31; font-weight: 650; text-align: center; }
+  nav a[aria-current] { background: #223e32; color: #fff; }
+  nav a:hover, .figure-head a:hover { text-decoration: underline; }
+  a:focus-visible { outline: 3px solid #077c4c; outline-offset: 2px; }
+  article { padding-top: 24px; }
+  article > p { margin-top: 4px; }
+  figure { margin-top: 24px; }
+  .figure-head { margin-bottom: 6px; }
+  .figure-head a { color: #395746; font-size: 14px; }
+  .viewport { position: relative; width: 100%; aspect-ratio: 1920/954; overflow: hidden; background: #101016; }
+  figcaption { padding: 10px 0 14px; border-bottom: 1px solid #c4cbc4; }
+  .fit { font-weight: 700; color: #235a3f; }
+  .short { color: #953c22; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 8px 16px; margin-top: 8px; }
+  dt { font-size: 12px; }
+  dd { font-size: 14px; }
+  @media (max-width: 600px) {
+    main { padding-top: 16px; }
+    nav a { font-size: 14px; }
+    h2 { font-size: 20px; }
+    dl { grid-template-columns: 1fr 1fr; }
+  }
+
+  .screen {
+    position: absolute; inset: 0 auto auto 0; width: 1920px; height: 954px; overflow: hidden;
+    transform: scale(var(--scale)); transform-origin: top left;
+    background: linear-gradient(#101016, #0a0a0e); color: white;
+    font: var(--body)/1.21 Roboto, "Noto Sans JP", sans-serif; color-scheme: dark;
+    --surface: #17171d; --player: #2e2e38; --muted: #b0b0bb;
+  }
+  .home-layout { height: 100%; margin: 0 24px; padding: var(--homePad); display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--playerWidth) var(--dockWidth);
+    grid-template-rows: minmax(0, 1fr) var(--shelfCell); gap: var(--homeGap); }
+  .home-stack, .panel-stack { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+  .home-stack { gap: var(--homeGap); }
+  .clock-line { display: flex; align-items: baseline; gap: calc(24 * var(--dp)); }
+  .clock { font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.17; white-space: nowrap; }
+  .home-stack .clock { font-size: var(--homeClock); }
+  .date { font-size: var(--date); color: var(--muted); white-space: nowrap; }
+  .cards { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cardGap); }
+  .set-card { height: var(--card); min-width: 0; display: flex; align-items: center; padding-inline: var(--cardPad);
+    border-radius: var(--radius); background: var(--surface); }
+  .set-card .number { width: calc(24 * var(--dp)); flex: none; text-align: center; margin-right: var(--numberGap); color: var(--muted); }
+  .set-card .picture { width: var(--setIcon); margin-right: calc(4 * var(--dp)); }
+  .names { min-width: 0; margin-left: var(--nameGap); }
+  .names span, .song, .artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .add-set { justify-content: center; color: var(--muted); border: var(--dp) solid #454550; background: transparent; }
+  .shelf { grid-row: 2; display: flex; gap: var(--shelfGap); min-width: 0; overflow: hidden; }
+  .shelf .cell { width: var(--shelfCell); height: var(--shelfCell); }
+  .shelf .picture { width: var(--shelfIcon); }
+  .cell { flex: none; display: grid; place-items: center; }
+  .picture { display: inline-block; flex: none; aspect-ratio: 1; vertical-align: middle; border-radius: 24%; background-repeat: no-repeat; }
+  .picture.flat { border-radius: 0; }
+  .picture.list { filter: invert(1); mix-blend-mode: screen; }
+  .tile, .add-app { display: grid; place-items: center; font-style: normal; }
+  .add-app { background: var(--player); color: white; }
+  .home-player { grid-column: 2; grid-row: 1 / 3; min-width: 0; border-radius: var(--radius);
+    background: var(--player); padding: var(--playerPad); }
+  .idle-head, .media-head { display: flex; align-items: center; }
+  .idle-head { gap: calc(16 * var(--dp)); }
+  .idle-head .picture { width: var(--mediaArt); border-radius: 24%; }
+  .idle-note, .artist { color: var(--muted); }
+  .open-music { display: inline-grid; place-items: center; max-width: 100%; min-height: var(--control); margin-top: calc(24 * var(--dp)); padding: 0 calc(22 * var(--dp));
+    border: calc(2 * var(--dp)) solid white; border-radius: 1000px; font-weight: 600; }
+  .home-layout .dock { grid-column: 3; grid-row: 1 / 3; margin-block: calc(var(--dockHomePad) - var(--homePad)); }
+  .dock { display: flex; flex-direction: column; gap: var(--groupGap); width: var(--dockWidth); min-height: 0; }
+  .status, .actions { background: var(--surface); border-radius: calc(16 * var(--dp)); }
+  .status { height: var(--statusHeight); flex: none; display: flex; flex-direction: column; justify-content: center; gap: var(--statusGap); }
+  .status-row { height: var(--statusRow); display: flex; gap: calc(5 * var(--dp)); align-items: center; justify-content: center; font-size: calc(16 * var(--dp)); font-weight: 700; }
+  .status-row .picture { width: var(--statusIcon); }
+  .actions { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(var(--dockCols), var(--dockTouch));
+    grid-auto-rows: var(--dockTouch); gap: var(--dockGap); justify-content: center; align-content: start; }
+  .actions .picture { width: var(--dockIcon); }
+  .actions .utility { width: var(--utilityIcon); }
+  .handle { position: absolute; top: 429px; height: 96px; width: 4px; border-radius: 4px; background: #909098; opacity: .45; }
+  .handle.left { left: 12px; } .handle.right { right: 12px; }
+  .external-app { position: absolute; inset: 0 auto 0 0; width: 1167px; background: url("current-split.png") left top / 1920px 954px no-repeat; }
+  .split-layout { margin: 0 24px 0 1167px; height: 100%; padding: var(--panelPad); display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--dockWidth); gap: var(--panelGap); }
+  .split-layout .dock { margin-block: calc(var(--dockPanelPad) - var(--panelPad)); }
+  .panel-stack { gap: var(--panelGap); }
+  .panel-stack .clock { font-size: var(--panelClock); }
+  .segment { display: flex; flex: none; padding: calc(4 * var(--dp)); gap: calc(4 * var(--dp)); border-radius: 1000px; background: var(--surface); }
+  .segment span { flex: 1; height: var(--segmentTouch); display: grid; place-content: center; grid-auto-flow: column; align-items: center; gap: calc(8 * var(--dp)); border-radius: inherit; }
+  .segment .selected { background: white; color: #0b0b0f; font-weight: bold; }
+  .segment .picture { width: calc(24 * var(--dp)); }
+  .media { padding: var(--mediaPad); flex: none; border-radius: var(--radius); background: linear-gradient(120deg, #103851, #50330c); }
+  .media-head { gap: var(--mediaGap); }
+  .media-head > .picture { width: var(--mediaArt); border-radius: calc(8 * var(--dp)); }
+  .track { min-width: 0; flex: 1; }
+  .song { font-size: var(--title); font-weight: 700; }
+  .favorite, .transport span { width: var(--control); height: var(--control); flex: none; display: grid; place-items: center; font-size: var(--controlIcon); }
+  .seek { height: var(--seek); display: flex; align-items: center; gap: calc(6 * var(--dp)); }
+  .seek::before { content: ""; background: white; width: calc(4 * var(--dp)); height: calc(44 * var(--dp)); border-radius: 6px; }
+  .seek::after { content: ""; background: #ffffff40; flex: 1; height: calc(16 * var(--dp)); border-radius: 4px 16px 16px 4px; }
+  .times, .transport { display: flex; justify-content: space-between; }
+  .transport { justify-content: center; gap: calc(8 * var(--dp)); }
+  .transport .play { background: white; color: #0b0b0f; border-radius: 50%; }
+  .skip::before { content: ""; width: .56em; height: .52em; background: white;
+    clip-path: polygon(0 0, 12% 0, 12% 48%, 100% 0, 100% 100%, 12% 52%, 12% 100%, 0 100%); }
+  .next::before { transform: rotate(180deg); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, var(--gridCell)); grid-auto-rows: var(--gridCell); gap: var(--gridGap);
+    height: calc(2 * var(--gridCell) + var(--gridGap)); overflow: hidden; flex: none; align-content: start; }
+  .grid .picture { width: var(--gridIcon); }
+  .dots { display: flex; justify-content: center; align-items: center; gap: calc(8 * var(--dp)); height: calc(24 * var(--dp)); flex: none; }
+  .dots i { border-radius: 50%; width: calc(8 * var(--dp)); height: calc(8 * var(--dp)); background: white; }
+  .dots i + i { opacity: .4; }
+  .c .shelf { grid-column: 1 / 3; }
+  .c .home-player { grid-row: 1; }
+</style>
+<main>
+  <header><h1>ホームと分割パネルの寸法比較</h1><p>RAV4 · GT8D　1920 × 954 px / 238 dpi</p></header>
+  <nav aria-label="比較する案">
+    <a href="#current">現状</a><a href="#a">A 比例縮小</a><a href="#b">B 重点縮小</a><a href="#c">C 再配置</a>
+  </nav>
+  <noscript>このモックの寸法表示には JavaScript を使用します。</noscript>
+  <div id="studies"></div>
+</main>
+<script>
+  const dpiScale = 238 / 160;
+  const base = {
+    homePad: 16, homeGap: 16, panelPad: 8, panelGap: 8,
+    dockHomePad: 16, dockPanelPad: 8, dockWidth: 88, dockTouch: 72, dockIcon: 64, utilityIcon: 32,
+    dockGap: 4, groupGap: 8, statusRow: 36, statusGap: 8, statusIcon: 30,
+    card: 104, setIcon: 48, cardGap: 24, cardPad: 16, numberGap: 12, nameGap: 12, radius: 24,
+    shelfCell: 96, shelfIcon: 96, shelfGap: 24, gridCell: 88, gridIcon: 64, gridGap: 8,
+    body: 20, title: 20, date: 32, homeClock: 114, panelClock: 96, homeLimit: 150, panelLimit: 96,
+    playerWidth: (1920 - 48) / dpiScale / 3, playerPad: 40, mediaPad: 8, mediaGap: 12,
+    mediaArt: 72, control: 72, controlIcon: 36, seek: 72, segmentTouch: 72
+  };
+  const studies = [
+    { id: "current", title: "現状", note: "両画面でセット追加の下に「アプリ一覧」が続く。初期位置では見えない。", sizes: base },
+    { id: "a", title: "A　全体を約 0.9 倍にする", note: "車側の 213 dpi に近い比率。本文は 20sp を保ち、ドックの段間を 2dp に詰める。",
+      sizes: { ...base, homePad: 14, homeGap: 14, panelPad: 7, panelGap: 7, dockHomePad: 14, dockPanelPad: 7,
+        dockWidth: 80, dockTouch: 64, dockIcon: 58, utilityIcon: 28, dockGap: 2, groupGap: 7,
+        statusRow: 32, statusGap: 8, statusIcon: 26, card: 94, setIcon: 44, cardGap: 22, cardPad: 14,
+        numberGap: 10, nameGap: 10, radius: 22, shelfCell: 86, shelfIcon: 86, shelfGap: 22, gridCell: 80,
+        gridIcon: 58, gridGap: 7, date: 28, homeClock: 102, panelClock: 86, homeLimit: 134, panelLimit: 86,
+        playerPad: 36, mediaPad: 7, mediaGap: 10, mediaArt: 64, control: 64, controlIcon: 32, seek: 64, segmentTouch: 64 } },
+    { id: "b", title: "B　時計とメディアを保ち、アイコンを小さくする", note: "推奨。ドックは 72dp 角の押下領域を縦につなぎ、48dp の絵柄を中央に置く。",
+      sizes: { ...base, homePad: 12, homeGap: 12, dockHomePad: 4, dockPanelPad: 4, dockWidth: 76,
+        dockIcon: 48, dockGap: 0, groupGap: 4, statusRow: 22, statusGap: 0, statusIcon: 20,
+        card: 96, cardGap: 16, setIcon: 44, shelfCell: 76, shelfIcon: 64, shelfGap: 12, gridCell: 80, gridIcon: 56 } },
+    { id: "c", title: "C　ドックを2列にして、下のアプリ列を広げる", note: "ドックは 76dp 角の4段。ホームではメディアの下までアプリを並べ、分割では格子が3列になる。",
+      sizes: { ...base, homePad: 24, homeGap: 12, panelPad: 24, panelGap: 12, dockHomePad: 24, dockPanelPad: 24,
+        dockWidth: 176, dockTouch: 76, dockIcon: 52, dockGap: 24, statusRow: 26, statusGap: 4, statusIcon: 24,
+        card: 80, cardGap: 12, setIcon: 40, cardPad: 12, numberGap: 8, nameGap: 8, radius: 20,
+        shelfCell: 76, shelfIcon: 56, shelfGap: 12, gridCell: 76, gridIcon: 56, title: 24,
+        date: 28, homeClock: 88, panelClock: 72, homeLimit: 112, panelLimit: 72, playerWidth: 320, playerPad: 24,
+        mediaPad: 6, mediaGap: 8 } }
+  ];
+
+  // 実機 PNG の原寸座標。絵柄だけを切り出し、背景と押下枠は各案の寸法で描く。
+  const crops = {
+    car: ["split",1197,733,94], music: ["home",227,787,143], drive: ["home",406,787,143],
+    youtube: ["home",585,787,143], audio: ["home",764,787,143],
+    tver: ["home",126,479,71], movi: ["home",1759,388,95],
+    system: ["home",1759,500,95], settings: ["home",1759,613,95], maps: ["split",1771,375,95],
+    panel: ["home",203,288,71], home: ["home",1783,750,48], addSet: ["home",1783,863,48],
+    list: ["split",1252,233,36], segmentSet: ["split",1529,230,41], art: ["split",1191,334,107],
+    signal: ["home",1765,30,44], wifi: ["home",1756,94,45], bt: ["home",1812,94,45]
+  };
+  // 2行目が画像下端にかかる DMM と Netflix は、見えるラベルを同色のタイルに載せる。
+  const tiles = { dmm: ["DMM", "#fafafa", "#181818"], netflix: ["N", "#121212", "#f20f26"] };
+  function picture(key, extra = "") {
+    if (tiles[key]) {
+      const [label, bg, fg] = tiles[key];
+      return `<b class="picture tile ${extra}" style="background:${bg};color:${fg}">${label}</b>`;
+    }
+    if (key === "add") return '<i class="picture add-app">＋</i>';
+    const [source, x, y, side] = crops[key];
+    const size = `${1920 / side * 100}% ${954 / side * 100}%`;
+    const position = `${x / (1920 - side) * 100}% ${y / (954 - side) * 100}%`;
+    return `<i class="picture ${extra}" style="background-image:url('current-${source}.png');background-size:${size};background-position:${position}"></i>`;
+  }
+  const apps = ["car", "music", "drive", "youtube", "audio", "dmm", "netflix", "tver", "add"];
+  const sets = [["youtube","panel"], ["music","drive"], ["tver","panel"], ["drive","panel"], ["youtube","movi"]];
+  const names = { youtube: "YouTube Morphe", panel: "パネル", music: "Apple Music", drive: "Drive Mode Launcher", tver: "TVer", movi: "moviLink" };
+  function dock(split) {
+    const pinned = split ? ["youtube","music","maps","movi","settings"] : ["youtube","music","movi","system","settings"];
+    const keys = [...pinned, "home", "addSet", "list"];
+    return `<div class="dock"><div class="status">
+      <div class="status-row">${picture("signal","flat")}5G</div>
+      <div class="status-row">${picture("wifi","flat")}${picture("bt","flat")}</div></div>
+      <div class="actions">${keys.map((key, i) => `<div class="cell">${picture(key, i < 5 ? "" : `flat utility ${key}`)}</div>`).join("")}</div></div>`;
+  }
+  function cells(keys) { return keys.map(key => `<div class="cell">${picture(key)}</div>`).join(""); }
+  function home() {
+    const cards = sets.map(([left, right], i) => `<div class="set-card"><span class="number">${i + 1}</span>
+      ${picture(left)}${picture(right)}<div class="names"><span>${names[left]}</span><span>${names[right]}</span></div></div>`);
+    return `<div class="home-layout"><div class="home-stack">
+      <div class="clock-line"><b class="clock">15:10</b><span class="date">11月29日(日)</span></div>
+      <div class="cards">${cards.join("")}<div class="set-card add-set">＋ セットを追加</div></div></div>
+      <div class="shelf">${cells(apps)}</div><div class="home-player"><div class="idle-head">${picture("music")}
+      <div>Apple Music<div class="idle-note">再生情報はありません</div></div></div>
+      <div class="open-music">Apple Musicを開く</div></div>${dock(false)}</div><i class="handle left"></i>`;
+  }
+  function split() {
+    return `<div class="external-app"></div><div class="split-layout"><div class="panel-stack"><b class="clock">15:11</b>
+      <div class="segment"><span class="selected">${picture("list","flat")}アプリ</span><span>${picture("segmentSet","flat")}セット</span></div>
+      <div class="media"><div class="media-head">${picture("art")}<div class="track"><b class="song">You Wonder Why</b><span class="artist">DYGL</span></div><div class="favorite">☆</div></div>
+      <div class="seek"></div><div class="times"><span>0:00</span><span>-2:57</span></div>
+      <div class="transport"><span class="skip"></span><span class="play">▶</span><span class="skip next"></span></div></div>
+      <div class="grid">${cells(apps)}</div><div class="dots"><i></i><i></i></div></div>${dock(true)}</div>`;
+  }
+  function figure(study, isSplit) {
+    const s = study.sizes;
+    const mode = isSplit ? "分割パネル" : "ホーム";
+    const cols = study.id === "c" ? 2 : 1;
+    const rows = 8 / cols;
+    const statusHeight = 2 * s.statusRow + s.statusGap;
+    const pad = isSplit ? s.dockPanelPad : s.dockHomePad;
+    const height = 2 * pad + statusHeight + s.groupGap + rows * s.dockTouch + (rows - 1) * s.dockGap;
+    const remaining = 954 - height * dpiScale;
+    const fit = remaining >= 0 ? "一覧まで表示" : "一覧が枠外";
+    const vars = Object.entries({ ...s, statusHeight }).map(([k, v]) => `--${k}:${v * dpiScale}px`).join(";");
+    const metrics = [
+      ["ドック幅 / 絵柄 / 押下", `${s.dockWidth} / ${s.dockIcon} / ${s.dockTouch} dp`],
+      ["状態枠 / 群間 / 項目間", `${statusHeight} / ${s.groupGap} / ${s.dockGap} dp`],
+      [isSplit ? "格子の絵柄 / セル / 間隔" : "下列の絵柄 / セル / 間隔",
+        isSplit ? `${s.gridIcon} / ${s.gridCell} / ${s.gridGap} dp` : `${s.shelfIcon} / ${s.shelfCell} / ${s.shelfGap} dp`],
+      [isSplit ? "メディア高 / 操作高" : "セット高 / ペアの絵柄",
+        isSplit ? `約 ${2 * s.mediaPad + s.mediaArt + s.seek + 24 + s.control} / ${s.control} dp` : `${s.card} / ${s.setIcon} dp`],
+      [isSplit ? "本文 / 曲名" : "本文 / 日付", `${s.body} / ${isSplit ? s.title : s.date} sp`],
+      ["時計の作図値 / 上限", `${isSplit ? s.panelClock : s.homeClock} / ${isSplit ? s.panelLimit : s.homeLimit} sp`]
+    ];
+    return `<figure><div class="figure-head"><h3>${mode} · ${isSplit ? "メディア選曲中" : "メディア待機中"}</h3>
+      <a href="current-${isSplit ? "split" : "home"}.png">実機画像を見る</a></div><div class="viewport">
+      <div class="screen ${study.id}" role="img" aria-label="${study.title}の${mode}。ドックは${cols}列${rows}段、${fit}。"
+        style="${vars};--dp:${dpiScale}px;--dockCols:${cols}">${isSplit ? split() : home()}<i class="handle right"></i></div></div>
+      <figcaption><div class="fit ${remaining < 0 ? "short" : ""}">${fit}　·　ドックの${remaining < 0 ? "不足" : "余り"} ${Math.abs(remaining).toFixed(1)} px</div>
+      <dl>${metrics.map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join("")}</dl></figcaption></figure>`;
+  }
+  document.querySelector("#studies").innerHTML = studies.map(s => `<article data-study="${s.id}">
+    <h2>${s.title}</h2><p>${s.note}</p>${figure(s, false)}${figure(s, true)}</article>`).join("");
+  function selectStudy() {
+    const id = studies.find(study => "#" + study.id === location.hash)?.id || "current";
+    for (const article of document.querySelectorAll("[data-study]")) article.hidden = article.dataset.study !== id;
+    for (const link of document.querySelectorAll("nav a")) {
+      if (link.hash === "#" + id) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+  }
+  selectStudy();
+  window.addEventListener("hashchange", selectStudy);
+  const resize = new ResizeObserver(entries => {
+    for (const {target, contentRect} of entries) {
+      if (!contentRect.width) continue;
+      target.style.setProperty("--scale", contentRect.width / 1920);
+      const actions = target.querySelector(".actions");
+      const last = actions.lastElementChild.getBoundingClientRect();
+      const fullyVisible = last.bottom <= actions.getBoundingClientRect().bottom + 0.1;
+      console.assert(fullyVisible === !target.querySelector(".current"), "一覧ボタンの収まりを確認", target);
+    }
+  });
+  for (const viewport of document.querySelectorAll(".viewport")) resize.observe(viewport);
+</script>
+</html>
