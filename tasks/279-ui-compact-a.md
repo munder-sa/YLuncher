@@ -10,9 +10,9 @@
 ## 仕様(A 列の値に合わせる)
 1. 右のドック(ホーム・分割共通、`panel/Dock.kt`): 幅 80、アプリ絵柄 58、操作記号 28、押下 64、項目間 2、群間 7、状態2段 32+8+32、状態記号 26、上下余白 ホーム 14 / 分割 7。**1920x954・238dpi で、ホーム・分割とも「アプリ一覧」までスクロールなしで全体が見える**こと。
 2. ホームの下のアプリ列(`home/HomeAppRow.kt`): 絵柄 52、押下 64、間隔 8。
-3. ホーム(`home/HomeContent.kt`、`panel/PanelScreen.kt`、`home/HomeSetCards.kt`、`home/HomeClockHeader.kt`、`home/HomeMiniPlayer.kt` の必要な所): 外周・領域間 14、セット高 94・ペア絵柄 44・カード間 22、プレーヤー待機時の上・左右余白 36、時計は 64sp(上限も 64sp)、日付 28sp で時刻の右。
+3. ホーム(`home/HomeContent.kt`、`panel/PanelScreen.kt`、`home/HomeSetCards.kt`、`home/HomeClockHeader.kt`、`home/HomeMiniPlayer.kt` の必要な所): 外周・領域間 14、セット高 94・ペア絵柄 44・カード間 22、プレーヤー待機時の上・左右余白 36、待機中のアプリアイコンと「〜を開く」ボタンの高さ 64(モック A のとおり。2026-11-29 司令塔決定)、時計は 64sp(上限も 64sp)、日付 28sp で時刻の右。
 4. 分割のパネル(`panel/PanelContent.kt`、`layout/FitClock.kt`、`layout/PanelLayout.kt`、`panel/IconGrid.kt`、`panel/PanelSetCards.kt`、`panel/MediaCard.kt`、`panel/SeekBar.kt`): 外周・領域間 7、時計 44sp(上限 44sp)、「アプリ / セット」の切り替えは全高・押下 48(アイコン 20dp と 20sp の文字)、格子は絵柄 58・セル 80・間隔 7、セット高 64〜94・追加行 64、再生カードのアート 64・再生操作 64・シークの押下 88。
-5. 本文の文字 20sp は変えない。`Dims.MinTouch`(72)は共通の値なので**変えない**。64 や 48 にするのは上に書いた所だけ、各ファイルの中の定数で行う。
+5. 本文の文字 20sp は変えない。`Dims.MinTouch`(72)は共通の値なので**変えない**。64 や 48 にするのは上に書いた所(ホームの待機プレーヤーを含む)だけ、各ファイルの中の定数で行う。
 6. 文書の値どうしが食い違う、または値どおりにすると何かが収まらない(はみ出す・重なる)ときは、推測で直さず RULES の3点セットで報告して止まる。
 
 ## 作る/変えるファイル(これ以外は触らない)
