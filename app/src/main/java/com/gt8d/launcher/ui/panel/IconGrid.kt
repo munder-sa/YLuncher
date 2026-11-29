@@ -15,7 +15,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
+
+private val CellSize = PanelLayout.CELL_DP.dp
+private val CellGap = PanelLayout.GAP_DP.dp
+private val GridIconSize = 58.dp
 
 private sealed interface GridCell {
     data class App(val info: AppInfo) : GridCell
@@ -80,10 +83,10 @@ fun IconGrid(
         } else {
             Column {
                 HorizontalPager(state = pagerState,
-                    modifier = Modifier.fillMaxWidth().height(184.dp).testTag("icon_pager"),
+                    modifier = Modifier.fillMaxWidth().height(CellSize * 2 + CellGap).testTag("icon_pager"),
                     verticalAlignment = Alignment.Top,
                 ) { index -> GridRows(pageCells[index], safeColumns, onLaunch) }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(CellGap))
                 Row(Modifier.fillMaxWidth().height(24.dp).testTag("icon_pager_dots")
                     .semantics { contentDescription = "ページ ${pagerState.currentPage + 1}/$pages" },
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -102,16 +105,16 @@ fun IconGrid(
 private fun GridRows(cells: List<GridCell>, safeColumns: Int, onLaunch: (String) -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(CellGap),
     ) {
         for (row in cells.chunked(safeColumns)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(CellGap),
             ) {
                 for (cell in row) {
                     Box(
-                        modifier = Modifier.size(88.dp),
+                        modifier = Modifier.size(CellSize),
                         contentAlignment = Alignment.Center,
                     ) {
                         when (cell) {
@@ -121,7 +124,7 @@ private fun GridRows(cells: List<GridCell>, safeColumns: Int, onLaunch: (String)
                     }
                 }
                 repeat(safeColumns - row.size) {
-                    Spacer(modifier = Modifier.size(88.dp))
+                    Spacer(modifier = Modifier.size(CellSize))
                 }
             }
         }
@@ -141,7 +144,7 @@ private fun AppCell(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .size(88.dp)
+            .size(CellSize)
             .semantics { contentDescription = labelText }
             .clickable {
                 if (app.installed) {
@@ -162,14 +165,14 @@ private fun AppCell(
                 bitmap = app.icon,
                 contentDescription = null,
                 colorFilter = colorFilter,
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(GridIconSize),
             )
         } else {
             val initial = app.label.firstOrNull()?.toString() ?: "?"
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(GridIconSize)
                     .clip(CircleShape)
                     .background(Palette.Panel),
             ) {
@@ -192,7 +195,7 @@ private fun AddCell(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+            .size(CellSize)
             .clickable { onAdd() }
             .padding(8.dp)
             .testTag("icon_add"),
@@ -200,7 +203,7 @@ private fun AddCell(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(56.dp)
+                .size(GridIconSize)
                 .clip(CircleShape)
                 .background(Palette.Panel),
         ) {

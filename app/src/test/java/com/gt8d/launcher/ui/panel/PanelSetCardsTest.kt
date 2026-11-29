@@ -63,8 +63,8 @@ class PanelSetCardsTest {
     @Test fun cards_have104dpHeight8dpGap_andOpenNumber() {
         val opened = mutableListOf<Int>()
         host(onOpen = { opened.add(it) })
-        val first = rule.onNodeWithTag("panel_set_s1").assertHeightIsEqualTo(104.dp).assertWidthIsEqualTo(360.dp)
-        val second = rule.onNodeWithTag("panel_set_s2").assertHeightIsEqualTo(104.dp)
+        val first = rule.onNodeWithTag("panel_set_s1").assertHeightIsEqualTo(94.dp).assertWidthIsEqualTo(360.dp)
+        val second = rule.onNodeWithTag("panel_set_s2").assertHeightIsEqualTo(94.dp)
         assertEquals(8f, second.getBoundsInRoot().top.value - first.getBoundsInRoot().bottom.value, 0f)
         assertEquals(rule.onNodeWithTag("area").getBoundsInRoot().top, first.getBoundsInRoot().top)
         rule.onNodeWithText("1  左アプリ | パネル").assertExists()
@@ -74,7 +74,7 @@ class PanelSetCardsTest {
         val border = properties(second, "border").single()
         assertEquals(3.dp, border["width"])
         assertEquals(Color.White, border["color"])
-        assertEquals(RoundedCornerShape(24.dp), border["shape"])
+        assertEquals(RoundedCornerShape(22.dp), border["shape"])
         assertTrue(properties(first, "border").isEmpty())
         assertEquals(Palette.Background1, properties(first, "background").single()["color"])
     }
@@ -83,7 +83,7 @@ class PanelSetCardsTest {
             ScreenSet("s2", Slot.App("left"), Slot.Panel)))
         for ((id, mirrored) in listOf("s1" to true, "s2" to false)) {
             rule.onNode(hasContentDescription("パネル") and hasAnyAncestor(hasTestTag("panel_set_$id")), true)
-                .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+                .assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
                 .assert(SemanticsMatcher.expectValue(PanelIconMirrored, mirrored))
         }
     }
@@ -91,7 +91,7 @@ class PanelSetCardsTest {
         host(sets = listOf(ScreenSet("s1", Slot.App("left"), Slot.App("right"))), icon = ImageBitmap(48, 48))
         rule.onAllNodesWithContentDescription("左アプリ", useUnmergedTree = true).assertCountEquals(2)
         for (i in 0..1) rule.onAllNodesWithContentDescription("左アプリ", useUnmergedTree = true)[i]
-            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+            .assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         rule.onNodeWithText("左", useUnmergedTree = true).assertDoesNotExist()
     }
     private fun fallback(installed: Boolean) {
@@ -102,7 +102,7 @@ class PanelSetCardsTest {
         assertEquals(if (installed) Color.White else Palette.Muted, layouts.single().layoutInput.style.color)
         val description = "左アプリ" + if (installed) "" else "(アプリが見つかりません)"
         rule.onNodeWithContentDescription(description, useUnmergedTree = true)
-            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+            .assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         rule.onNode(SemanticsMatcher.expectValue(PanelSetFallbackBackground,
             if (installed) Palette.Panel else Palette.Control), useUnmergedTree = true).assertExists()
     }
@@ -111,11 +111,11 @@ class PanelSetCardsTest {
     @Test fun add_is72dpFullWidthSolidBorderMuted_andCallsAdd() {
         var calls = 0
         host(onAdd = { calls++ })
-        val add = rule.onNodeWithTag("panel_set_add").assertHeightIsEqualTo(72.dp).assertWidthIsEqualTo(360.dp)
+        val add = rule.onNodeWithTag("panel_set_add").assertHeightIsEqualTo(64.dp).assertWidthIsEqualTo(360.dp)
         val border = properties(add, "border").single()
         assertEquals(1.dp, border["width"])
         assertEquals(Palette.Control, border["color"])
-        assertEquals(RoundedCornerShape(24.dp), border["shape"])
+        assertEquals(RoundedCornerShape(22.dp), border["shape"])
         assertTrue(properties(add, "background").isEmpty())
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithText("セットを追加", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -141,11 +141,11 @@ class PanelSetCardsTest {
         host(sets = sets(2), height = 80)
         rule.onNodeWithTag("panel_set_s1").assertHeightIsEqualTo(80.dp)
         rule.onNodeWithTag("panel_set_s2").performScrollTo().assertHeightIsEqualTo(80.dp).assertIsDisplayed()
-        rule.onNodeWithTag("panel_set_add").performScrollTo().assertHeightIsEqualTo(72.dp).assertIsDisplayed()
+        rule.onNodeWithTag("panel_set_add").performScrollTo().assertHeightIsEqualTo(64.dp).assertIsDisplayed()
     }
     @Test fun below72dpViewport_keeps72dpCardHeight() {
         host(sets = sets(1), height = 60)
-        assertEquals(72.dp, with(rule.density) {
+        assertEquals(64.dp, with(rule.density) {
             rule.onNodeWithTag("panel_set_s1").fetchSemanticsNode().size.height.toDp()
         })
     }

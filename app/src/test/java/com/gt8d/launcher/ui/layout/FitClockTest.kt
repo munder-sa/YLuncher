@@ -62,6 +62,7 @@ class FitClockTest(private val width: Int, private val height: Int, private val 
             controller.visible()
             val clock = rule.onNodeWithTag("clock")
             val first = clock.textLayout()
+            assertEquals(44f, first.layoutInput.style.fontSize.value, 0f)
             assertEquals(1, first.lineCount)
             assertFalse("size=${first.size} paragraph=${first.multiParagraph.width}x${first.multiParagraph.height} input=${first.layoutInput}", first.hasVisualOverflow)
             val parent = rule.onNodeWithTag("parent").fetchSemanticsNode().boundsInRoot

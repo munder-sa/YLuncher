@@ -37,6 +37,8 @@ import com.gt8d.launcher.ui.panel.SeekBar
 import com.gt8d.launcher.ui.theme.Palette
 import com.gt8d.launcher.ui.theme.Dims
 
+private val IdleControlSize = 64.dp
+
 @Composable
 fun HomeMiniPlayer(
     now: NowPlaying?,
@@ -52,13 +54,14 @@ fun HomeMiniPlayer(
     onToggleLyrics: () -> Unit = {},
 ) {
     val background = rememberArtworkBackground(now)
-    Surface(modifier.testTag("home_player"), shape = RoundedCornerShape(24.dp), color = Palette.Panel) {
-        BoxWithConstraints(Modifier.fillMaxSize().artworkBackground(background.value).padding(start = 40.dp, top = 40.dp, end = 40.dp, bottom = 32.dp)) {
+    val inset = if (now == null) 36.dp else 40.dp
+    Surface(modifier.testTag("home_player"), shape = RoundedCornerShape(22.dp), color = Palette.Panel) {
+        BoxWithConstraints(Modifier.fillMaxSize().artworkBackground(background.value).padding(start = inset, top = inset, end = inset, bottom = 32.dp)) {
             if (now == null) {
                 if (idleApp != null) {
                     Column(Modifier.fillMaxWidth().align(Alignment.TopStart).testTag("player_idle_app")) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            AppImage(idleApp, Modifier.size(72.dp).testTag("player_idle_icon"))
+                            AppImage(idleApp, Modifier.align(Alignment.Top).size(IdleControlSize).testTag("player_idle_icon"))
                             Spacer(Modifier.width(16.dp))
                             Column(Modifier.weight(1f)) {
                                 OneLineText(idleApp.label, Modifier.testTag("player_idle_name"))
@@ -69,7 +72,7 @@ fun HomeMiniPlayer(
                         if (idleApp.installed) {
                             Spacer(Modifier.height(24.dp))
                             OutlinedButton(onClick = { onLaunch(idleApp.pkg) },
-                                modifier = Modifier.sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+                                modifier = Modifier.widthIn(min = Dims.MinTouch).height(IdleControlSize)
                                     .testTag("player_idle_open"),
                                 shape = RoundedCornerShape(36.dp), border = BorderStroke(2.dp, Color.White),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)) {

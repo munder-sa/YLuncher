@@ -40,9 +40,9 @@ fun PanelSetCards(
     onOpen: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier,
     beforeCards: @Composable () -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(22.dp)
     BoxWithConstraints(modifier) {
-    val cardHeight = maxHeight.coerceAtMost(104.dp).coerceAtLeast(72.dp)
+    val cardHeight = maxHeight.coerceIn(64.dp, 94.dp)
     Column(Modifier.fillMaxSize().testTag("panel_sets").verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         beforeCards()
@@ -51,13 +51,13 @@ fun PanelSetCards(
             Row(Modifier.fillMaxWidth().height(cardHeight).clip(shape).background(Palette.Background1)
                 .then(if (highlight) Modifier.border(3.dp, Color.White, shape) else Modifier)
                 .clickable { onOpen(index + 1) }.semantics { selected = highlight }
-                .testTag("panel_set_${set.id}").padding(horizontal = 16.dp),
+                .testTag("panel_set_${set.id}").padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 for (side in listOf(Side.Left, Side.Right)) {
                     if (side == Side.Right) Spacer(Modifier.width(4.dp))
                     val app = (set.slotAt(side) as? Slot.App)?.let { appInfo(it.pkg) }
-                    if (app == null) PanelIcon(Modifier.size(48.dp), mirrored = side == Side.Left)
-                    else Box(Modifier.size(48.dp).semantics {
+                    if (app == null) PanelIcon(Modifier.size(44.dp), mirrored = side == Side.Left)
+                    else Box(Modifier.size(44.dp).semantics {
                         contentDescription = app.label + if (app.installed) "" else "(アプリが見つかりません)"
                     }, contentAlignment = Alignment.Center) {
                         if (app.installed && app.icon != null) Image(app.icon, null, Modifier.fillMaxSize())
@@ -70,7 +70,7 @@ fun PanelSetCards(
                         }
                     }
                 }
-                Spacer(Modifier.width(16.dp))
+                Spacer(Modifier.width(14.dp))
                 Text(buildAnnotatedString {
                     withStyle(SpanStyle(color = Palette.Muted)) { append("${index + 1}  ") }
                     append(setLabel(set) { appInfo(it).label })
@@ -79,7 +79,7 @@ fun PanelSetCards(
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
         }
-        Box(Modifier.fillMaxWidth().height(72.dp).clip(shape).border(1.dp, Palette.Control, shape)
+        Box(Modifier.fillMaxWidth().height(64.dp).clip(shape).border(1.dp, Palette.Control, shape)
             .clickable(role = Role.Button, onClick = onAdd)
             .semantics { contentDescription = "セットを追加" }.testTag("panel_set_add"),
             contentAlignment = Alignment.Center) {

@@ -109,13 +109,13 @@ fun PanelContent(
             if (state.placement == PanelPlacement.Left) LayoutDirection.Rtl else LayoutDirection.Ltr,
     ) {
         Row(
-            modifier = Modifier.fillMaxSize().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize().padding(7.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val clockHeight = maxHeight * 0.3f
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         FitClock(clockText, clockHeight)
                         PanelViewSegment(state, actions)
                         if (state.view == PanelView.Sets) {
@@ -127,7 +127,7 @@ fun PanelContent(
                         } else {
                             Column(
                                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
                             ) {
                                 if (state.needsPermission) PermissionBanner(state.missingPermissions, actions.onOpenPermissions)
 
@@ -177,21 +177,22 @@ fun PanelContent(
 @Composable
 private fun PanelViewSegment(state: PanelState, actions: PanelActions) {
     val shape = RoundedCornerShape(50)
-    Row(Modifier.fillMaxWidth().clip(shape).background(Palette.Background1)
-        .selectableGroup().testTag("panel_view_segment").padding(4.dp),
+    Row(Modifier.clip(shape).background(Palette.Background1)
+        .selectableGroup().testTag("panel_view_segment"),
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (view in PanelView.entries) {
             val selected = state.view == view
             val color = if (selected) Palette.Background0 else Color.White
-            Row(Modifier.weight(1f).height(Dims.MinTouch).clip(shape)
+            Row(Modifier.height(48.dp).clip(shape)
                 .then(if (selected) Modifier.background(Palette.PanelAccent) else Modifier)
                 .selectable(selected = selected, role = Role.Tab, onClick = {
                     if (!selected) actions.onSelectView(view)
-                }).testTag(if (view == PanelView.Apps) "panel_view_apps" else "panel_view_sets"),
+                }).testTag(if (view == PanelView.Apps) "panel_view_apps" else "panel_view_sets")
+                .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Icon(if (view == PanelView.Apps) Icons.Default.Apps else SetIcon,
-                    null, Modifier.size(28.dp), tint = color)
-                Spacer(Modifier.width(8.dp))
+                    null, Modifier.size(20.dp), tint = color)
+                Spacer(Modifier.width(4.dp))
                 OneLineText(if (view == PanelView.Apps) "アプリ" else "セット", color = color,
                     fontSize = Dims.BodyText, fontWeight = if (selected) FontWeight.Bold else null)
             }

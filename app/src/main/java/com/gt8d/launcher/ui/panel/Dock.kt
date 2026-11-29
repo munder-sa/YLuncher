@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,8 +49,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.config.MAX_DOCK_APPS
+import com.gt8d.launcher.ui.layout.PanelLayout
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
+
+private val DockTouch = 64.dp
+private val DockAppIcon = 58.dp
+private val DockActionIcon = 28.dp
+private val StatusRowHeight = 32.dp
+private val StatusIcon = 26.dp
+private val StatusRowGap = 8.dp
 
 val WifiBars = SemanticsPropertyKey<Int>("WifiBars")
 val CellBars = SemanticsPropertyKey<Int>("CellBars")
@@ -71,25 +79,25 @@ fun Dock(
     onSettings: () -> Unit = {},
 ) {
     Column(
-        modifier = Modifier.width(88.dp).testTag("dock"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.width(PanelLayout.DOCK_DP.dp).testTag("dock"),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Surface(
             color = Palette.Background1,
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.width(88.dp).height(80.dp).testTag("dock_status"),
+            modifier = Modifier.fillMaxWidth().height(StatusRowHeight * 2 + StatusRowGap).testTag("dock_status"),
         ) {
             DockStatusCard(status)
         }
         Surface(
             color = Palette.Background1,
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.width(88.dp).weight(1f, fill = false).testTag("dock_apps"),
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("dock_apps"),
         ) {
             Column(
-                modifier = Modifier.width(88.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 val visibleApps = dockApps.take(MAX_DOCK_APPS).filter { it.installed }
                 for (app in visibleApps) {
@@ -102,14 +110,14 @@ fun Dock(
                 if (settingsApp != null) {
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+                        modifier = Modifier.size(DockTouch)
                             .clickable(onClick = onSettings)
                             .semantics { contentDescription = "設定" }.testTag("dock_settings"),
                     ) {
                         if (settingsApp.icon != null) {
-                            Image(settingsApp.icon, null, Modifier.size(64.dp))
+                            Image(settingsApp.icon, null, Modifier.size(DockAppIcon))
                         } else {
-                            Icon(Icons.Default.Settings, null, Modifier.size(32.dp)
+                            Icon(Icons.Default.Settings, null, Modifier.size(DockActionIcon)
                                 .testTag("dock_settings_fallback"), tint = Color.White)
                         }
                     }
@@ -141,7 +149,7 @@ fun Dock(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+                        .size(DockTouch)
                         .combinedClickable(
                             onClick = onAppList,
                             onLongClick = onAppListLongPress,
@@ -152,7 +160,7 @@ fun Dock(
                         imageVector = Icons.Default.Apps,
                         contentDescription = "アプリ一覧",
                         tint = Color.White,
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(DockActionIcon),
                     )
                 }
             }
@@ -164,12 +172,12 @@ fun Dock(
 private fun DockStatusCard(status: DockStatus) {
     Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(StatusRowGap, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (status.cell != CellIndicator.Unavailable) {
             Row(
-                modifier = Modifier.height(36.dp).testTag("dock_cell_row"),
+                modifier = Modifier.height(StatusRowHeight).testTag("dock_cell_row"),
                 horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -177,7 +185,7 @@ private fun DockStatusCard(status: DockStatus) {
             }
         }
         Row(
-            modifier = Modifier.height(36.dp),
+            modifier = Modifier.height(StatusRowHeight),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -200,7 +208,7 @@ private fun DockStatusCard(status: DockStatus) {
                     is WifiIndicator.Connected -> "Wi-Fi 強さ $bars/4"
                 },
                 tint = if (bars >= 0) Color.White else Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.size(30.dp).testTag("dock_wifi")
+                modifier = Modifier.size(StatusIcon).testTag("dock_wifi")
                     .semantics { this[WifiBars] = bars },
             )
             if (status.bluetoothOn != null) {
@@ -208,7 +216,7 @@ private fun DockStatusCard(status: DockStatus) {
                     imageVector = Icons.Default.Bluetooth,
                     contentDescription = "Bluetooth",
                     tint = if (status.bluetoothOn) Color.White else Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.size(30.dp).testTag("dock_bt"),
+                    modifier = Modifier.size(StatusIcon).testTag("dock_bt"),
                 )
             }
         }
@@ -218,7 +226,7 @@ private fun DockStatusCard(status: DockStatus) {
 @Composable
 private fun DockCell(cell: CellIndicator) {
     val bars = (cell as? CellIndicator.Signal)?.bars ?: -1
-    val modifier = Modifier.size(30.dp).testTag("dock_cell").semantics { this[CellBars] = bars }
+    val modifier = Modifier.size(StatusIcon).testTag("dock_cell").semantics { this[CellBars] = bars }
     when (cell) {
         CellIndicator.Unavailable -> Unit
         CellIndicator.Airplane -> Icon(Icons.Default.AirplanemodeActive, "機内モード", modifier, tint = Color.White)
@@ -251,7 +259,7 @@ private fun DockAppButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+            .size(DockTouch)
             .clickable { onLaunch(app.pkg) }
             .semantics { contentDescription = app.label }
             .testTag("dock_app_${app.pkg}"),
@@ -260,14 +268,14 @@ private fun DockAppButton(
             Image(
                 bitmap = app.icon,
                 contentDescription = null,
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(DockAppIcon),
             )
         } else {
             val initial = app.label.firstOrNull()?.toString() ?: "?"
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(64.dp)
+                    .size(DockAppIcon)
                     .clip(CircleShape)
                     .background(Palette.Panel),
             ) {
@@ -292,7 +300,7 @@ private fun DockIconButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+            .size(DockTouch)
             .clickable(onClick = onClick)
             .testTag(tag),
     ) {
@@ -300,7 +308,7 @@ private fun DockIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = Color.White,
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(DockActionIcon),
         )
     }
 }

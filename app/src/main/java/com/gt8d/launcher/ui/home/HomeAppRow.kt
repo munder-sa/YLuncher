@@ -26,6 +26,9 @@ import com.gt8d.launcher.ui.panel.AppInfo
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
 
+private val AppTouchSize = 64.dp
+private val AppIconSize = 52.dp
+
 @Composable
 fun HomeAppRow(
     apps: List<AppInfo>,
@@ -35,29 +38,32 @@ fun HomeAppRow(
     state: LazyListState = rememberLazyListState(),
 ) {
     if (apps.isEmpty() && onAdd == null) return
-    LazyRow(modifier.height(96.dp).testTag("home_apps"), state = state,
-        horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    LazyRow(modifier.height(AppTouchSize).testTag("home_apps"), state = state,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(apps) { app ->
-            Box(Modifier.size(96.dp)
+            Box(Modifier.size(AppTouchSize)
                 .semantics { contentDescription = if (app.installed) app.label else "${app.label}(アプリが見つかりません)" }
                 .clickable { if (app.installed) onLaunch(app.pkg) }
                 .alpha(if (app.installed) 1f else 0.4f)
                 .testTag(if (app.installed) "home_app_${app.pkg}" else "home_missing_${app.pkg}"), contentAlignment = Alignment.Center) {
                 val icon = app.icon
-                if (icon != null) Image(icon, null, Modifier.fillMaxSize(),
+                if (icon != null) Image(icon, null, Modifier.size(AppIconSize),
                     colorFilter = if (app.installed) null else
                         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }))
-                else Box(Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
+                else Box(Modifier.size(AppIconSize).clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
                     contentAlignment = Alignment.Center) {
                     Text(app.label.firstOrNull()?.toString() ?: "?", color = Color.White, fontSize = Dims.BodyText)
                 }
             }
         }
         if (onAdd != null) item {
-            Box(Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)).background(Palette.Panel)
+            Box(Modifier.size(AppTouchSize)
                 .semantics { contentDescription = "パネルのアイコンを追加" }
                 .clickable { onAdd() }.testTag("home_app_add"), contentAlignment = Alignment.Center) {
-                Text("＋", color = Palette.PanelAccent, fontSize = Dims.BodyText)
+                Box(Modifier.size(AppIconSize).clip(RoundedCornerShape(12.dp)).background(Palette.Panel),
+                    contentAlignment = Alignment.Center) {
+                    Text("＋", color = Palette.PanelAccent, fontSize = Dims.BodyText)
+                }
             }
         }
     }

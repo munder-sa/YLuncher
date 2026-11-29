@@ -106,7 +106,7 @@ class LayoutMatrixTest(
                 val dots = rule.onAllNodesWithTag("icon_pager_dots").fetchSemanticsNodes().isNotEmpty()
                 if (dots) {
                     checkRegions(listOf("clock", "dock", "media_card", "icon_pager_dots"))
-                    rule.onNodeWithTag("icon_pager").assertHeightIsEqualTo(184.dp)
+                    rule.onNodeWithTag("icon_pager").assertHeightIsEqualTo(167.dp)
                     rule.onNodeWithTag("icon_pager_dots").performScrollTo().assertIsDisplayed()
                         .assertHeightIsEqualTo(24.dp)
                     checkRegions(regions)
@@ -162,7 +162,7 @@ class LayoutMatrixTest(
                 rule.onNodeWithTag("panel_view_segment").assertIsDisplayed()
                 for (tag in listOf("panel_view_apps", "panel_view_sets")) {
                     val tab = rule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-                    assertTrue(tab.width >= 72 * pixelsPerDp && tab.height >= 72 * pixelsPerDp)
+                    assertTrue(tab.width >= 72 * pixelsPerDp && tab.height == 48 * pixelsPerDp)
                     assertTrue(tab.left >= root.left && tab.right <= root.right && tab.bottom <= root.bottom)
                     assertTrue(tab.top >= cb.bottom)
                 }
@@ -177,8 +177,8 @@ class LayoutMatrixTest(
                     val viewportHeight = rule.onNodeWithTag("panel_sets").fetchSemanticsNode().boundsInRoot.height
                     for (tag in cardTags) {
                         val card = rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-                        val expectedHeight = if (tag == "panel_set_add") 72 * pixelsPerDp
-                            else viewportHeight.coerceAtMost(104 * pixelsPerDp).coerceAtLeast(72 * pixelsPerDp)
+                        val expectedHeight = if (tag == "panel_set_add") 64 * pixelsPerDp
+                            else viewportHeight.coerceIn(64 * pixelsPerDp, 94 * pixelsPerDp)
                         assertEquals(expectedHeight, card.height, 0.5f)
                         assertTrue(card.left >= root.left && card.right <= root.right && card.top >= segment.bottom && card.bottom <= root.bottom)
                         assertTrue(card.right <= dockBounds.left || card.left >= dockBounds.right)
@@ -220,14 +220,14 @@ class LayoutMatrixTest(
                 }
                 for (control in controls) {
                     assertEquals(controls.first().center.y, control.center.y, 1f)
-                    assertTrue(control.width >= 72 * pixelsPerDp && control.height >= 72 * pixelsPerDp)
+                    assertTrue(control.width == 64 * pixelsPerDp && control.height == 64 * pixelsPerDp)
                     assertTrue(control.left >= root.left && control.right <= root.right &&
                         control.top >= root.top && control.bottom <= root.bottom)
                 }
                 assertTrue(controls[0].right <= controls[1].left && controls[1].right <= controls[2].left)
             }
             val dock = rule.onNodeWithTag("dock").fetchSemanticsNode().boundsInRoot
-            assertTrue(dock.width >= 72 * pixelsPerDp)
+            assertTrue(dock.width == 80 * pixelsPerDp)
             assertTrue(dock.left >= root.left && dock.right <= root.right && dock.top >= root.top && dock.bottom <= root.bottom)
             if (leftPlacement) {
                 val segment = rule.onNodeWithTag("panel_view_segment").fetchSemanticsNode().boundsInRoot
@@ -247,8 +247,17 @@ class LayoutMatrixTest(
                         listOf("player_idle_open", "permission_banner")) target.assertIsDisplayed()
                 else target.performScrollTo().assertIsDisplayed()
                 val node = target.fetchSemanticsNode()
-                assertTrue("click width ${node.size}", node.size.width >= 72 * pixelsPerDp)
-                assertTrue("click height ${node.size}", node.size.height >= 72 * pixelsPerDp)
+                val tag = node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { "" }
+                val compactSquare = tag.startsWith("dock_") || tag.startsWith("btn_") || tag == "artwork" ||
+                    tag.startsWith("home_app_") || tag.startsWith("home_missing_")
+                val minWidth = if (compactSquare) 64 else 72
+                val minHeight = when {
+                    tag == "panel_view_apps" || tag == "panel_view_sets" -> 48
+                    tag.startsWith("panel_set_") || tag == "player_idle_open" -> 64
+                    else -> minWidth
+                }
+                assertTrue("$tag width ${node.size}", node.size.width >= minWidth * pixelsPerDp)
+                assertTrue("$tag height ${node.size}", node.size.height >= minHeight * pixelsPerDp)
                 assertTrue(node.boundsInRoot.left >= root.left && node.boundsInRoot.right <= root.right)
             }
             if (view == PanelView.Apps && !(home && width >= 840)) {
@@ -334,36 +343,50 @@ class LayoutMatrixTest(
 class HomeAppLayoutMatrixTest {
     @get:Rule val rule = createEmptyComposeRule()
 
-    @Test fun dockFourAppsAndSettingsFitWithoutScrollingAt726dp() {
-        RuntimeEnvironment.setQualifiers("w1291dp-h726dp")
+    @Test fun dockFourAppsAndSettingsFitWithoutScrollingAt726dp() = checkDockFit(false)
+
+    @Test fun dockFitsWithoutScrollingAt1920x954And238dpi() = checkDockFit(true)
+
+    private fun checkDockFit(rav4: Boolean) {
+        RuntimeEnvironment.setQualifiers(if (rav4) "w1300dp-h650dp-238dpi" else "w1291dp-h726dp")
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         WindowCompat.setDecorFitsSystemWindows(controller.get().window, false)
         var wide by mutableStateOf(true)
         val apps = (1..4).map { AppInfo("a$it", "App $it", null, true) }
-        val state = PanelState(null, null, { 0L }, emptyList(), apps, DockStatus(true, null), false, false,
+        val state = PanelState(null, null, { 0L }, emptyList(), apps, DockStatus(true, true, cell = CellIndicator.Signal(4, "4G")), false, false,
             settingsApp = AppInfo("settings", "設定", null, true))
         val actions = PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
         try {
             controller.get().setContent { LauncherTheme {
-                Box(Modifier.fillMaxSize().testTag("dock_layout_root")) {
+                val density = LocalDensity.current
+                val frame = if (rav4) with(density) { Modifier.size(1920.toDp(), 954.toDp()) } else Modifier.fillMaxSize()
+                Box(frame.testTag("dock_layout_root")) {
                     if (wide) HomeWideContent(state, actions, Defaults.build(emptySet()),
                         { AppInfo(it, it, null, true) }, 0, {}, {})
-                    else Box(Modifier.width(516.dp).fillMaxHeight()) { PanelContent(state, actions) }
+                    else Box(Modifier.width(if (rav4) with(density) { (1920 - 1167 - 24).toDp() } else 516.dp)
+                        .fillMaxHeight()) { PanelContent(state, actions) }
                 }
             } }
             controller.visible()
             for (homeWide in listOf(true, false)) {
                 rule.runOnIdle { wide = homeWide; Snapshot.sendApplyNotifications() }
                 val root = rule.onNodeWithTag("dock_layout_root").getBoundsInRoot()
-                assertEquals(1291.dp, root.width)
-                assertEquals(726.dp, root.height)
+                if (rav4) {
+                    assertEquals(238, controller.get().resources.displayMetrics.densityDpi)
+                    val pixels = rule.onNodeWithTag("dock_layout_root").fetchSemanticsNode().size
+                    assertEquals(1920, pixels.width)
+                    assertEquals(954, pixels.height)
+                } else {
+                    assertEquals(1291.dp, root.width)
+                    assertEquals(726.dp, root.height)
+                }
                 val tags = (1..4).map { "dock_app_a$it" } +
                     listOf("dock_settings", "dock_home", "dock_split", "dock_applist")
                 for (tag in tags) {
                     val bounds = rule.onNodeWithTag(tag).assertIsDisplayed().getBoundsInRoot()
                     assertTrue("$tag outside root", bounds.top >= root.top && bounds.bottom <= root.bottom &&
                         bounds.left >= root.left && bounds.right <= root.right)
-                    assertTrue(bounds.width >= 72.dp && bounds.height >= 72.dp)
+                    rule.onNodeWithTag(tag).assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
                 }
                 val scroll = rule.onAllNodes(hasScrollAction() and hasAnyAncestor(hasTestTag("dock")),
                     useUnmergedTree = true).fetchSemanticsNodes().single()
@@ -414,8 +437,8 @@ class HomeAppLayoutMatrixTest {
                 val tags = listOf("clock", "home_sets", "home_player", "dock", "home_apps")
                 val regions = tags.map { rule.onNodeWithTag(it).getBoundsInRoot() }
                 fun inside(b: androidx.compose.ui.unit.DpRect) {
-                    assertTrue("$case: $b outside $root", b.left >= root.left + 16.dp &&
-                        b.right <= root.right - 16.dp && b.top >= root.top + 16.dp && b.bottom <= root.bottom - 16.dp)
+                    assertTrue("$case: $b outside $root", b.left >= root.left + 14.dp &&
+                        b.right <= root.right - 14.dp && b.top >= root.top + 14.dp && b.bottom <= root.bottom - 14.dp)
                 }
                 for (b in regions) inside(b)
                 for (i in regions.indices) for (j in i + 1 until regions.size) {
@@ -429,7 +452,7 @@ class HomeAppLayoutMatrixTest {
                     val b = node.getBoundsInRoot()
                     inside(b)
                     assertTrue(b.top >= setsArea.top && b.bottom <= setsArea.bottom)
-                    if (tag != "home_set_add") node.assertHeightIsEqualTo(104.dp)
+                    if (tag != "home_set_add") node.assertHeightIsEqualTo(94.dp)
                 }
                 run {
                     val row = rule.onNodeWithTag("home_apps").getBoundsInRoot()
@@ -440,7 +463,7 @@ class HomeAppLayoutMatrixTest {
                         if (case.width == 1291 && !case.banner && case.apps == 5) {
                             val before = node.assertIsDisplayed().getBoundsInRoot()
                             assertTrue(before.left >= row.left && before.right <= row.right)
-                            node.assertWidthIsEqualTo(96.dp)
+                            node.assertWidthIsEqualTo(64.dp)
                         }
                         val b = node.performScrollTo().assertIsDisplayed().getBoundsInRoot()
                         inside(b)
@@ -448,7 +471,7 @@ class HomeAppLayoutMatrixTest {
                     }
                     rule.onNodeWithTag("home_apps").performScrollToIndex(apps.take(10).size)
                     val add = rule.onNodeWithTag("home_app_add").assertIsDisplayed()
-                        .assertWidthIsEqualTo(96.dp).assertHeightIsEqualTo(96.dp).getBoundsInRoot()
+                        .assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp).getBoundsInRoot()
                     inside(add)
                     assertTrue(add.left >= row.left && add.right <= row.right && add.top >= row.top && add.bottom <= row.bottom)
                     for (app in apps.drop(10)) {

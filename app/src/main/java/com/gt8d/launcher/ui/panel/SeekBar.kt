@@ -16,6 +16,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
@@ -30,6 +31,7 @@ fun SeekBar(
     tag: String = "progress",
     showTimes: Boolean = true,
     timesTag: String = "progress_times",
+    touchHeight: Dp = Dims.MinTouch,
 ) {
     val duration = durationMs ?: return
     if (duration <= 0L) return
@@ -45,7 +47,7 @@ fun SeekBar(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+            .sizeIn(minWidth = Dims.MinTouch, minHeight = touchHeight)
             .semantics(mergeDescendants = true) {}
             .testTag(tag),
         contentAlignment = Alignment.Center,
@@ -70,7 +72,7 @@ fun SeekBar(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+                    .sizeIn(minWidth = Dims.MinTouch, minHeight = touchHeight)
                     .pointerInput(duration) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

@@ -22,7 +22,7 @@ fun FitClock(
     text: String,
     maxHeight: Dp,
     modifier: Modifier = Modifier,
-    maxSp: Float = 96f,
+    maxSp: Float = 44f,
     minSp: Float = 40f,
 ) {
     val density = LocalDensity.current

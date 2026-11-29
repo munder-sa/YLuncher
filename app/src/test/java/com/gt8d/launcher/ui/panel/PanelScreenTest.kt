@@ -352,7 +352,7 @@ class PanelScreenTest {
         rule.setContent { LauncherTheme {
             PanelScreen(false, homeWide = true, homeConfig = config, onLaunchApp = {})
         } }
-        assertTrue(rule.onNodeWithTag("home_apps").getBoundsInRoot().width < 696.dp)
+        assertTrue(rule.onNodeWithTag("home_apps").getBoundsInRoot().width < 424.dp)
         rule.onNodeWithTag("home_apps").performScrollToIndex(5)
         fun position() = rule.onNodeWithTag("home_apps").fetchSemanticsNode()
             .config[SemanticsProperties.HorizontalScrollAxisRange].value()
@@ -368,7 +368,7 @@ class PanelScreenTest {
         val row = rule.onNodeWithTag("home_apps").fetchSemanticsNode().boundsInRoot
         assertTrue(last.left >= row.left && last.right <= row.right &&
             last.top >= row.top && last.bottom <= row.bottom)
-        assertEquals(96.dp, area.bottom - area.top)
+        assertEquals(64.dp, area.bottom - area.top)
     }
 
     @Test fun wideHome_emptyRegistrationShowsPanelAppAndAdd() {

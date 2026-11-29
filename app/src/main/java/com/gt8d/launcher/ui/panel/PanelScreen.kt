@@ -290,10 +290,10 @@ internal fun HomeWideContent(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val playerWidth = PanelLayout.homePlayerWidthDp(maxWidth.value)
-        Row(Modifier.fillMaxSize().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                 val clockHeight = maxHeight * 0.22f
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (state.needsPermission) {
                         PermissionBanner(state.missingPermissions, actions.onOpenPermissions)
                     }

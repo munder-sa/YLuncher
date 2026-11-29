@@ -441,11 +441,12 @@ class HomeMiniPlayerTest {
         rule.onNodeWithText("音楽アプリ").assertIsDisplayed()
         rule.onNodeWithText("再生情報はありません").assertIsDisplayed()
         rule.onNodeWithTag("player_idle_app").assertHasNoClickAction()
-        rule.onNodeWithTag("player_idle_open").assertHeightIsAtLeast(72.dp).assertWidthIsAtLeast(72.dp).performClick()
+        rule.onNodeWithTag("player_idle_open").assertHeightIsEqualTo(64.dp).assertWidthIsAtLeast(72.dp).performClick()
         assertEquals(listOf("idle"), launches)
-        val icon = rule.onNodeWithTag("player_idle_icon", true).fetchSemanticsNode().boundsInRoot
+        val icon = rule.onNodeWithTag("player_idle_icon", true).assertWidthIsEqualTo(64.dp)
+            .assertHeightIsEqualTo(64.dp).fetchSemanticsNode().boundsInRoot
         val player = rule.onNodeWithTag("home_player").fetchSemanticsNode().boundsInRoot
-        assertEquals(40f * rule.density.density, icon.top - player.top, rule.density.density)
+        assertEquals(36f * rule.density.density, icon.top - player.top, rule.density.density)
     }
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -453,7 +454,7 @@ class HomeMiniPlayerTest {
     fun idle_longNameAtLargeFont_ellipsizesInsideCard() {
         host(null, idleApp = idle.copy(label = "音".repeat(40)), scale = 1.3f)
         val player = rule.onNodeWithTag("home_player").fetchSemanticsNode().boundsInRoot
-        val inset = 40f * rule.density.density
+        val inset = 36f * rule.density.density
         for (tag in listOf("player_idle_name", "player_idle_open_text")) {
             val node = rule.onNodeWithTag(tag, true)
             val layouts = mutableListOf<TextLayoutResult>()

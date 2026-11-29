@@ -58,6 +58,8 @@ import com.gt8d.launcher.ui.layout.MarqueeText
 
 val MediaControlBackground = SemanticsPropertyKey<Color>("MediaControlBackground")
 
+private val PlaybackControlSize = 64.dp
+
 @Composable
 fun MediaCard(
     now: NowPlaying?,
@@ -72,7 +74,7 @@ fun MediaCard(
     val background = rememberArtworkBackground(now)
     Surface(
         color = Palette.Panel,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth().testTag("media_card"),
     ) {
         Box(Modifier.artworkBackground(background.value)) {
@@ -176,7 +178,7 @@ private fun ActiveMediaContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(8.dp),
+            .padding(7.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -184,7 +186,7 @@ private fun ActiveMediaContent(
         ) {
             val bitmap = now.artwork
             val artModifier = Modifier
-                .size(72.dp)
+                .size(64.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(onClickLabel = "再生中のアプリを開く") { onLaunch(now.pkg) }
                 .testTag("artwork")
@@ -201,7 +203,7 @@ private fun ActiveMediaContent(
                     modifier = artModifier,
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f).testTag("media_metadata")) {
                 val restartKey = now.pkg to now.title to now.artist
                 MarqueeText(
@@ -220,6 +222,10 @@ private fun ActiveMediaContent(
                         tag = "artist",
                         restartKey = restartKey,
                     )
+                } else {
+                    // Keep the metadata row height stable when the artist is missing.
+                    Text("一", Modifier.clearAndSetSemantics {}, color = Color.Transparent,
+                        fontSize = Dims.BodyText, maxLines = 1, softWrap = false)
                 }
                 if (lyricsEnabled && now.lyricsQuery != null) {
                     val line = if (lyrics is LyricsState.Synced) {
@@ -243,15 +249,15 @@ private fun ActiveMediaContent(
                 }
             }
             if (now.hasFavorite) {
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(10.dp))
                 MediaControl(MediaAction.Favorite, onAction)
             }
         }
 
-        SeekBar(now.durationMs, position, onSeek)
+        SeekBar(now.durationMs, position, onSeek, touchHeight = 88.dp)
 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val gap = ((maxWidth - 216.dp) / 2).coerceIn(0.dp, 8.dp)
+            val gap = ((maxWidth - PlaybackControlSize * 3) / 2).coerceIn(0.dp, 8.dp)
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
@@ -276,10 +282,10 @@ private fun MediaControl(action: MediaAction, onAction: (MediaAction) -> Unit) {
     }
     val isPlayPause = action == MediaAction.Play || action == MediaAction.Pause
     val background = if (isPlayPause) Palette.PanelAccent else Color.Transparent
-    IconButton(onClick = { onAction(action) }, modifier = Modifier.size(72.dp)
+    IconButton(onClick = { onAction(action) }, modifier = Modifier.size(PlaybackControlSize)
         .background(background, CircleShape)
         .semantics { this[MediaControlBackground] = background }.testTag(tag)) {
         Icon(icon, description, tint = if (isPlayPause) Palette.Background0 else Palette.PanelAccent,
-            modifier = Modifier.size(36.dp))
+            modifier = Modifier.size(32.dp))
     }
 }

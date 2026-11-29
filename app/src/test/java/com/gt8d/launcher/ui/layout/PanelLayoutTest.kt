@@ -15,7 +15,7 @@ class PanelLayoutTest {
         assertEquals(2, PanelLayout.homeSetColumns(624f))
     }
     @Test fun columns_boundaries() {
-        listOf(87f to 1, 88f to 1, 183f to 1, 184f to 2, 279f to 2, 280f to 3)
+        listOf(79f to 1, 80f to 1, 166f to 1, 167f to 2, 253f to 2, 254f to 3)
             .forEach { (width, expected) -> assertEquals(expected, PanelLayout.columns(width)) }
     }
 

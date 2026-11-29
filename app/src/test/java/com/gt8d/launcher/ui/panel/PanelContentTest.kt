@@ -175,14 +175,14 @@ class PanelContentTest {
                 }
             }
         }
-        rule.onNodeWithTag("panel_view_segment").assertIsDisplayed()
+        rule.onNodeWithTag("panel_view_segment").assertIsDisplayed().assertHeightIsEqualTo(48.dp)
         rule.onNodeWithTag("panel_view_apps").assertIsSelected().performClick()
         assertTrue(selections.isEmpty())
         rule.onNodeWithTag("media_card").assertExists()
         rule.onNodeWithTag("icon_grid").assertExists()
         for (tag in listOf("panel_view_apps", "panel_view_sets")) {
             val bounds = rule.onNodeWithTag(tag).getBoundsInRoot()
-            assertTrue(bounds.width >= 72.dp && bounds.height >= 72.dp)
+            assertTrue(bounds.width >= 72.dp && bounds.height == 48.dp)
         }
         rule.onNodeWithTag("panel_view_sets").performClick()
         assertEquals(listOf(com.gt8d.launcher.config.PanelView.Sets), selections)
@@ -281,8 +281,14 @@ class PanelContentTest {
         for ((tag, expected) in targets) {
             val node = rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
             val bounds = node.getBoundsInRoot()
-            assertTrue("$tag width", bounds.width >= 72.dp)
-            assertTrue("$tag height: ${bounds.height}; bounds: $bounds", bounds.height >= 72.dp)
+            val minWidth = when {
+                tag.startsWith("dock_") || tag.startsWith("btn_") -> 64.dp
+                tag.startsWith("icon_") -> 80.dp
+                else -> 72.dp
+            }
+            val minHeight = if (tag == "progress") 88.dp else minWidth
+            assertTrue("$tag width", bounds.width >= minWidth)
+            assertTrue("$tag height", bounds.height >= minHeight)
             assertTrue("$tag left", bounds.left >= 0.dp)
             assertTrue("$tag right", bounds.right <= 516.dp)
             if (tag == "progress") {
@@ -443,8 +449,9 @@ class PanelContentTest {
             val node = rule.onNodeWithTag(tag)
             node.assertIsDisplayed()
             val bounds = node.getBoundsInRoot()
-            assertTrue("$tag width (${bounds.width}) < 72.dp", bounds.width >= 72.dp)
-            assertTrue("$tag height (${bounds.height}) < 72.dp", bounds.height >= 72.dp)
+            val size = if (tag == "icon_add") 80.dp else 64.dp
+            assertEquals("$tag width", size, bounds.width)
+            assertEquals("$tag height", size, bounds.height)
             assertTrue("$tag right (${bounds.right}) > 516.dp", bounds.right <= 516.dp)
         }
     }

@@ -41,6 +41,7 @@ class HomeClockHeaderTest {
     private fun checkDate() {
         val results = mutableListOf<TextLayoutResult>()
         rule.onNodeWithTag("home_date").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+        assertEquals(28f, results.single().layoutInput.style.fontSize.value, 0f)
         assertEquals(1, results.single().lineCount)
         assertFalse("${results.single().layoutInput} paragraph=${results.single().multiParagraph.width}x${results.single().multiParagraph.height} size=${results.single().size}", results.single().hasVisualOverflow)
         val date = rule.onNodeWithTag("home_date").fetchSemanticsNode().boundsInRoot
@@ -49,6 +50,9 @@ class HomeClockHeaderTest {
     }
     @Test fun clockAndDate_sameRow_whenWide() {
         host(700); checkDate()
+        val layout = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("clock").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(layout) }
+        assertEquals(64f, layout.single().layoutInput.style.fontSize.value, 0f)
         val clock = rule.onNodeWithTag("clock").fetchSemanticsNode().boundsInRoot
         val date = rule.onNodeWithTag("home_date").fetchSemanticsNode().boundsInRoot
         assertTrue(date.left >= clock.right)

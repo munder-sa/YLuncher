@@ -44,17 +44,17 @@ class HomeAppRowTest {
     @Test fun fiveApps_are96dpLeftAlignedWith24dpGap() {
         host()
         val row = rule.onNodeWithTag("home_apps").getBoundsInRoot()
-        var previousRight = row.left.value - 24f
+        var previousRight = row.left.value - 8f
         for (i in 1..5) {
-            val icon = rule.onNodeWithTag("home_app_p$i").assertWidthIsEqualTo(96.dp)
-                .assertHeightIsEqualTo(96.dp).getBoundsInRoot()
-            assertEquals(24f, icon.left.value - previousRight, 0f)
+            val icon = rule.onNodeWithTag("home_app_p$i").assertWidthIsEqualTo(64.dp)
+                .assertHeightIsEqualTo(64.dp).getBoundsInRoot()
+            assertEquals(8f, icon.left.value - previousRight, 0f)
             previousRight = icon.right.value
             assertTrue(icon.right <= row.right)
         }
-        val add = rule.onNodeWithTag("home_app_add").assertWidthIsEqualTo(96.dp)
-            .assertHeightIsEqualTo(96.dp).getBoundsInRoot()
-        assertEquals(24f, add.left.value - previousRight, 0f)
+        val add = rule.onNodeWithTag("home_app_add").assertWidthIsEqualTo(64.dp)
+            .assertHeightIsEqualTo(64.dp).getBoundsInRoot()
+        assertEquals(8f, add.left.value - previousRight, 0f)
         assertTrue(add.right <= row.right)
     }
     @Test fun click_launchesPackage_andNoIconShowsInitial() {
@@ -70,7 +70,7 @@ class HomeAppRowTest {
         for (i in 1..6) {
             row.performScrollToIndex(i - 1)
             val node = rule.onNodeWithTag(if (i == 6) "home_app_add" else "home_app_p$i").assertIsDisplayed()
-            node.assertWidthIsEqualTo(96.dp).assertHeightIsEqualTo(96.dp)
+            node.assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
             val bounds = node.getBoundsInRoot()
             val area = row.getBoundsInRoot()
             assertTrue(bounds.left >= area.left && bounds.right <= area.right &&
@@ -79,9 +79,9 @@ class HomeAppRowTest {
     }
     @Test fun narrowRow_swipeMovesFirstIconWithoutShrinking() {
         host(width = 300)
-        val first = rule.onNodeWithTag("home_app_p1").assertWidthIsEqualTo(96.dp)
+        val first = rule.onNodeWithTag("home_app_p1").assertWidthIsEqualTo(64.dp)
         val before = first.getBoundsInRoot().right
-        rule.onNodeWithTag("home_app_p2").assertWidthIsEqualTo(96.dp)
+        rule.onNodeWithTag("home_app_p2").assertWidthIsEqualTo(64.dp)
         rule.onNodeWithTag("home_apps").performTouchInput {
             swipeLeft(startX = centerX, endX = centerX - 60f, durationMillis = 1000L)
         }
@@ -94,7 +94,7 @@ class HomeAppRowTest {
         for (index in 0..10) {
             rule.onNodeWithTag("home_apps").performScrollToIndex(index)
             val node = rule.onNodeWithTag(if (index == 10) "home_app_add" else "home_app_p${index + 1}")
-                .assertIsDisplayed().assertWidthIsEqualTo(96.dp).assertHeightIsEqualTo(96.dp)
+                .assertIsDisplayed().assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
             val bounds = node.getBoundsInRoot()
             val area = rule.onNodeWithTag("home_apps").getBoundsInRoot()
             assertTrue(bounds.left >= area.left && bounds.right <= area.right &&
@@ -103,13 +103,13 @@ class HomeAppRowTest {
     }
     @Test fun width600_uses24dpGap() {
         host(width = 600)
-        val a = rule.onNodeWithTag("home_app_p1").assertWidthIsEqualTo(96.dp).getBoundsInRoot()
-        val b = rule.onNodeWithTag("home_app_p2").assertWidthIsEqualTo(96.dp).getBoundsInRoot()
-        assertEquals(24f, b.left.value - a.right.value, 0f)
+        val a = rule.onNodeWithTag("home_app_p1").assertWidthIsEqualTo(64.dp).getBoundsInRoot()
+        val b = rule.onNodeWithTag("home_app_p2").assertWidthIsEqualTo(64.dp).getBoundsInRoot()
+        assertEquals(8f, b.left.value - a.right.value, 0f)
     }
     @Test fun oneApp_is96dpAtLeft() {
         host(count = 1)
-        val icon = rule.onNodeWithTag("home_app_p1").assertWidthIsEqualTo(96.dp).getBoundsInRoot()
+        val icon = rule.onNodeWithTag("home_app_p1").assertWidthIsEqualTo(64.dp).getBoundsInRoot()
         assertEquals(rule.onNodeWithTag("home_apps").getBoundsInRoot().left, icon.left)
     }
     @Test fun emptyApps_drawsNothing() {
@@ -121,7 +121,7 @@ class HomeAppRowTest {
         host(count = 0, onAdd = { added++ })
         rule.onNodeWithTag("home_apps").assertExists()
         rule.onAllNodes(hasClickAction()).assertCountEquals(1)
-        rule.onNodeWithTag("home_app_add").assertWidthIsEqualTo(96.dp).assertHeightIsEqualTo(96.dp)
+        rule.onNodeWithTag("home_app_add").assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
             .assertContentDescriptionEquals("パネルのアイコンを追加").performClick()
         assertEquals(1, added)
     }

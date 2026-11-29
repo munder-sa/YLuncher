@@ -19,6 +19,10 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private const val HomeClockMaxSp = 64
+private val DateSize = 28.sp
+private val DateGap = 10.dp
+
 @Composable
 fun HomeClockHeader(
     maxClockHeight: Dp,
@@ -27,18 +31,18 @@ fun HomeClockHeader(
 ) {
     val dateTime by rememberMinuteTime(now)
     val density = LocalDensity.current
-    val dateStyle = LocalTextStyle.current.copy(fontSize = 32.sp, lineHeight = 40.sp, color = Palette.Muted)
+    val dateStyle = LocalTextStyle.current.copy(fontSize = DateSize, lineHeight = 40.sp, color = Palette.Muted)
     val time = dateTime.format(DateTimeFormatter.ofPattern("HH:mm", Locale.JAPAN))
     val date = dateTime.format(DateTimeFormatter.ofPattern("M月d日(E)", Locale.JAPAN))
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val heightPx = with(density) { maxClockHeight.toPx() }
         val clockStyle = TextStyle(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
-        val clockCache = rememberClockLayoutCache("header", clockStyle, constraints, maxClockHeight, 40f, 150f)
+        val clockCache = rememberClockLayoutCache("header", clockStyle, constraints, maxClockHeight, 40f, HomeClockMaxSp.toFloat())
         // Parent and child keep separate caches because their constraints differ.
         val (clockWidthPx, clockSp) = remember(clockCache, time) {
             var width = 0
             var selectedSp = 40f
-            for (size in 150 downTo 40 step 2) {
+            for (size in HomeClockMaxSp downTo 40 step 2) {
                 val style = clockStyle.copy(fontSize = size.sp)
                 val result = clockCache.template(style, Constraints(maxWidth = constraints.maxWidth))
                 width = result.size.width
@@ -48,15 +52,15 @@ fun HomeClockHeader(
             }
             width to selectedSp
         }
-        val dateCache = rememberClockLayoutCache("date", dateStyle, constraints, maxClockHeight, 32f, 32f)
+        val dateCache = rememberClockLayoutCache("date", dateStyle, constraints, maxClockHeight, DateSize.value, DateSize.value)
         val dateWidth = remember(dateCache, date) {
             dateCache.measure(date, dateStyle).size.width
         }
         val clockWidth = with(density) { clockWidthPx.toDp() }
         val dateModifier = Modifier.width(with(density) { dateWidth.toDp() }).testTag("home_date")
-        val fits = clockWidthPx + with(density) { 24.dp.toPx() } + dateWidth <= constraints.maxWidth
+        val fits = clockWidthPx + with(density) { DateGap.toPx() } + dateWidth <= constraints.maxWidth
         if (fits) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DateGap)) {
                 FitClock(time, maxClockHeight, Modifier.width(clockWidth).alignByBaseline(), maxSp = clockSp)
                 Text(date, dateModifier.alignByBaseline(), style = dateStyle,
                     softWrap = false, maxLines = 1, overflow = TextOverflow.Clip)

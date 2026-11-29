@@ -72,21 +72,21 @@ class HomeSetCardsTest {
     }
     @Test fun cards_have104dpHeight24dpCornersAndGaps() {
         host(count = 3)
-        val first = rule.onNodeWithTag("home_set_s1").assertHeightIsEqualTo(104.dp)
+        val first = rule.onNodeWithTag("home_set_s1").assertHeightIsEqualTo(94.dp)
         val second = rule.onNodeWithTag("home_set_s2").getBoundsInRoot()
         val third = rule.onNodeWithTag("home_set_s3").getBoundsInRoot()
-        assertEquals(24f, second.left.value - first.getBoundsInRoot().right.value, 0f)
-        assertEquals(24f, third.top.value - first.getBoundsInRoot().bottom.value, 0f)
+        assertEquals(22f, second.left.value - first.getBoundsInRoot().right.value, 0f)
+        assertEquals(22f, third.top.value - first.getBoundsInRoot().bottom.value, 0f)
         val background = properties(first, "background").single()
         assertEquals(Palette.Background1, background["color"])
-        assertEquals(RoundedCornerShape(24.dp), background["shape"])
+        assertEquals(RoundedCornerShape(22.dp), background["shape"])
         rule.onNodeWithText("1", useUnmergedTree = true).assertExists()
         for (side in listOf("left", "right")) rule.onNodeWithTag("home_set_s1_$side", true)
-            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+            .assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
     }
     @Test fun fontScale13_namesFitFixedHeight() {
         host(scale = 1.3f)
-        val card = rule.onNodeWithTag("home_set_s1").assertHeightIsEqualTo(104.dp).getBoundsInRoot()
+        val card = rule.onNodeWithTag("home_set_s1").assertHeightIsEqualTo(94.dp).getBoundsInRoot()
         for (label in listOf("左アプリ", "パネル")) {
             val name = rule.onNodeWithText(label, useUnmergedTree = true).getBoundsInRoot()
             assertTrue(name.top >= card.top && name.bottom <= card.bottom)
@@ -104,7 +104,7 @@ class HomeSetCardsTest {
     @Test fun installedImage_fills48dpIconWithoutInitial() {
         host(icon = ImageBitmap(48, 48))
         rule.onNodeWithContentDescription("左アプリ", useUnmergedTree = true)
-            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+            .assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         rule.onNodeWithText("左", useUnmergedTree = true).assertDoesNotExist()
     }
     @Test fun missingApp_hasControlInitial() {
@@ -146,14 +146,14 @@ class HomeSetCardsTest {
     @Test fun panel_shows48dpIcon_andNameLine() {
         host()
         rule.onNodeWithContentDescription("パネル", useUnmergedTree = true)
-            .assertExists().assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+            .assertExists().assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         rule.onNodeWithText("パネル", useUnmergedTree = true).assertExists()
     }
     @Test fun leftPanelSet_showsPanelIconOnLeft() {
         host(screenSets = listOf(ScreenSet("s1", Slot.Panel, Slot.App("right"), SplitRatio.R4_6)))
         val card = rule.onNodeWithTag("home_set_s1").fetchSemanticsNode().boundsInRoot
         val panel = rule.onNodeWithContentDescription("パネル", useUnmergedTree = true)
-            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+            .assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
             .fetchSemanticsNode().boundsInRoot
         assertTrue(panel.center.x < card.center.x)
         rule.onNodeWithTag("home_set_s1").assert(hasContentDescription("1  パネル | 右アプリ"))
@@ -174,7 +174,7 @@ class HomeSetCardsTest {
             .fetchSemanticsNode().boundsInRoot
         val rightBlock = rule.onNodeWithTag("home_set_s1_right", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(with(rule.density) { 48.dp.toPx() }, leftBlock.width, 0f)
+        assertEquals(with(rule.density) { 44.dp.toPx() }, leftBlock.width, 0f)
         assertEquals(leftBlock.width, rightBlock.width, 0f)
     }
     @Test fun shortNames_areLeftAlignedAfterIcons() {
@@ -183,7 +183,7 @@ class HomeSetCardsTest {
         val name = rule.onNodeWithText("左アプリ", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         val panel = rule.onNodeWithText("パネル", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals(card.left + with(rule.density) { 168.dp.toPx() }, name.left, 1f)
+        assertEquals(card.left + with(rule.density) { 154.dp.toPx() }, name.left, 1f)
         assertEquals(name.left, panel.left, 0f)
         assertTrue(name.bottom <= panel.top)
     }
@@ -214,7 +214,7 @@ class HomeSetCardsTest {
         val border = properties(rule.onNodeWithTag("home_set_s2"), "border").single()
         assertEquals(3.dp, border["width"])
         assertEquals(Color.White, border["color"])
-        assertEquals(RoundedCornerShape(24.dp), border["shape"])
+        assertEquals(RoundedCornerShape(22.dp), border["shape"])
         assertTrue(properties(rule.onNodeWithTag("home_set_s1"), "border").isEmpty())
     }
     @Test fun click_opensIndex() {
@@ -258,7 +258,7 @@ class HomeSetCardsTest {
             .assertHeightIsEqualTo(72.dp).assertWidthIsEqualTo(700.dp)
             .fetchSemanticsNode().boundsInRoot
         val last = rule.onNodeWithTag("home_set_s4").fetchSemanticsNode().boundsInRoot
-        assertEquals(with(rule.density) { 24.dp.toPx() }, add.top - last.bottom, 1f)
+        assertEquals(with(rule.density) { 22.dp.toPx() }, add.top - last.bottom, 1f)
     }
     @Test fun fiveSets_addOccupiesNextCellAndFitsWideHomeArea() {
         // 1920x1080 / (238/160) から、外側余白・プレイヤー・ドック・時計を除く。
@@ -270,10 +270,10 @@ class HomeSetCardsTest {
         assertEquals(last.top, add.top, 0f)
         assertEquals(last.width, add.width, 1f)
         assertEquals(last.height, add.height, 0f)
-        assertEquals(with(rule.density) { 24.dp.toPx() }, add.left - last.right, 1f)
+        assertEquals(with(rule.density) { 22.dp.toPx() }, add.left - last.right, 1f)
         assertTrue(add.right <= area.right)
         assertTrue(add.bottom <= area.bottom)
-        rule.onNodeWithTag("home_set_s1").assertHeightIsEqualTo(104.dp)
+        rule.onNodeWithTag("home_set_s1").assertHeightIsEqualTo(94.dp)
     }
     @Test fun sixSets_addIs72dpFullWidthBelowLastCard() {
         host(count = 6)
@@ -281,7 +281,7 @@ class HomeSetCardsTest {
             .assertHeightIsEqualTo(72.dp).assertWidthIsEqualTo(700.dp)
             .fetchSemanticsNode().boundsInRoot
         val last = rule.onNodeWithTag("home_set_s6").fetchSemanticsNode().boundsInRoot
-        assertEquals(with(rule.density) { 24.dp.toPx() }, add.top - last.bottom, 1f)
+        assertEquals(with(rule.density) { 22.dp.toPx() }, add.top - last.bottom, 1f)
     }
     @Test fun oneColumnThreeSets_addIs72dpFullWidthBelowLastCard() {
         host(width = 600, count = 3)
@@ -289,7 +289,7 @@ class HomeSetCardsTest {
             .assertHeightIsEqualTo(72.dp).assertWidthIsEqualTo(600.dp)
             .fetchSemanticsNode().boundsInRoot
         val last = rule.onNodeWithTag("home_set_s3").fetchSemanticsNode().boundsInRoot
-        assertEquals(with(rule.density) { 24.dp.toPx() }, add.top - last.bottom, 1f)
+        assertEquals(with(rule.density) { 22.dp.toPx() }, add.top - last.bottom, 1f)
     }
     @Test fun add_hasMutedLabelAndButtonDescription() {
         host()
@@ -305,7 +305,7 @@ class HomeSetCardsTest {
         host(height = 420, count = 4)
         for (index in 1..4) {
             val bounds = rule.onNodeWithTag("home_set_s$index").getBoundsInRoot()
-            assertEquals(104f, bounds.height.value, 1f)
+            assertEquals(94f, bounds.height.value, 1f)
         }
     }
     @Test fun noSets_showsOnlyAddRow() {

@@ -63,10 +63,10 @@ class DockTest {
             .assertIsDisplayed().getBoundsInRoot()
         val home = rule.onNodeWithTag("dock_home").getBoundsInRoot()
         assertTrue(app.bottom <= settings.top && settings.bottom <= home.top)
-        assertTrue(settings.width >= 72.dp && settings.height >= 72.dp)
+        assertTrue(settings.width == 64.dp && settings.height == 64.dp)
         val fallback = rule.onNodeWithTag("dock_settings_fallback", useUnmergedTree = true).getBoundsInRoot()
-        assertEquals(32.dp, fallback.width)
-        assertEquals(32.dp, fallback.height)
+        assertEquals(28.dp, fallback.width)
+        assertEquals(28.dp, fallback.height)
         rule.onNodeWithTag("dock_settings").performClick()
         assertEquals(1, calls)
     }
@@ -123,9 +123,9 @@ class DockTest {
         hostStatus(DockStatus(true, true, cell = CellIndicator.Signal(3, "5G")))
         val status = rule.onNodeWithTag("dock_status").assertIsDisplayed().getBoundsInRoot()
         val apps = rule.onNodeWithTag("dock_apps").getBoundsInRoot()
-        assertEquals(88.dp, status.width)
-        assertEquals(80.dp, status.height)
-        assertEquals(8.dp, apps.top - status.bottom)
+        assertEquals(80.dp, status.width)
+        assertEquals(72.dp, status.height)
+        assertEquals(7.dp, apps.top - status.bottom)
     }
 
     @Test fun dock_cellSignal_hasBarsDescriptionLabelAndSize() {
@@ -134,8 +134,8 @@ class DockTest {
             .assert(SemanticsMatcher.expectValue(CellBars, 3))
             .assertContentDescriptionEquals("モバイル通信 強さ 3/4 5G").getBoundsInRoot()
         rule.onNodeWithTag("dock_cell_label").assertTextEquals("5G")
-        assertEquals(30.dp, cell.width)
-        assertEquals(30.dp, cell.height)
+        assertEquals(26.dp, cell.width)
+        assertEquals(26.dp, cell.height)
     }
 
     @Test fun dock_cellOutOfService_hasNoLabel() {
@@ -176,8 +176,8 @@ class DockTest {
         val wifi = rule.onNodeWithTag("dock_wifi").assertIsDisplayed().getBoundsInRoot()
         val bt = rule.onNodeWithTag("dock_bt").assertIsDisplayed().getBoundsInRoot()
         for (bounds in listOf(wifi, bt)) {
-            assertEquals(30.dp, bounds.width)
-            assertEquals(30.dp, bounds.height)
+            assertEquals(26.dp, bounds.width)
+            assertEquals(26.dp, bounds.height)
             assertTrue(bounds.top > cell.bottom)
         }
         assertEquals(8.dp, bt.left - wifi.right)
@@ -195,8 +195,8 @@ class DockTest {
         }
         val parent = rule.onNodeWithTag("dock_test_parent").getBoundsInRoot()
         val before = rule.onNodeWithTag("dock_status").assertIsDisplayed().getBoundsInRoot()
-        assertEquals(80.dp, before.height)
-        assertEquals(88.dp, before.width)
+        assertEquals(72.dp, before.height)
+        assertEquals(80.dp, before.width)
         assertTrue(before.top >= parent.top && before.bottom <= parent.bottom)
         val scroll = rule.onAllNodes(hasScrollAction() and hasAnyAncestor(hasTestTag("dock_apps")),
             useUnmergedTree = true).fetchSemanticsNodes().single()
@@ -208,7 +208,7 @@ class DockTest {
         val after = rule.onNodeWithTag("dock_status").assertIsDisplayed().getBoundsInRoot()
         assertEquals(before, after)
         val apps = rule.onNodeWithTag("dock_apps").getBoundsInRoot()
-        assertEquals(8.dp, apps.top - after.bottom)
+        assertEquals(7.dp, apps.top - after.bottom)
         val appList = rule.onNodeWithTag("dock_applist").getBoundsInRoot()
         assertTrue(appList.top >= apps.top && appList.bottom <= apps.bottom)
     }
@@ -387,8 +387,8 @@ class DockTest {
 
         listOf("dock_home", "dock_split", "dock_car", "dock_applist").forEach { tag ->
             val bounds = rule.onNodeWithTag(tag).getBoundsInRoot()
-            assertTrue("$tag width ${bounds.width} < 72.dp", bounds.width >= 72.dp)
-            assertTrue("$tag height ${bounds.height} < 72.dp", bounds.height >= 72.dp)
+            assertEquals("$tag width", 64.dp, bounds.width)
+            assertEquals("$tag height", 64.dp, bounds.height)
         }
     }
 }
