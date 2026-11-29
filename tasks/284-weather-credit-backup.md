@@ -14,9 +14,10 @@
 - write: `app/src/main/res/xml/apple_music_data_extraction_rules.xml`
 - write: `app/src/test/java/com/gt8d/launcher/ui/home/WeatherBadgeTest.kt`(クレジットの文言と 5sp、5場面すべてで出ること)
 - write: `app/src/test/java/com/gt8d/launcher/ui/layout/LayoutMatrixTest.kt`(必要なら)
+- write: `app/src/test/java/com/gt8d/launcher/settings/AppleMusicWebDataTest.kt`(バックアップ除外の期待値に `weather_secrets.xml` を足し、各6件の完全一致にする。司令塔決定 2026-11-29。他は変えない)
 
 ## 確認コマンド
-`/home/munde/tools/gradle-run.sh :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.*'`
+`/home/munde/tools/gradle-run.sh :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.*' --tests 'com.gt8d.launcher.settings.AppleMusicWebDataTest'`
 
 ## 報告
 変えたこと、テスト結果(件数・失敗数)、決めたこと。
