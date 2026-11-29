@@ -20,6 +20,8 @@
   nav a[aria-current] { background: #223e32; color: #fff; }
   nav a:hover, .figure-head a:hover { text-decoration: underline; }
   a:focus-visible { outline: 3px solid #077c4c; outline-offset: 2px; }
+  #scenario-control { margin-top: 16px; color: #395746; font-weight: 650; }
+  #scenario { margin-left: 8px; padding: 6px 12px; border: 1px solid #88998f; border-radius: 6px; background: white; color: #192823; font: inherit; }
   article { padding-top: 24px; }
   article > p { margin-top: 4px; }
   figure { margin-top: 24px; }
@@ -55,6 +57,30 @@
   .clock { font-variant-numeric: tabular-nums; font-weight: 700; line-height: 1.17; white-space: nowrap; }
   .home-stack .clock { font-size: var(--homeClock); }
   .date { font-size: var(--date); color: var(--muted); white-space: nowrap; }
+  .weather-header { display: flex; flex: none; align-items: center; gap: calc(12 * var(--dp)); }
+  .home-stack .weather-header { gap: calc(24 * var(--dp)); }
+  .weather-header .clock-line { gap: calc(10 * var(--dp)); }
+  .b .home-stack .clock-line, .c .home-stack .clock-line { flex-direction: column; gap: 0; }
+  .weather { flex: 1; height: var(--weatherHeight); display: grid; align-content: center; justify-items: start;
+    gap: calc(2 * var(--dp)); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .home-stack .weather { border-left: var(--dp) solid #51515b; padding-left: calc(16 * var(--dp)); }
+  .conditions, .forecast, .humidity { display: flex; align-items: center; gap: calc(4 * var(--dp)); }
+  .conditions { font-size: var(--tempText); }
+  .humidity { margin-left: calc(4 * var(--dp)); font-size: var(--humidityText); }
+  .wx-icon { flex: none; width: var(--weatherIcon); height: var(--weatherIcon); }
+  .humidity .wx-icon, .forecast .wx-icon { width: 1em; height: 1em; color: #8ed4fc; }
+  .condition-name, .forecast { font-size: var(--forecastText); }
+  .forecast { line-height: 1.1; }
+  .credit { color: var(--muted); font-size: calc(10 * var(--dp)); line-height: calc(12 * var(--dp)); }
+  .panel-stack .condition-name { display: none; }
+  .rain-track { position: relative; display: flex; flex: none; width: calc(60 * var(--dp)); height: calc(12 * var(--dp)); margin-left: calc(4 * var(--dp)); }
+  .rain-track svg { width: 100%; height: 100%; }
+  .rain-axis { position: absolute; inset: calc(100% + 6 * var(--dp)) 0 auto; display: flex; justify-content: space-between;
+    font-size: calc(10 * var(--dp)); line-height: calc(12 * var(--dp)); color: var(--muted); }
+  .c .home-stack .weather { grid-template-columns: auto auto; justify-content: start; column-gap: calc(12 * var(--dp)); }
+  .c .home-stack .conditions { grid-row: span 2; }
+  .c .panel-stack { gap: calc(4 * var(--dp)); }
+  .c .panel-stack .weather-header { gap: calc(6 * var(--dp)); }
   .cards { min-height: 0; overflow: hidden; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cardGap); }
   .set-card { height: var(--card); min-width: 0; display: flex; align-items: center; padding-inline: var(--cardPad);
     border-radius: var(--radius); background: var(--surface); }
@@ -126,11 +152,28 @@
   .c .shelf { grid-column: 1 / 3; }
   .c .home-player { grid-row: 1; }
 </style>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <symbol id="wx-sun" viewBox="0 0 24 24"><g stroke="#ffcd62" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="4" fill="#ffcd62"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></g></symbol>
+    <path id="cloud-shape" d="M6 16a4.5 4.5 0 0 1-.4-9 6.5 6.5 0 0 1 12.1-.4A4.8 4.8 0 1 1 18 16Z"/>
+    <symbol id="wx-cloud" viewBox="0 0 24 24"><use href="#cloud-shape" fill="#8b95a8" transform="translate(4 0) scale(.82)"/><use href="#cloud-shape" fill="#dce4ee" transform="translate(0 5) scale(.88)"/></symbol>
+    <symbol id="wx-rain" viewBox="0 0 24 24"><use href="#cloud-shape" fill="#92c7eb"/><path d="m7 18-2 4m8-4-2 4m8-4-2 4" stroke="#92c7eb" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="wx-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#b0b0bb" stroke-width="2" stroke-dasharray="4 2"/><path d="M8 12h8" stroke="#b0b0bb" stroke-width="2"/></symbol>
+    <symbol id="wx-drop" viewBox="0 0 24 24"><path d="M12 2C10 6 4.5 12 4.5 15.5a7.5 7.5 0 0 0 15 0C19.5 12 14 6 12 2Z" fill="currentColor"/></symbol>
+    <symbol id="wx-umbrella" viewBox="0 0 24 24"><path d="M2 13a10 10 0 0 1 20 0q-2.5-2-5 0-2.5-2-5 0-2.5-2-5 0-2.5-2-5 0Z" fill="currentColor"/><path d="M12 2v2m0 8v7a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="wx-folded" viewBox="0 0 24 24"><g transform="rotate(20 12 12)"><path d="m12 2 5 13q-5 2-10 0Z" fill="currentColor"/><path d="M12 14v5a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></symbol>
+    <symbol id="wx-dry" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#b6d8bd" stroke-width="2"/><path d="m7 12 3.5 3.5L17 9" fill="none" stroke="#b6d8bd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
 <main>
   <header><h1>ホームと分割パネルの寸法比較</h1><p>RAV4 · GT8D　1920 × 954 px / 238 dpi</p></header>
   <nav aria-label="比較する案">
     <a href="#current">現状</a><a href="#a">A 比例縮小</a><a href="#b">B 重点縮小</a><a href="#c">C 再配置</a>
   </nav>
+  <div id="scenario-control" hidden><label for="scenario">現在地の天気（表示例）</label>
+    <select id="scenario"><option value="clear">晴れ</option><option value="approaching">雨が近い</option><option value="clearing">雨が止む</option><option value="missing">取得できない</option></select>
+  </div>
   <noscript>このモックの寸法表示には JavaScript を使用します。</noscript>
   <div id="studies"></div>
 </main>
@@ -148,23 +191,27 @@
   };
   const studies = [
     { id: "current", title: "現状", note: "両画面でセット追加の下に「アプリ一覧」が続く。初期位置では見えない。", sizes: base },
-    { id: "a", title: "A　全体を約 0.9 倍にする", note: "車側の 213 dpi に近い比率。本文は 20sp を保ち、ドックの段間を 2dp に詰める。",
+    { id: "a", title: "A　比例縮小と短い雨予報", note: "ホームでは時刻と日付を横に並べ、続けて現在地の天気と雨予報を読む。",
       sizes: { ...base, homePad: 14, homeGap: 14, panelPad: 7, panelGap: 7, dockHomePad: 14, dockPanelPad: 7,
         dockWidth: 80, dockTouch: 64, dockIcon: 58, utilityIcon: 28, dockGap: 2, groupGap: 7,
         statusRow: 32, statusGap: 8, statusIcon: 26, card: 94, setIcon: 44, cardGap: 22, cardPad: 14,
         numberGap: 10, nameGap: 10, radius: 22, shelfCell: 86, shelfIcon: 86, shelfGap: 22, gridCell: 80,
-        gridIcon: 58, gridGap: 7, date: 28, homeClock: 102, panelClock: 86, homeLimit: 134, panelLimit: 86,
+        gridIcon: 58, gridGap: 7, date: 28, homeClock: 64, panelClock: 44, homeLimit: 64, panelLimit: 44,
+        weatherHeight: 64, weatherIcon: 28, tempText: 22, humidityText: 18, forecastText: 18,
         playerPad: 36, mediaPad: 7, mediaGap: 10, mediaArt: 64, control: 64, controlIcon: 32, seek: 64, segmentTouch: 64 } },
-    { id: "b", title: "B　時計とメディアを保ち、アイコンを小さくする", note: "推奨。ドックは 72dp 角の押下領域を縦につなぎ、48dp の絵柄を中央に置く。",
+    { id: "b", title: "B　小さな時計と60分の雨予報", note: "推奨。開いた傘は降り始め、閉じた傘は雨が止む目安。6本のバーは左から10、20、30、40、50、60分先を示し、背が高い時点に雨が降る予報。",
       sizes: { ...base, homePad: 12, homeGap: 12, dockHomePad: 4, dockPanelPad: 4, dockWidth: 76,
         dockIcon: 48, dockGap: 0, groupGap: 4, statusRow: 22, statusGap: 0, statusIcon: 20,
-        card: 96, cardGap: 16, setIcon: 44, shelfCell: 76, shelfIcon: 64, shelfGap: 12, gridCell: 80, gridIcon: 56 } },
+        card: 96, cardGap: 16, setIcon: 44, shelfCell: 76, shelfIcon: 64, shelfGap: 12, gridCell: 80, gridIcon: 56,
+        homeClock: 68, panelClock: 48, homeLimit: 68, panelLimit: 48,
+        weatherHeight: 64, weatherIcon: 26, tempText: 24, humidityText: 20, forecastText: 20 } },
     { id: "c", title: "C　ドックを2列にして、下のアプリ列を広げる", note: "ドックは 76dp 角の4段。ホームではメディアの下までアプリを並べ、分割では格子が3列になる。",
       sizes: { ...base, homePad: 24, homeGap: 12, panelPad: 24, panelGap: 12, dockHomePad: 24, dockPanelPad: 24,
         dockWidth: 176, dockTouch: 76, dockIcon: 52, dockGap: 24, statusRow: 26, statusGap: 4, statusIcon: 24,
         card: 80, cardGap: 12, setIcon: 40, cardPad: 12, numberGap: 8, nameGap: 8, radius: 20,
         shelfCell: 76, shelfIcon: 56, shelfGap: 12, gridCell: 76, gridIcon: 56, title: 24,
-        date: 28, homeClock: 88, panelClock: 72, homeLimit: 112, panelLimit: 72, playerWidth: 320, playerPad: 24,
+        date: 28, homeClock: 56, panelClock: 32, homeLimit: 56, panelLimit: 32, playerWidth: 320, playerPad: 24,
+        weatherHeight: 60, weatherIcon: 24, tempText: 22, humidityText: 18, forecastText: 18,
         mediaPad: 6, mediaGap: 8 } }
   ];
 
@@ -203,18 +250,69 @@
       <div class="actions">${keys.map((key, i) => `<div class="cell">${picture(key, i < 5 ? "" : `flat utility ${key}`)}</div>`).join("")}</div></div>`;
   }
   function cells(keys) { return keys.map(key => `<div class="cell">${picture(key)}</div>`).join(""); }
-  function home() {
+  // 降水強度は現在の実測、続いて10～60分先の予測（mm/h）。
+  const scenes = {
+    clear: { name: "晴れ", icon: "sun", temp: 16, humidity: 48, rain: [0, 0, 0, 0, 0, 0, 0] },
+    approaching: { name: "曇り", icon: "cloud", temp: 14, humidity: 76, rain: [0, 0, 0.1, 0.8, 1.2, 0.4, 0] },
+    clearing: { name: "雨", icon: "rain", temp: 12, humidity: 91, rain: [1.4, 0.6, 0, 0, 0, 0, 0] },
+    missing: {}
+  };
+  function rainForecast(rain) {
+    if (rain?.length !== 7 || !rain.every(rate => Number.isFinite(rate) && rate >= 0)) {
+      return { icon: "unknown", text: "予報取得不可" };
+    }
+    const [now, ...future] = rain.map(rate => rate >= 0.1);
+    const change = future.findIndex(wet => wet !== now);
+    const minutes = (change + 1) * 10;
+    if (change >= 0) return { icon: now ? "folded" : "umbrella", text: now ? `あと${minutes}分で止む` : `${minutes}分後から雨`, future };
+    return { icon: now ? "umbrella" : "dry", text: now ? "60分先まで雨" : "雨の予報なし", future };
+  }
+  console.assert(rainForecast(scenes.approaching.rain).text === "20分後から雨"
+    && rainForecast(scenes.clearing.rain).text === "あと20分で止む", "雨の開始・終了は最初に判定が変わる予測点");
+  function weatherIcon(name) {
+    return `<svg class="wx-icon" aria-hidden="true"><use href="#wx-${name}"/></svg>`;
+  }
+  function rainBars(future) {
+    return `<span class="rain-track" aria-hidden="true"><svg viewBox="0 0 60 12">${future.map((wet, i) =>
+      `<rect x="${i * 10 + 1}" y="${wet ? 0 : 9}" width="8" height="${wet ? 12 : 3}" rx="1" fill="${wet ? "#8ed4fc" : "#b0b0bb"}"/>`).join("")}</svg>
+      <span class="rain-axis"><span>10分</span><span>60分</span></span></span>`;
+  }
+  const scenario = document.querySelector("#scenario");
+  function updateWeather() {
+    const scene = scenes[scenario.value];
+    const forecast = rainForecast(scene.rain);
+    const name = scene.name ?? "天気不明";
+    const temp = scene.temp == null ? "—" : Math.round(scene.temp);
+    const humidity = scene.humidity == null ? "—" : Math.round(scene.humidity);
+    for (const box of document.querySelectorAll("[data-weather]")) {
+      const bars = box.dataset.weather === "b" && forecast.future;
+      box.innerHTML = `<div class="conditions">${weatherIcon(scene.icon ?? "unknown")}<span class="condition-name">${name}</span>
+        <b>${temp}℃</b><span class="humidity">${weatherIcon("drop")}${humidity}%</span></div>
+        <div class="forecast">${weatherIcon(forecast.icon)}${forecast.text}${bars ? rainBars(bars) : ""}</div>
+        <small class="credit">Web Services by Yahoo! JAPAN</small>`;
+      const timeline = bars ? bars.map((wet, i) => `${(i + 1) * 10}分先は雨${wet ? "あり" : "なし"}。`).join("") : "";
+      const current = `気温${temp === "—" ? "不明" : temp + "度"}、湿度${humidity === "—" ? "不明" : humidity + "パーセント"}`;
+      box.setAttribute("aria-label", `現在地の天気、${name}。${current}。この先60分、${forecast.text}。${timeline}Web Services by Yahoo! JAPAN`);
+    }
+  }
+  function clockHeader(id, isSplit) {
+    const clock = `<b class="clock">${isSplit ? "15:11" : "15:10"}</b>`;
+    const time = isSplit ? clock : `<div class="clock-line">${clock}<span class="date">11月29日(日)</span></div>`;
+    if (id === "current") return time;
+    return `<div class="weather-header">${time}<div class="weather" data-weather="${id}" role="img"></div></div>`;
+  }
+  function home(id) {
     const cards = sets.map(([left, right], i) => `<div class="set-card"><span class="number">${i + 1}</span>
       ${picture(left)}${picture(right)}<div class="names"><span>${names[left]}</span><span>${names[right]}</span></div></div>`);
     return `<div class="home-layout"><div class="home-stack">
-      <div class="clock-line"><b class="clock">15:10</b><span class="date">11月29日(日)</span></div>
+      ${clockHeader(id, false)}
       <div class="cards">${cards.join("")}<div class="set-card add-set">＋ セットを追加</div></div></div>
       <div class="shelf">${cells(apps)}</div><div class="home-player"><div class="idle-head">${picture("music")}
       <div>Apple Music<div class="idle-note">再生情報はありません</div></div></div>
       <div class="open-music">Apple Musicを開く</div></div>${dock(false)}</div><i class="handle left"></i>`;
   }
-  function split() {
-    return `<div class="external-app"></div><div class="split-layout"><div class="panel-stack"><b class="clock">15:11</b>
+  function split(id) {
+    return `<div class="external-app"></div><div class="split-layout"><div class="panel-stack">${clockHeader(id, true)}
       <div class="segment"><span class="selected">${picture("list","flat")}アプリ</span><span>${picture("segmentSet","flat")}セット</span></div>
       <div class="media"><div class="media-head">${picture("art")}<div class="track"><b class="song">You Wonder Why</b><span class="artist">DYGL</span></div><div class="favorite">☆</div></div>
       <div class="seek"></div><div class="times"><span>0:00</span><span>-2:57</span></div>
@@ -242,17 +340,26 @@
       [isSplit ? "本文 / 曲名" : "本文 / 日付", `${s.body} / ${isSplit ? s.title : s.date} sp`],
       ["時計の作図値 / 上限", `${isSplit ? s.panelClock : s.homeClock} / ${isSplit ? s.panelLimit : s.homeLimit} sp`]
     ];
+    if (study.id !== "current") {
+      metrics.push(["天気枠の高さ / 天気アイコン", `${s.weatherHeight} / ${s.weatherIcon} dp`],
+        ["気温 / 湿度 / 雨予報", `${s.tempText} / ${s.humidityText} / ${s.forecastText} sp`],
+        ["しずく / 予報アイコン", `${s.humidityText} / ${s.forecastText} dp`], ["提供元", "10 sp"]);
+      if (study.id === "b") metrics.push(["10～60分先の6本のバー", "60 × 12 dp"]);
+    }
     return `<figure><div class="figure-head"><h3>${mode} · ${isSplit ? "メディア選曲中" : "メディア待機中"}</h3>
       <a href="current-${isSplit ? "split" : "home"}.png">実機画像を見る</a></div><div class="viewport">
-      <div class="screen ${study.id}" role="img" aria-label="${study.title}の${mode}。ドックは${cols}列${rows}段、${fit}。"
-        style="${vars};--dp:${dpiScale}px;--dockCols:${cols}">${isSplit ? split() : home()}<i class="handle right"></i></div></div>
+      <div class="screen ${study.id}" role="${study.id === "current" ? "img" : "group"}" aria-label="${study.title}の${mode}。ドックは${cols}列${rows}段、${fit}。"
+        style="${vars};--dp:${dpiScale}px;--dockCols:${cols}">${isSplit ? split(study.id) : home(study.id)}<i class="handle right"></i></div></div>
       <figcaption><div class="fit ${remaining < 0 ? "short" : ""}">${fit}　·　ドックの${remaining < 0 ? "不足" : "余り"} ${Math.abs(remaining).toFixed(1)} px</div>
       <dl>${metrics.map(([key, value]) => `<div><dt>${key}</dt><dd>${value}</dd></div>`).join("")}</dl></figcaption></figure>`;
   }
   document.querySelector("#studies").innerHTML = studies.map(s => `<article data-study="${s.id}">
     <h2>${s.title}</h2><p>${s.note}</p>${figure(s, false)}${figure(s, true)}</article>`).join("");
+  scenario.addEventListener("change", updateWeather);
+  updateWeather();
   function selectStudy() {
     const id = studies.find(study => "#" + study.id === location.hash)?.id || "current";
+    document.querySelector("#scenario-control").hidden = id === "current";
     for (const article of document.querySelectorAll("[data-study]")) article.hidden = article.dataset.study !== id;
     for (const link of document.querySelectorAll("nav a")) {
       if (link.hash === "#" + id) link.setAttribute("aria-current", "page");
