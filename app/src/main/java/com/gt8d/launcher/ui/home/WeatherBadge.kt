@@ -3,6 +3,7 @@ package com.gt8d.launcher.ui.home
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -19,10 +20,13 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gt8d.launcher.ui.theme.Palette
 import com.gt8d.launcher.weather.RainOutlook
 import com.gt8d.launcher.weather.WeatherIcon
 import com.gt8d.launcher.weather.WeatherIcon.*
@@ -49,7 +53,7 @@ internal fun WeatherBadge(state: WeatherState, modifier: Modifier = Modifier, ho
                 Spacer(Modifier.size(1.dp, 64.dp).background(Color(0xFF51515B)))
                 Spacer(Modifier.width(16.dp))
             }
-            Column(Modifier.height(64.dp).testTag("weather_badge"),
+            Column(Modifier.heightIn(min = 64.dp).testTag("weather_badge"),
                 verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
@@ -67,6 +71,12 @@ internal fun WeatherBadge(state: WeatherState, modifier: Modifier = Modifier, ho
                     if (symbol != null) Image(symbol, null, Modifier.size(18.dp))
                     BadgeText(forecast, 18.sp, forecast ?: "雨予報不明")
                 }
+                Text("Web Services by Yahoo! JAPAN", Modifier.width(IntrinsicSize.Max), color = Palette.Muted,
+                    fontSize = 5.sp, lineHeight = 5.sp, maxLines = 1, softWrap = false,
+                    style = LocalTextStyle.current.copy(
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                    ))
             }
         }
     }) { measurables, constraints ->

@@ -162,6 +162,18 @@ class LayoutMatrixTest(
             assertFalse("size=${clockLayout.size} paragraph=${clockLayout.multiParagraph.width}x${clockLayout.multiParagraph.height} input=${clockLayout.layoutInput}", clockLayout.hasVisualOverflow)
             val cb = clock.fetchSemanticsNode().boundsInRoot
             assertTrue(cb.left >= root.left && cb.right <= root.right && cb.top >= root.top && cb.bottom <= root.bottom)
+            val weather = rule.onNodeWithTag("weather_badge")
+            val weatherVisible = weather.isDisplayed()
+            if (weatherVisible) {
+                val badge = weather.getUnclippedBoundsInRoot()
+                val screen = rule.onNodeWithTag("matrix_root").getBoundsInRoot()
+                assertTrue(badge.left >= screen.left && badge.right <= screen.right &&
+                    badge.top >= screen.top && badge.bottom <= screen.bottom)
+                val credit = rule.onNodeWithText("Web Services by Yahoo! JAPAN").assertIsDisplayed()
+                val layout = credit.textLayout()
+                assertFalse("credit size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height}",
+                    layout.hasVisualOverflow)
+            }
             if (!(home && width >= 840)) {
                 rule.onNodeWithTag("panel_view_segment").assertIsDisplayed()
                 for (tag in listOf("panel_view_apps", "panel_view_sets")) {
@@ -204,9 +216,14 @@ class LayoutMatrixTest(
                     rule.onNodeWithTag("icon_grid").assertDoesNotExist()
                 }
             }
-            val tags = if (home && width >= 840) listOf("clock", "home_sets", "home_apps", "home_player", "dock")
-                else if (view == PanelView.Apps) listOf("clock", "panel_view_segment", "media_card", "icon_grid", "dock")
-                else listOf("clock", "panel_view_segment", "panel_sets", "dock")
+            val tags = buildList {
+                add("clock")
+                if (weatherVisible) add("weather_badge")
+                if (home && width >= 840) addAll(listOf("home_date", "home_sets", "home_apps", "home_player"))
+                else if (view == PanelView.Apps) addAll(listOf("panel_view_segment", "media_card", "icon_grid"))
+                else addAll(listOf("panel_view_segment", "panel_sets"))
+                add("dock")
+            }
             fun checkDisjoint() {
                 val bounds = tags.map { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
                 for (i in bounds.indices) for (j in i + 1 until bounds.size) {
@@ -390,7 +407,7 @@ class HomeAppLayoutMatrixTest {
                     for (box in bounds) assertTrue(box.left >= root.left && box.top >= root.top &&
                         box.right <= root.right && box.bottom <= root.bottom)
                     for ((left, right) in bounds.zipWithNext()) assertTrue(left.right <= right.left)
-                    for (label in listOf("12℃", "91%", "あと20分で止む")) {
+                    for (label in listOf("12℃", "91%", "あと20分で止む", "Web Services by Yahoo! JAPAN")) {
                         val layout = rule.onNodeWithText(label).assertIsDisplayed().textLayout()
                         assertFalse("$label size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height}",
                             layout.hasVisualOverflow)
@@ -461,7 +478,8 @@ class HomeAppLayoutMatrixTest {
                 } }
                 controller.visible()
                 val root = rule.onNodeWithTag("wide_root").getBoundsInRoot()
-                val tags = listOf("clock", "home_sets", "home_player", "dock", "home_apps")
+                val tags = listOf("clock", "home_date", "home_sets", "home_player", "dock", "home_apps") +
+                    if (rule.onNodeWithTag("weather_badge").isDisplayed()) listOf("weather_badge") else emptyList()
                 val regions = tags.map { rule.onNodeWithTag(it).getBoundsInRoot() }
                 fun inside(b: androidx.compose.ui.unit.DpRect) {
                     assertTrue("$case: $b outside $root", b.left >= root.left + 14.dp &&

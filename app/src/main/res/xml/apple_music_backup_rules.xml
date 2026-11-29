@@ -4,5 +4,6 @@
     <exclude domain="sharedpref" path="WebViewChromiumPrefs.xml" />
     <exclude domain="sharedpref" path="WebViewProfilePrefsDefault.xml" />
     <exclude domain="sharedpref" path="AwOriginVisitLoggerPrefs.xml" />
+    <exclude domain="sharedpref" path="weather_secrets.xml" />
     <exclude domain="database" path="http_auth.db" />
 </full-backup-content>

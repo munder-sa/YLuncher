@@ -201,6 +201,7 @@ class AppleMusicWebDataTest {
             "sharedpref" to "WebViewChromiumPrefs.xml",
             "sharedpref" to "WebViewProfilePrefsDefault.xml",
             "sharedpref" to "AwOriginVisitLoggerPrefs.xml",
+            "sharedpref" to "weather_secrets.xml",
             "database" to "http_auth.db",
         )
         for ((resource, sections) in listOf(
@@ -220,7 +221,7 @@ class AppleMusicWebDataTest {
             }
             assertEquals(sections, actual.keys)
             for (rules in actual.values) {
-                assertEquals(5, rules.size)
+                assertEquals(6, rules.size)
                 assertEquals(expected, rules.toSet())
                 assertFalse(rules.any { it.second in listOf(".", "", "config.json", "split_mode.json") })
                 assertFalse(rules.any { it.first == "file" })
