@@ -147,9 +147,11 @@ class HomeActivityUiTest {
         }
     }
 
-    @Test fun splitButton_startsSettingsWithNewSet() {
+    @Test fun homeSetAddCard_startsSettingsWithNewSet() {
         host()
-        rule.onNodeWithTag("dock_split").performScrollTo().performClick()
+        rule.onNodeWithTag("dock_home").assertDoesNotExist()
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
+        rule.onNodeWithTag("home_set_add").performScrollTo().performClick()
         val intent = shadowOf(controller!!.get()).nextStartedActivity
         assertEquals(com.gt8d.launcher.settings.SettingsActivity::class.java.name, intent?.component?.className)
         assertTrue(intent!!.getBooleanExtra("open_new_set", false))

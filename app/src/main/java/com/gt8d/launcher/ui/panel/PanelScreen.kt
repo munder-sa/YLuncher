@@ -235,7 +235,6 @@ fun PanelScreen(
         onLaunch = onLaunchApp,
         onAdd = onEditLists,
         onHome = { AppGraph.runner.home() },
-        onSplit = { if (AppGraph.runner.opening.value == null) onNewSet() },
         onCar = { AppGraph.bridge.switchToCarScreen() },
         onAppList = { showAppList = true },
         onAppListLongPress = onOpenSettings,
@@ -310,7 +309,7 @@ internal fun HomeWideContent(
             HomeMiniPlayer(state.now, state.idleApp, state.position, appInfo, actions.onMediaAction,
                 actions.onSeek, actions.onLaunch, Modifier.width(playerWidth.dp).fillMaxHeight(),
                 lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled, onToggleLyrics = actions.onToggleLyrics)
-            Dock(state.dockStatus, state.dockApps, state.showCar, actions.onHome, actions.onSplit,
+            Dock(state.dockStatus, state.dockApps, state.showCar, showHome = false, actions.onHome,
                 actions.onCar, actions.onAppList, actions.onAppListLongPress, actions.onLaunch,
                 state.settingsApp, actions.onSettings)
         }

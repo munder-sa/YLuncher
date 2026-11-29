@@ -73,9 +73,9 @@ class LayoutMatrixTest(
             controller.get().setContent { LauncherTheme {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
                     Box(Modifier.fillMaxSize().testTag("ten_root")) {
-                        if (wide) HomeWideContent(state, PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                        if (wide) HomeWideContent(state, PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}),
                             Defaults.build(emptySet()), { AppInfo(it, it, null, true) }, 0, {}, {})
-                        else PanelContent(state, PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}))
+                        else PanelContent(state, PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}))
                     }
                 }
             } }
@@ -130,7 +130,7 @@ class LayoutMatrixTest(
             DockStatus(true, true), true, true, view = view, sets = Defaults.build(emptySet()).screenSets,
             placement = if (leftPlacement) com.gt8d.launcher.split.PanelPlacement.Left else null,
         ))
-        val actions = PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val actions = PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {})
         var pixelsPerDp = 0f
         try {
             controller.get().setContent {
@@ -347,15 +347,17 @@ class HomeAppLayoutMatrixTest {
 
     @Test fun dockFitsWithoutScrollingAt1920x954And238dpi() = checkDockFit(true)
 
-    private fun checkDockFit(rav4: Boolean) {
+    @Test fun dockWithCarFitsWithoutScrollingAt1920x954And238dpi() = checkDockFit(rav4 = true, showCar = true)
+
+    private fun checkDockFit(rav4: Boolean, showCar: Boolean = false) {
         RuntimeEnvironment.setQualifiers(if (rav4) "w1300dp-h650dp-238dpi" else "w1291dp-h726dp")
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         WindowCompat.setDecorFitsSystemWindows(controller.get().window, false)
         var wide by mutableStateOf(true)
         val apps = (1..4).map { AppInfo("a$it", "App $it", null, true) }
-        val state = PanelState(null, null, { 0L }, emptyList(), apps, DockStatus(true, true, cell = CellIndicator.Signal(4, "4G")), false, false,
+        val state = PanelState(null, null, { 0L }, emptyList(), apps, DockStatus(true, true, cell = CellIndicator.Signal(4, "4G")), showCar, false,
             settingsApp = AppInfo("settings", "設定", null, true))
-        val actions = PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        val actions = PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {})
         try {
             controller.get().setContent { LauncherTheme {
                 val density = LocalDensity.current
@@ -380,8 +382,16 @@ class HomeAppLayoutMatrixTest {
                     assertEquals(1291.dp, root.width)
                     assertEquals(726.dp, root.height)
                 }
-                val tags = (1..4).map { "dock_app_a$it" } +
-                    listOf("dock_settings", "dock_home", "dock_split", "dock_applist")
+                rule.onNodeWithTag("dock_split").assertDoesNotExist()
+                if (homeWide) rule.onNodeWithTag("dock_home").assertDoesNotExist()
+                if (!showCar) rule.onNodeWithTag("dock_car").assertDoesNotExist()
+                val tags = buildList {
+                    addAll(apps.map { "dock_app_${it.pkg}" })
+                    add("dock_settings")
+                    if (!homeWide) add("dock_home")
+                    if (showCar) add("dock_car")
+                    add("dock_applist")
+                }
                 for (tag in tags) {
                     val bounds = rule.onNodeWithTag(tag).assertIsDisplayed().getBoundsInRoot()
                     assertTrue("$tag outside root", bounds.top >= root.top && bounds.bottom <= root.bottom &&
@@ -427,7 +437,7 @@ class HomeAppLayoutMatrixTest {
                 controller.get().setContent { LauncherTheme {
                     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, case.scale)) {
                         Box(Modifier.fillMaxSize().testTag("wide_root")) {
-                            HomeWideContent(state, PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                            HomeWideContent(state, PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {}),
                                 config, { AppInfo(it, "長い名前".repeat(20), null, true) }, 0, {}, {})
                         }
                     }

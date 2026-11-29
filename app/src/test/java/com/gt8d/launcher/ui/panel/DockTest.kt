@@ -54,8 +54,8 @@ class DockTest {
         var calls = 0
         rule.setContent {
             LauncherTheme {
-                Dock(DockStatus(true, null), listOf(AppInfo("a", "A", null, true)), false,
-                    {}, {}, {}, {}, {}, {}, AppInfo("settings", "設定", null, true), { calls++ })
+                Dock(DockStatus(true, null), listOf(AppInfo("a", "A", null, true)), showCar = false,
+                    showHome = true, {}, {}, {}, {}, {}, AppInfo("settings", "設定", null, true), { calls++ })
             }
         }
         val app = rule.onNodeWithTag("dock_app_a").getBoundsInRoot()
@@ -72,20 +72,20 @@ class DockTest {
     }
 
     @Test fun dock_settingsNullIsHidden() {
-        rule.setContent { LauncherTheme { Dock(DockStatus(true, null), emptyList(), false,
-            {}, {}, {}, {}, {}, {}) } }
+        rule.setContent { LauncherTheme { Dock(DockStatus(true, null), emptyList(), showCar = false,
+            showHome = true, {}, {}, {}, {}, {}) } }
         rule.onNodeWithTag("dock_settings").assertDoesNotExist()
     }
 
-    @Test fun dock_setAdd_descriptionAndCallback() {
-        var calls = 0
+    @Test fun dock_hidesSetAddAndOptionalHome() {
         rule.setContent {
             LauncherTheme {
-                Dock(DockStatus(true, null), emptyList(), false, {}, { calls++ }, {}, {}, {}, {})
+                Dock(DockStatus(true, null), emptyList(), showCar = false, showHome = false, {}, {}, {}, {}, {})
             }
         }
-        rule.onNodeWithTag("dock_split").assertContentDescriptionEquals("セットを追加").performClick()
-        assertEquals(1, calls)
+        rule.onNodeWithTag("dock_applist").assertIsDisplayed()
+        rule.onNodeWithTag("dock_home").assertDoesNotExist()
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
     }
 
     @get:Rule(order = 0)
@@ -115,7 +115,7 @@ class DockTest {
 
     private fun hostStatus(status: DockStatus) {
         rule.setContent {
-            LauncherTheme { Dock(status, emptyList(), false, {}, {}, {}, {}, {}, {}) }
+            LauncherTheme { Dock(status, emptyList(), showCar = false, showHome = true, {}, {}, {}, {}, {}) }
         }
     }
 
@@ -188,8 +188,8 @@ class DockTest {
             LauncherTheme {
                 Box(Modifier.width(88.dp).height(400.dp).testTag("dock_test_parent")) {
                     Dock(DockStatus(true, true, cell = CellIndicator.Signal(3, "5G")),
-                        (1..4).map { AppInfo("a$it", "App $it", null, true) }, true,
-                        {}, {}, {}, {}, {}, {}, settingsApp = AppInfo("settings", "設定", null, true))
+                        (1..4).map { AppInfo("a$it", "App $it", null, true) }, showCar = true,
+                        showHome = true, {}, {}, {}, {}, {}, settingsApp = AppInfo("settings", "設定", null, true))
                 }
             }
         }
@@ -218,7 +218,7 @@ class DockTest {
         var status by mutableStateOf(DockStatus(true, null))
         rule.setContent {
             LauncherTheme {
-                Dock(status, emptyList(), false, {}, {}, {}, {}, {}, {})
+                Dock(status, emptyList(), showCar = false, showHome = true, {}, {}, {}, {}, {})
             }
         }
         fun check(bars: Int, description: String) {
@@ -244,8 +244,8 @@ class DockTest {
                     status = DockStatus(wifiOn = true, bluetoothOn = true),
                     dockApps = emptyList(),
                     showCar = showCar,
+                    showHome = true,
                     onHome = {},
-                    onSplit = {},
                     onCar = {},
                     onAppList = {},
                     onAppListLongPress = {},
@@ -255,12 +255,11 @@ class DockTest {
         }
 
         val homeTop = rule.onNodeWithTag("dock_home").getBoundsInRoot().top
-        val splitTop = rule.onNodeWithTag("dock_split").getBoundsInRoot().top
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
         val carTop = rule.onNodeWithTag("dock_car").getBoundsInRoot().top
         val appListTop = rule.onNodeWithTag("dock_applist").getBoundsInRoot().top
 
-        assertTrue("home < split ($homeTop vs $splitTop)", homeTop < splitTop)
-        assertTrue("split < car ($splitTop vs $carTop)", splitTop < carTop)
+        assertTrue("home < car ($homeTop vs $carTop)", homeTop < carTop)
         assertTrue("car < applist ($carTop vs $appListTop)", carTop < appListTop)
 
         showCar = false
@@ -277,8 +276,8 @@ class DockTest {
                     status = DockStatus(wifiOn = true, bluetoothOn = btStatus),
                     dockApps = emptyList(),
                     showCar = false,
+                    showHome = true,
                     onHome = {},
-                    onSplit = {},
                     onCar = {},
                     onAppList = {},
                     onAppListLongPress = {},
@@ -316,8 +315,8 @@ class DockTest {
                     status = DockStatus(wifiOn = true, bluetoothOn = null),
                     dockApps = apps,
                     showCar = false,
+                    showHome = true,
                     onHome = {},
-                    onSplit = {},
                     onCar = {},
                     onAppList = {},
                     onAppListLongPress = {},
@@ -345,8 +344,8 @@ class DockTest {
                     status = DockStatus(wifiOn = true, bluetoothOn = null),
                     dockApps = emptyList(),
                     showCar = false,
+                    showHome = true,
                     onHome = {},
-                    onSplit = {},
                     onCar = {},
                     onAppList = { tapCount++ },
                     onAppListLongPress = { longPressCount++ },
@@ -375,8 +374,8 @@ class DockTest {
                     status = DockStatus(wifiOn = true, bluetoothOn = true),
                     dockApps = emptyList(),
                     showCar = true,
+                    showHome = true,
                     onHome = {},
-                    onSplit = {},
                     onCar = {},
                     onAppList = {},
                     onAppListLongPress = {},
@@ -385,7 +384,8 @@ class DockTest {
             }
         }
 
-        listOf("dock_home", "dock_split", "dock_car", "dock_applist").forEach { tag ->
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
+        listOf("dock_home", "dock_car", "dock_applist").forEach { tag ->
             val bounds = rule.onNodeWithTag(tag).getBoundsInRoot()
             assertEquals("$tag width", 64.dp, bounds.width)
             assertEquals("$tag height", 64.dp, bounds.height)

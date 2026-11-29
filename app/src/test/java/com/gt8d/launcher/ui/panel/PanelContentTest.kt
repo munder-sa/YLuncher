@@ -263,7 +263,7 @@ class PanelContentTest {
                             onMediaAction = { events.add(it.name) },
                             onSeek = { seeks.add(it) }, onLaunch = { events.add(it) },
                             onAdd = { events.add("add") }, onHome = { events.add("home") },
-                            onSplit = { events.add("split") }, onCar = { events.add("car") },
+                            onCar = { events.add("car") },
                             onAppList = { events.add("applist") }, onAppListLongPress = {},
                             onOpenPermissions = { events.add("permission") },
                         ),
@@ -277,7 +277,8 @@ class PanelContentTest {
             "btn_favorite" to "Favorite",
         ) + (1..5).map { "icon_panel$it" to "panel$it" } +
             listOf("icon_add" to "add") + (1..4).map { "dock_app_dock$it" to "dock$it" } +
-            listOf("dock_home" to "home", "dock_split" to "split", "dock_car" to "car", "dock_applist" to "applist")
+            listOf("dock_home" to "home", "dock_car" to "car", "dock_applist" to "applist")
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
         for ((tag, expected) in targets) {
             val node = rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
             val bounds = node.getBoundsInRoot()
@@ -342,7 +343,6 @@ class PanelContentTest {
         onLaunch = {},
         onAdd = {},
         onHome = {},
-        onSplit = {},
         onCar = {},
         onAppList = {},
         onAppListLongPress = {},
@@ -436,9 +436,9 @@ class PanelContentTest {
             }
         }
 
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
         val requiredTags = listOf(
             "dock_home",
-            "dock_split",
             "dock_applist",
             "icon_add",
             "btn_prev",

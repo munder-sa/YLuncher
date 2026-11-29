@@ -267,8 +267,15 @@ class PanelActivityTest {
         rule.onNodeWithTag("applist_close").assertDoesNotExist()
     }
 
-    @Test fun splitButton_inSplit_opensNewSetInPanel() {
-        splitPanel(); rule.onNodeWithTag("dock_split").performScrollTo().performClick()
+    private fun clickSetAddCard() {
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
+        rule.onNodeWithTag("panel_view_sets").performClick()
+        rule.onNodeWithTag("panel_set_add").performScrollTo().performClick()
+    }
+
+    @Test fun setAddCard_inSplit_opensNewSetInPanel() {
+        splitPanel()
+        clickSetAddCard()
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         rule.waitUntil(5000L) { rule.onNodeWithTag("set_left_app").isDisplayed() }
         rule.onNodeWithTag("set_left_app").assertIsDisplayed()
@@ -276,19 +283,21 @@ class PanelActivityTest {
         assertNull(shadowOf(controller!!.get()).nextStartedActivity)
         rule.onNodeWithTag("settings_back").performClick()
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        rule.onNodeWithTag("dock_split").assertExists()
+        rule.onNodeWithTag("dock_home").assertIsDisplayed()
+        rule.onNodeWithTag("dock_split").assertDoesNotExist()
         assertFalse(controller!!.get().settingsShown)
     }
-    @Test fun splitButton_outsideSplit_startsSettingsWithNewSet() {
+    @Test fun setAddCard_outsideSplit_startsSettingsWithNewSet() {
         controller = Robolectric.buildActivity(PanelActivity::class.java).create().start().resume().visible()
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
-        rule.onNodeWithTag("dock_split").performScrollTo().performClick()
+        clickSetAddCard()
         val intent = shadowOf(controller!!.get()).nextStartedActivity
         assertEquals(com.gt8d.launcher.settings.SettingsActivity::class.java.name, intent?.component?.className)
         assertTrue(intent!!.getBooleanExtra("open_new_set", false))
     }
-    @Test fun splitButton_whileOpening_doesNothing() = whileOpening {
-        splitPanel(); rule.onNodeWithTag("dock_split").performScrollTo().performClick()
+    @Test fun setAddCard_whileOpening_doesNothing() = whileOpening {
+        splitPanel()
+        clickSetAddCard()
         androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
         rule.onNodeWithTag("set_left_app").assertDoesNotExist()
         assertFalse(controller!!.get().settingsShown)

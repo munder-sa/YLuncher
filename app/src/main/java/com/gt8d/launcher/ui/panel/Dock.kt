@@ -69,8 +69,8 @@ fun Dock(
     status: DockStatus,
     dockApps: List<AppInfo>,
     showCar: Boolean,
+    showHome: Boolean,
     onHome: () -> Unit,
-    onSplit: () -> Unit,
     onCar: () -> Unit,
     onAppList: () -> Unit,
     onAppListLongPress: () -> Unit,
@@ -123,19 +123,14 @@ fun Dock(
                     }
                 }
 
-                DockIconButton(
-                    icon = Icons.Default.Home,
-                    contentDescription = "ホーム",
-                    tag = "dock_home",
-                    onClick = onHome,
-                )
-
-                DockIconButton(
-                    icon = SetAddIcon,
-                    contentDescription = "セットを追加",
-                    tag = "dock_split",
-                    onClick = onSplit,
-                )
+                if (showHome) {
+                    DockIconButton(
+                        icon = Icons.Default.Home,
+                        contentDescription = "ホーム",
+                        tag = "dock_home",
+                        onClick = onHome,
+                    )
+                }
 
                 if (showCar) {
                     DockIconButton(
