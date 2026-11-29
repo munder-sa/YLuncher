@@ -31,6 +31,7 @@
 - write: `app/src/main/java/com/gt8d/launcher/ui/panel/MediaCard.kt`
 - write: `app/src/main/java/com/gt8d/launcher/ui/panel/SeekBar.kt`
 - テスト(寸法を確かめている所だけ、新しい値に合わせて直す。弱めない): `app/src/test/java/com/gt8d/launcher/ui/panel/{DockTest,PanelContentTest,PanelScreenTest,PanelSetCardsTest,IconGridTest,MediaCardTest,SeekBarTest}.kt`、`app/src/test/java/com/gt8d/launcher/ui/home/{HomeAppRowTest,HomeSetCardsTest,HomeClockHeaderTest,HomeMiniPlayerTest}.kt`、`app/src/test/java/com/gt8d/launcher/ui/layout/{PanelLayoutTest,FitClockTest}.kt`
+- 上に加えて、`app/src/test/java/com/gt8d/launcher/ui/` 配下の既存テスト(`layout/LayoutMatrixTest.kt` を含む。一覧は allow のとおり)も、**A 案で変えた部位の寸法の期待値だけ**新しい値に直してよい(2026-11-29 司令塔決定)。対象外の操作の 72dp 基準・はみ出し・重なり・スクロールの検証は残す。
 - 必要なら新しいテストを1つ: `app/src/test/java/com/gt8d/launcher/ui/panel/DockFitTest.kt`(1920x954・238dpi でドックの末尾ボタンの下端が画面内に入ることを、ホームと分割で確かめる。既存テストで同じことを確かめられるなら作らない)。
 
 ## 確認コマンド
