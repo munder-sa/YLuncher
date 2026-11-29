@@ -56,7 +56,7 @@ class PanelContentTest {
             (1..10).map { AppInfo("p$it", "$it", null, true) }, emptyList(),
             DockStatus(true, null), false, false))
         val launches = mutableListOf<String>()
-        rule.setContent { LauncherTheme { Box(Modifier.size(516.dp, 400.dp)) {
+        rule.setContent { LauncherTheme { Box(Modifier.size(516.dp, 320.dp)) {
             PanelContent(state, emptyActions().copy(onLaunch = { launches.add(it) },
                 onSelectView = { state = state.copy(view = it) }))
         } } }
@@ -140,7 +140,7 @@ class PanelContentTest {
                 com.gt8d.launcher.config.Slot.App("a$it"), com.gt8d.launcher.config.Slot.Panel) }))
         rule.setContent {
             LauncherTheme {
-                Box(Modifier.size(516.dp, 400.dp)) {
+                Box(Modifier.size(516.dp, 320.dp)) {
                     PanelContent(state, emptyActions().copy(onSelectView = {
                         state = state.copy(view = it)
                         Snapshot.sendApplyNotifications()
