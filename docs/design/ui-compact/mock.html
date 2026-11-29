@@ -68,12 +68,13 @@
   .conditions { font-size: var(--tempText); }
   .humidity { margin-left: calc(4 * var(--dp)); font-size: var(--humidityText); }
   .wx-icon { flex: none; width: var(--weatherIcon); height: var(--weatherIcon); }
+  span.wx-icon { display: grid; place-items: center; }
   .humidity .wx-icon, .forecast .wx-icon { width: 1em; height: 1em; color: #8ed4fc; }
   .condition-name, .forecast { font-size: var(--forecastText); }
   .forecast { line-height: 1.1; }
   .credit { color: var(--muted); font-size: calc(10 * var(--dp)); line-height: calc(12 * var(--dp)); }
   .panel-stack .condition-name { display: none; }
-  .rain-track { position: relative; display: flex; flex: none; width: calc(60 * var(--dp)); height: calc(12 * var(--dp)); margin-left: calc(4 * var(--dp)); }
+  .rain-track { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: calc(60 * var(--dp)); height: calc(12 * var(--dp)); margin-left: calc(4 * var(--dp)); }
   .rain-track svg { width: 100%; height: 100%; }
   .rain-axis { position: absolute; inset: calc(100% + 6 * var(--dp)) 0 auto; display: flex; justify-content: space-between;
     font-size: calc(10 * var(--dp)); line-height: calc(12 * var(--dp)); color: var(--muted); }
@@ -174,7 +175,6 @@
     <path id="cloud-shape" d="M6 16a4.5 4.5 0 0 1-.4-9 6.5 6.5 0 0 1 12.1-.4A4.8 4.8 0 1 1 18 16Z"/>
     <symbol id="wx-cloud" viewBox="0 0 24 24"><use href="#cloud-shape" fill="#8b95a8" transform="translate(4 0) scale(.82)"/><use href="#cloud-shape" fill="#dce4ee" transform="translate(0 5) scale(.88)"/></symbol>
     <symbol id="wx-rain" viewBox="0 0 24 24"><use href="#cloud-shape" fill="#92c7eb"/><path d="m7 18-2 4m8-4-2 4m8-4-2 4" stroke="#92c7eb" stroke-width="2" stroke-linecap="round"/></symbol>
-    <symbol id="wx-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="#b0b0bb" stroke-width="2" stroke-dasharray="4 2"/><path d="M8 12h8" stroke="#b0b0bb" stroke-width="2"/></symbol>
     <symbol id="wx-drop" viewBox="0 0 24 24"><path d="M12 2C10 6 4.5 12 4.5 15.5a7.5 7.5 0 0 0 15 0C19.5 12 14 6 12 2Z" fill="currentColor"/></symbol>
     <symbol id="wx-umbrella" viewBox="0 0 24 24"><path d="M2 13a10 10 0 0 1 20 0q-2.5-2-5 0-2.5-2-5 0-2.5-2-5 0-2.5-2-5 0Z" fill="currentColor"/><path d="M12 2v2m0 8v7a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
     <symbol id="wx-folded" viewBox="0 0 24 24"><g transform="rotate(20 12 12)"><path d="m12 2 5 13q-5 2-10 0Z" fill="currentColor"/><path d="M12 14v5a2.5 2.5 0 0 0 5 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></symbol>
@@ -187,7 +187,7 @@
     <a href="#current">現状</a><a href="#a">A 比例縮小</a><a href="#b">B 重点縮小</a><a href="#c">C 再配置</a>
   </nav>
   <div id="scenario-control" hidden><label for="scenario">現在地の天気（表示例）</label>
-    <select id="scenario"><option value="clear">晴れ</option><option value="approaching">雨が近い</option><option value="clearing">雨が止む</option><option value="missing">取得できない</option></select>
+    <select id="scenario"><option value="clear">晴れ</option><option value="approaching">雨が近い</option><option value="clearing">雨が止む</option><option value="rainMissing">雨の予報だけ取れない</option><option value="missing">すべて取れない</option></select>
   </div>
   <noscript>このモックの寸法表示には JavaScript を使用します。</noscript>
   <div id="studies"></div>
@@ -273,11 +273,12 @@
     clear: { name: "晴れ", icon: "sun", temp: 16, humidity: 48, rain: [0, 0, 0, 0, 0, 0, 0] },
     approaching: { name: "曇り", icon: "cloud", temp: 14, humidity: 76, rain: [0, 0, 0.1, 0.8, 1.2, 0.4, 0] },
     clearing: { name: "雨", icon: "rain", temp: 12, humidity: 91, rain: [1.4, 0.6, 0, 0, 0, 0, 0] },
+    rainMissing: { name: "晴れ", icon: "sun", temp: 16, humidity: 48 },
     missing: {}
   };
   function rainForecast(rain) {
     if (rain?.length !== 7 || !rain.every(rate => Number.isFinite(rate) && rate >= 0)) {
-      return { icon: "unknown", text: "予報取得不可" };
+      return { text: "-" };
     }
     const [now, ...future] = rain.map(rate => rate >= 0.1);
     const change = future.findIndex(wet => wet !== now);
@@ -291,6 +292,7 @@
     return `<svg class="wx-icon" aria-hidden="true"><use href="#wx-${name}"/></svg>`;
   }
   function rainBars(future) {
+    if (!future) return '<span class="rain-track" aria-hidden="true">-</span>';
     return `<span class="rain-track" aria-hidden="true"><svg viewBox="0 0 60 12">${future.map((wet, i) =>
       `<rect x="${i * 10 + 1}" y="${wet ? 0 : 9}" width="8" height="${wet ? 12 : 3}" rx="1" fill="${wet ? "#8ed4fc" : "#b0b0bb"}"/>`).join("")}</svg>
       <span class="rain-axis"><span>10分</span><span>60分</span></span></span>`;
@@ -299,18 +301,19 @@
   function updateWeather() {
     const scene = scenes[scenario.value];
     const forecast = rainForecast(scene.rain);
-    const name = scene.name ?? "天気不明";
-    const temp = scene.temp == null ? "—" : Math.round(scene.temp);
-    const humidity = scene.humidity == null ? "—" : Math.round(scene.humidity);
+    const condition = scene.icon ? weatherIcon(scene.icon) + `<span class="condition-name">${scene.name}</span>`
+      : '<span class="wx-icon">-</span>';
+    const temp = Number.isFinite(scene.temp) ? Math.round(scene.temp) : null;
+    const humidity = Number.isFinite(scene.humidity) ? Math.round(scene.humidity) : null;
     for (const box of document.querySelectorAll("[data-weather]")) {
-      const bars = box.dataset.weather === "b" && forecast.future;
-      box.innerHTML = `<div class="conditions">${weatherIcon(scene.icon ?? "unknown")}<span class="condition-name">${name}</span>
-        <b>${temp}℃</b><span class="humidity">${weatherIcon("drop")}${humidity}%</span></div>
-        <div class="forecast">${weatherIcon(forecast.icon)}${forecast.text}${bars ? rainBars(bars) : ""}</div>
+      const withBars = box.dataset.weather === "b";
+      box.innerHTML = `<div class="conditions">${condition}<b>${temp == null ? "-" : temp + "℃"}</b>
+        <span class="humidity">${humidity == null ? "-" : weatherIcon("drop") + humidity + "%"}</span></div>
+        <div class="forecast">${forecast.icon ? weatherIcon(forecast.icon) : ""}${forecast.text}${withBars ? rainBars(forecast.future) : ""}</div>
         <small class="credit">Web Services by Yahoo! JAPAN</small>`;
-      const timeline = bars ? bars.map((wet, i) => `${(i + 1) * 10}分先は雨${wet ? "あり" : "なし"}。`).join("") : "";
-      const current = `気温${temp === "—" ? "不明" : temp + "度"}、湿度${humidity === "—" ? "不明" : humidity + "パーセント"}`;
-      box.setAttribute("aria-label", `現在地の天気、${name}。${current}。この先60分、${forecast.text}。${timeline}Web Services by Yahoo! JAPAN`);
+      const timeline = withBars && forecast.future ? forecast.future.map((wet, i) => `${(i + 1) * 10}分先は雨${wet ? "あり" : "なし"}。`).join("") : "";
+      const current = `気温${temp == null ? "不明" : temp + "度"}、湿度${humidity == null ? "不明" : humidity + "パーセント"}`;
+      box.setAttribute("aria-label", `現在地の天気、${scene.name ?? "不明"}。${current}。この先60分、${forecast.future ? forecast.text : "雨予報は不明"}。${timeline}Web Services by Yahoo! JAPAN`);
     }
   }
   function clockHeader(id, isSplit) {
