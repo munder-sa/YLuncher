@@ -21,8 +21,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+private val missingCurrent = CurrentWeather(null, null, null)
+
 data class WeatherState(
-    val current: CurrentWeather = CurrentWeather(null, null, null),
+    val current: CurrentWeather = missingCurrent,
     val rain: RainOutlook = RainOutlook.Unknown,
 )
 
@@ -41,8 +43,12 @@ internal class WeatherRepository(
     private val poller = Mutex()
     private var lastLocation: Location? = null
     private var currentAt = 0L
+    private var currentRetryAt: Long? = null
+    private val currentDueAt get() = currentRetryAt ?: lastLocation?.let { currentAt + 30 * MINUTE } ?: 0L
     private var rainId: String? = null
     private var rainAt = 0L
+    private var rainRetryAt: Long? = null
+    private val rainDueAt get() = rainRetryAt ?: rainId?.let { rainAt + 10 * MINUTE } ?: 0L
 
     // 同時に見える画面があっても、最後に残った画面が一つの取得ループを引き継ぐ。
     suspend fun whileVisible() = withContext(io) {
@@ -51,8 +57,8 @@ internal class WeatherRepository(
                 val started = clock()
                 refresh(started)
                 var next = started + MINUTE
-                if (lastLocation != null) next = minOf(next, currentAt + 30 * MINUTE)
-                if (rainId != null) next = minOf(next, rainAt + 10 * MINUTE)
+                if (currentDueAt > started) next = minOf(next, currentDueAt)
+                if (rainDueAt > started) next = minOf(next, rainDueAt)
                 delay((next - clock()).coerceAtLeast(1L))
             }
         }
@@ -69,25 +75,35 @@ internal class WeatherRepository(
         val id = clientId()
         val previous = lastLocation
         coroutineScope {
-            if (previous == null || now - currentAt >= 30 * MINUTE || previous.distanceTo(here) >= 5_000f) {
+            if (now >= currentDueAt || (currentRetryAt == null && previous != null && previous.distanceTo(here) >= 5_000f)) {
                 launch {
-                    val result = fetchOr(WeatherState().current) { fetchCurrent(here.latitude, here.longitude) }
+                    val result = fetchOr(missingCurrent) { fetchCurrent(here.latitude, here.longitude) }
                     latest.update { it.copy(current = result) }
-                    lastLocation = here
-                    currentAt = now
+                    if (result == missingCurrent) {
+                        currentRetryAt = now + MINUTE
+                    } else {
+                        currentRetryAt = null
+                        lastLocation = here
+                        currentAt = now
+                    }
                 }
             }
             if (id.isBlank()) {
                 rainId = null
                 latest.update { it.copy(rain = RainOutlook.Unknown) }
-            } else if (rainId != id || now - rainAt >= 10 * MINUTE) {
+            } else if (now >= rainDueAt || (rainRetryAt == null && rainId != id)) {
                 latest.update { it.copy(rain = RainOutlook.Unknown) }
                 launch {
                     val result = fetchOr(RainOutlook.Unknown) { fetchRain(here.latitude, here.longitude, id) }
                     if (id == clientId()) {
                         latest.update { it.copy(rain = result) }
-                        rainId = id
-                        rainAt = now
+                        if (result == RainOutlook.Unknown) {
+                            rainRetryAt = now + MINUTE
+                        } else {
+                            rainRetryAt = null
+                            rainId = id
+                            rainAt = now
+                        }
                     }
                 }
             }

@@ -23,6 +23,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.ui.lifecycle.VisibleUiEffect
 import com.gt8d.launcher.ui.theme.Dims
+import com.gt8d.launcher.ui.theme.Palette
 import com.gt8d.launcher.weather.WeatherSecrets
 
 @Composable
@@ -56,12 +57,13 @@ internal fun WeatherScreen() {
                 input = ""
             }
         }
-        Text(if (granted) "位置情報は許可されています" else "位置情報は許可されていません", fontSize = Dims.BodyText)
+        Text(if (granted) "位置情報は許可されています" else "位置情報は許可されていません",
+            fontSize = Dims.BodyText, color = Palette.Muted)
         SettingsButton("許可する", "weather_permission", enabled = !granted) { request.launch(permission) }
         Text(remember {
             buildAnnotatedString {
                 withLink(LinkAnnotation.Url("https://developer.yahoo.co.jp/sitemap/",
-                    TextLinkStyles(style = SpanStyle(textDecoration = TextDecoration.Underline)))) {
+                    TextLinkStyles(style = SpanStyle(color = Palette.Muted, textDecoration = TextDecoration.Underline)))) {
                     append("Web Services by Yahoo! JAPAN")
                 }
             }

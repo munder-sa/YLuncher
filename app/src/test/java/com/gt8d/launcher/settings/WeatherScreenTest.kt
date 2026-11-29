@@ -9,8 +9,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.test.core.app.ApplicationProvider
+import com.gt8d.launcher.ui.layout.textLayout
 import com.gt8d.launcher.ui.theme.LauncherTheme
+import com.gt8d.launcher.ui.theme.Palette
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -42,12 +45,14 @@ class WeatherScreenTest {
             rule.onNodeWithTag("weather_clear").performClick()
             assertTrue(prefs.all.isEmpty())
             assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
-            rule.onNodeWithText("位置情報は許可されていません").assertIsDisplayed()
+            val denied = rule.onNodeWithText("位置情報は許可されていません").assertIsDisplayed()
+            assertEquals(Palette.Muted, denied.textLayout().layoutInput.style.color)
             rule.onNodeWithTag("weather_permission").assertIsEnabled()
             controller.pause().stop()
             shadowOf(app).grantPermissions(Manifest.permission.ACCESS_COARSE_LOCATION)
             controller.restart().start().resume()
-            rule.onNodeWithText("位置情報は許可されています").assertIsDisplayed()
+            val granted = rule.onNodeWithText("位置情報は許可されています").assertIsDisplayed()
+            assertEquals(Palette.Muted, granted.textLayout().layoutInput.style.color)
             rule.onNodeWithTag("weather_permission").assertIsNotEnabled()
             val credit = rule.onNodeWithText("Web Services by Yahoo! JAPAN").assertIsDisplayed()
                 .fetchSemanticsNode().config[SemanticsProperties.Text].single()
@@ -55,6 +60,8 @@ class WeatherScreenTest {
             assertEquals(0, link.start)
             assertEquals(credit.length, link.end)
             assertEquals("https://developer.yahoo.co.jp/sitemap/", (link.item as LinkAnnotation.Url).url)
+            assertEquals(Palette.Muted, link.item.styles?.style?.color)
+            assertEquals(TextDecoration.Underline, link.item.styles?.style?.textDecoration)
         } finally { controller.pause().stop().destroy() }
     }
 }

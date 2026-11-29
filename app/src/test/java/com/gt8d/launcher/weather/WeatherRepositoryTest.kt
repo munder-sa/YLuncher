@@ -30,9 +30,12 @@ class WeatherRepositoryTest {
     private val currentCalls = mutableListOf<Double>()
     private val rainCalls = mutableListOf<String>()
 
-    private fun TestScope.repository(rain: suspend () -> RainOutlook = { dry }) = WeatherRepository(
+    private fun TestScope.repository(
+        current: suspend () -> CurrentWeather = { sunny },
+        rain: suspend () -> RainOutlook = { dry },
+    ) = WeatherRepository(
         location = { here }, clientId = { id },
-        fetchCurrent = { _, lon -> currentCalls.add(lon); sunny },
+        fetchCurrent = { _, lon -> currentCalls.add(lon); current() },
         fetchRain = { _, _, key -> rainCalls.add(key); rain() },
         clock = { testScheduler.currentTime }, io = StandardTestDispatcher(testScheduler),
     )
@@ -67,6 +70,60 @@ class WeatherRepositoryTest {
         runCurrent()
         assertEquals(3, currentCalls.size)
         assertEquals(5, rainCalls.size)
+    }
+
+    @Test fun missingCurrentRetriesEveryMinuteAndTemperatureAloneLastsThirtyMinutes() = runTest {
+        val missing = CurrentWeather(null, null, null)
+        var current = missing
+        val repo = repository(current = { current })
+        val visible = backgroundScope.launch { repo.whileVisible() }
+        runCurrent()
+        assertEquals(WeatherState(missing, dry), repo.state.value)
+        advanceTimeBy(minute - 1)
+        visible.cancelAndJoin()
+        backgroundScope.launch { repo.whileVisible() }
+        runCurrent()
+        assertEquals(1, currentCalls.size)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(2, currentCalls.size)
+
+        current = CurrentWeather(null, 0.0, null)
+        advanceTimeBy(minute)
+        assertEquals(2, currentCalls.size)
+        runCurrent()
+        assertEquals(3, currentCalls.size)
+        assertEquals(WeatherState(current, dry), repo.state.value)
+        assertEquals(1, rainCalls.size)
+        advanceTimeBy(30 * minute)
+        assertEquals(3, currentCalls.size)
+        runCurrent()
+        assertEquals(4, currentCalls.size)
+    }
+
+    @Test fun unknownRainAtExpiryRetriesAfterOneMinuteThenWaitsTenMinutes() = runTest {
+        var rain: RainOutlook = dry
+        val repo = repository { rain }
+        backgroundScope.launch { repo.whileVisible() }
+        runCurrent()
+        rain = RainOutlook.Unknown
+        advanceTimeBy(10 * minute)
+        assertEquals(1, rainCalls.size)
+        runCurrent()
+        assertEquals(2, rainCalls.size)
+        assertEquals(WeatherState(sunny, RainOutlook.Unknown), repo.state.value)
+
+        rain = dry
+        advanceTimeBy(minute)
+        assertEquals(2, rainCalls.size)
+        runCurrent()
+        assertEquals(3, rainCalls.size)
+        assertEquals(WeatherState(sunny, dry), repo.state.value)
+        advanceTimeBy(10 * minute)
+        assertEquals(3, rainCalls.size)
+        runCurrent()
+        assertEquals(4, rainCalls.size)
+        assertEquals(1, currentCalls.size)
     }
 
     @Test fun comparesMovementWithTheLastFetchLocation() = runTest {
