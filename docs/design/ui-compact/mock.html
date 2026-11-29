@@ -90,6 +90,7 @@
   .names span, .song, .artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .add-set { justify-content: center; color: var(--muted); border: var(--dp) solid #454550; background: transparent; }
   .shelf { grid-row: 2; display: flex; gap: var(--shelfGap); min-width: 0; overflow: hidden; }
+  .screen:not(.current) .shelf { overflow-x: auto; scrollbar-width: none; }
   .shelf .cell { width: var(--shelfCell); height: var(--shelfCell); }
   .shelf .picture { width: var(--shelfIcon); }
   .cell { flex: none; display: grid; place-items: center; }
@@ -125,9 +126,23 @@
   .panel-stack { gap: var(--panelGap); }
   .panel-stack .clock { font-size: var(--panelClock); }
   .segment { display: flex; flex: none; padding: calc(4 * var(--dp)); gap: calc(4 * var(--dp)); border-radius: 1000px; background: var(--surface); }
-  .segment span { flex: 1; height: var(--segmentTouch); display: grid; place-content: center; grid-auto-flow: column; align-items: center; gap: calc(8 * var(--dp)); border-radius: inherit; }
-  .segment .selected { background: white; color: #0b0b0f; font-weight: bold; }
+  .segment span, .segment label { flex: 1; height: var(--segmentTouch); display: grid; place-content: center; grid-auto-flow: column; align-items: center; gap: calc(8 * var(--dp)); border-radius: inherit; }
+  .segment .selected, .segment label:has(:checked) { background: white; color: #0b0b0f; font-weight: bold; }
   .segment .picture { width: calc(24 * var(--dp)); }
+  .compact-segment { align-self: flex-start; padding: 0; }
+  .compact-segment label { position: relative; flex: none; min-width: var(--segmentTouch); padding-inline: calc(8 * var(--dp)); gap: calc(4 * var(--dp)); white-space: nowrap; }
+  .compact-segment input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .compact-segment label:has(:focus-visible) { outline: 3px solid #8ed4fc; outline-offset: -3px; }
+  .compact-segment .picture { width: var(--segmentIcon); mix-blend-mode: screen; }
+  .compact-segment label:has(:checked) .picture { mix-blend-mode: multiply; }
+  .compact-segment label:first-child:not(:has(:checked)) .picture,
+  .compact-segment label:last-child:has(:checked) .picture { filter: invert(1); }
+  .panel-sets { display: none; min-height: 0; overflow-y: auto; gap: calc(8 * var(--dp)); }
+  .panel-sets .set-card { flex: none; }
+  .panel-sets .names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel-sets .add-set { height: var(--control); }
+  .panel-stack:has(input[value="sets"]:checked) > :is(.media, .grid, .dots) { display: none; }
+  .panel-stack:has(input[value="sets"]:checked) .panel-sets { display: flex; flex-direction: column; }
   .media { padding: var(--mediaPad); flex: none; border-radius: var(--radius); background: linear-gradient(120deg, #103851, #50330c); }
   .media-head { gap: var(--mediaGap); }
   .media-head > .picture { width: var(--mediaArt); border-radius: calc(8 * var(--dp)); }
@@ -189,27 +204,28 @@
     playerWidth: (1920 - 48) / dpiScale / 3, playerPad: 40, mediaPad: 8, mediaGap: 12,
     mediaArt: 72, control: 72, controlIcon: 36, seek: 72, segmentTouch: 72
   };
+  const compact = { ...base, shelfIcon: 52, shelfCell: 64, shelfGap: 8, segmentTouch: 48, segmentIcon: 20, seek: 104 };
   const studies = [
     { id: "current", title: "現状", note: "両画面でセット追加の下に「アプリ一覧」が続く。初期位置では見えない。", sizes: base },
     { id: "a", title: "A　比例縮小と短い雨予報", note: "ホームでは時刻と日付を横に並べ、続けて現在地の天気と雨予報を読む。",
-      sizes: { ...base, homePad: 14, homeGap: 14, panelPad: 7, panelGap: 7, dockHomePad: 14, dockPanelPad: 7,
+      sizes: { ...compact, homePad: 14, homeGap: 14, panelPad: 7, panelGap: 7, dockHomePad: 14, dockPanelPad: 7,
         dockWidth: 80, dockTouch: 64, dockIcon: 58, utilityIcon: 28, dockGap: 2, groupGap: 7,
         statusRow: 32, statusGap: 8, statusIcon: 26, card: 94, setIcon: 44, cardGap: 22, cardPad: 14,
-        numberGap: 10, nameGap: 10, radius: 22, shelfCell: 86, shelfIcon: 86, shelfGap: 22, gridCell: 80,
+        numberGap: 10, nameGap: 10, radius: 22, gridCell: 80,
         gridIcon: 58, gridGap: 7, date: 28, homeClock: 64, panelClock: 44, homeLimit: 64, panelLimit: 44,
         weatherHeight: 64, weatherIcon: 28, tempText: 22, humidityText: 18, forecastText: 18,
-        playerPad: 36, mediaPad: 7, mediaGap: 10, mediaArt: 64, control: 64, controlIcon: 32, seek: 64, segmentTouch: 64 } },
+        playerPad: 36, mediaPad: 7, mediaGap: 10, mediaArt: 64, control: 64, controlIcon: 32, seek: 88 } },
     { id: "b", title: "B　小さな時計と60分の雨予報", note: "推奨。開いた傘は降り始め、閉じた傘は雨が止む目安。6本のバーは左から10、20、30、40、50、60分先を示し、背が高い時点に雨が降る予報。",
-      sizes: { ...base, homePad: 12, homeGap: 12, dockHomePad: 4, dockPanelPad: 4, dockWidth: 76,
+      sizes: { ...compact, homePad: 12, homeGap: 12, dockHomePad: 4, dockPanelPad: 4, dockWidth: 76,
         dockIcon: 48, dockGap: 0, groupGap: 4, statusRow: 22, statusGap: 0, statusIcon: 20,
-        card: 96, cardGap: 16, setIcon: 44, shelfCell: 76, shelfIcon: 64, shelfGap: 12, gridCell: 80, gridIcon: 56,
+        card: 96, cardGap: 16, setIcon: 44, gridCell: 80, gridIcon: 56,
         homeClock: 68, panelClock: 48, homeLimit: 68, panelLimit: 48,
         weatherHeight: 64, weatherIcon: 26, tempText: 24, humidityText: 20, forecastText: 20 } },
     { id: "c", title: "C　ドックを2列にして、下のアプリ列を広げる", note: "ドックは 76dp 角の4段。ホームではメディアの下までアプリを並べ、分割では格子が3列になる。",
-      sizes: { ...base, homePad: 24, homeGap: 12, panelPad: 24, panelGap: 12, dockHomePad: 24, dockPanelPad: 24,
+      sizes: { ...compact, homePad: 24, homeGap: 12, panelPad: 24, panelGap: 12, dockHomePad: 24, dockPanelPad: 24,
         dockWidth: 176, dockTouch: 76, dockIcon: 52, dockGap: 24, statusRow: 26, statusGap: 4, statusIcon: 24,
         card: 80, cardGap: 12, setIcon: 40, cardPad: 12, numberGap: 8, nameGap: 8, radius: 20,
-        shelfCell: 76, shelfIcon: 56, shelfGap: 12, gridCell: 76, gridIcon: 56, title: 24,
+        gridCell: 76, gridIcon: 56, title: 24,
         date: 28, homeClock: 56, panelClock: 32, homeLimit: 56, panelLimit: 32, playerWidth: 320, playerPad: 24,
         weatherHeight: 60, weatherIcon: 24, tempText: 22, humidityText: 18, forecastText: 18,
         mediaPad: 6, mediaGap: 8 } }
@@ -238,7 +254,9 @@
     const position = `${x / (1920 - side) * 100}% ${y / (954 - side) * 100}%`;
     return `<i class="picture ${extra}" style="background-image:url('current-${source}.png');background-size:${size};background-position:${position}"></i>`;
   }
-  const apps = ["car", "music", "drive", "youtube", "audio", "dmm", "netflix", "tver", "add"];
+  const apps = ["car", "music", "drive", "youtube", "audio", "dmm", "netflix", "tver"];
+  const photoCells = [...apps, "add"];
+  const fullShelf = [...apps, "maps", "movi", "add"];
   const sets = [["youtube","panel"], ["music","drive"], ["tver","panel"], ["drive","panel"], ["youtube","movi"]];
   const names = { youtube: "YouTube Morphe", panel: "パネル", music: "Apple Music", drive: "Drive Mode Launcher", tver: "TVer", movi: "moviLink" };
   function dock(split) {
@@ -307,17 +325,25 @@
     return `<div class="home-layout"><div class="home-stack">
       ${clockHeader(id, false)}
       <div class="cards">${cards.join("")}<div class="set-card add-set">＋ セットを追加</div></div></div>
-      <div class="shelf">${cells(apps)}</div><div class="home-player"><div class="idle-head">${picture("music")}
+      <div class="shelf">${cells(id === "current" ? photoCells : fullShelf)}</div><div class="home-player"><div class="idle-head">${picture("music")}
       <div>Apple Music<div class="idle-note">再生情報はありません</div></div></div>
       <div class="open-music">Apple Musicを開く</div></div>${dock(false)}</div><i class="handle left"></i>`;
   }
   function split(id) {
+    const segment = id === "current"
+      ? `<div class="segment"><span class="selected">${picture("list","flat")}アプリ</span><span>${picture("segmentSet","flat")}セット</span></div>`
+      : `<div class="segment compact-segment" role="radiogroup" aria-label="分割パネルの表示">
+        <label><input type="radio" name="view-${id}" value="apps" checked>${picture("list","flat")}アプリ</label>
+        <label><input type="radio" name="view-${id}" value="sets">${picture("segmentSet","flat")}セット</label></div>`;
+    const setList = id === "current" ? "" : `<div class="panel-sets">${sets.map(([left, right], index) =>
+      `<div class="set-card">${picture(left)}${picture(right)}<span class="names">${index + 1}　${names[left]} / ${names[right]}</span></div>`).join("")}
+      <div class="set-card add-set">＋ セットを追加</div></div>`;
     return `<div class="external-app"></div><div class="split-layout"><div class="panel-stack">${clockHeader(id, true)}
-      <div class="segment"><span class="selected">${picture("list","flat")}アプリ</span><span>${picture("segmentSet","flat")}セット</span></div>
+      ${segment}
       <div class="media"><div class="media-head">${picture("art")}<div class="track"><b class="song">You Wonder Why</b><span class="artist">DYGL</span></div><div class="favorite">☆</div></div>
       <div class="seek"></div><div class="times"><span>0:00</span><span>-2:57</span></div>
       <div class="transport"><span class="skip"></span><span class="play">▶</span><span class="skip next"></span></div></div>
-      <div class="grid">${cells(apps)}</div><div class="dots"><i></i><i></i></div></div>${dock(true)}</div>`;
+      <div class="grid">${cells(photoCells)}</div><div class="dots"><i></i><i></i></div>${setList}</div>${dock(true)}</div>`;
   }
   function figure(study, isSplit) {
     const s = study.sizes;
@@ -341,12 +367,22 @@
       ["時計の作図値 / 上限", `${isSplit ? s.panelClock : s.homeClock} / ${isSplit ? s.panelLimit : s.homeLimit} sp`]
     ];
     if (study.id !== "current") {
+      if (isSplit) {
+        metrics.push(["タブ全高・押下高 / アイコン", `${s.segmentTouch} / ${s.segmentIcon} dp`],
+          ["アプリ表示時のシーク押下高", `${s.seek} dp（タブ短縮分を配分）`]);
+      } else {
+        const shelfWidth = (1920 - 48) / dpiScale - 2 * s.homePad - s.dockWidth - s.homeGap
+          - (study.id === "c" ? 0 : s.playerWidth + s.homeGap);
+        const capacity = Math.floor((shelfWidth + s.shelfGap) / (s.shelfCell + s.shelfGap));
+        metrics.push(["下列の初期表示（10アプリ＋追加）", `${Math.min(capacity, fullShelf.length)} 枠（幅は ${capacity} 枠分）`]);
+      }
       metrics.push(["天気枠の高さ / 天気アイコン", `${s.weatherHeight} / ${s.weatherIcon} dp`],
         ["気温 / 湿度 / 雨予報", `${s.tempText} / ${s.humidityText} / ${s.forecastText} sp`],
         ["しずく / 予報アイコン", `${s.humidityText} / ${s.forecastText} dp`], ["提供元", "10 sp"]);
       if (study.id === "b") metrics.push(["10～60分先の6本のバー", "60 × 12 dp"]);
     }
-    return `<figure><div class="figure-head"><h3>${mode} · ${isSplit ? "メディア選曲中" : "メディア待機中"}</h3>
+    const splitTitle = study.id === "current" ? "メディア選曲中" : "アプリ／セット";
+    return `<figure><div class="figure-head"><h3>${mode} · ${isSplit ? splitTitle : "メディア待機中"}</h3>
       <a href="current-${isSplit ? "split" : "home"}.png">実機画像を見る</a></div><div class="viewport">
       <div class="screen ${study.id}" role="${study.id === "current" ? "img" : "group"}" aria-label="${study.title}の${mode}。ドックは${cols}列${rows}段、${fit}。"
         style="${vars};--dp:${dpiScale}px;--dockCols:${cols}">${isSplit ? split(study.id) : home(study.id)}<i class="handle right"></i></div></div>
