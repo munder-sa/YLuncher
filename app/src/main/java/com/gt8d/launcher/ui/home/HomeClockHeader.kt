@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -15,6 +16,7 @@ import com.gt8d.launcher.ui.layout.FitClock
 import com.gt8d.launcher.ui.layout.rememberClockLayoutCache
 import com.gt8d.launcher.ui.lifecycle.rememberMinuteTime
 import com.gt8d.launcher.ui.theme.Palette
+import com.gt8d.launcher.weather.WeatherState
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -27,6 +29,7 @@ private val DateGap = 10.dp
 fun HomeClockHeader(
     maxClockHeight: Dp,
     modifier: Modifier = Modifier,
+    weather: WeatherState = WeatherState(),
     now: () -> LocalDateTime = { LocalDateTime.now() },
 ) {
     val dateTime by rememberMinuteTime(now)
@@ -60,10 +63,14 @@ fun HomeClockHeader(
         val dateModifier = Modifier.width(with(density) { dateWidth.toDp() }).testTag("home_date")
         val fits = clockWidthPx + with(density) { DateGap.toPx() } + dateWidth <= constraints.maxWidth
         if (fits) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DateGap)) {
-                FitClock(time, maxClockHeight, Modifier.width(clockWidth).alignByBaseline(), maxSp = clockSp)
-                Text(date, dateModifier.alignByBaseline(), style = dateStyle,
-                    softWrap = false, maxLines = 1, overflow = TextOverflow.Clip)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(DateGap)) {
+                    FitClock(time, maxClockHeight, Modifier.width(clockWidth).alignByBaseline(), maxSp = clockSp)
+                    Text(date, dateModifier.alignByBaseline(), style = dateStyle,
+                        softWrap = false, maxLines = 1, overflow = TextOverflow.Clip)
+                }
+                WeatherBadge(weather, home = true)
             }
         } else {
             Column {

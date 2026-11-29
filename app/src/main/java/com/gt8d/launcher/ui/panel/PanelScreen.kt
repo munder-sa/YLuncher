@@ -194,7 +194,11 @@ fun PanelScreen(
         iconPlan.dockPackages.map { apps.info(it) }
     }
 
+    val weatherRepository = AppGraph.weather
+    VisibleUiEffect(weatherRepository) { weatherRepository.whileVisible() }
+    val weather by weatherRepository.state.collectAsStateWithLifecycle()
     val state = PanelState(
+        weather = weather,
         placement = placement,
         now = now,
         idleApp = idleApp,
@@ -298,7 +302,7 @@ internal fun HomeWideContent(
                     }
                     val clockCompositionObserver = LocalClockCompositionObserver.current
                     androidx.compose.runtime.SideEffect { clockCompositionObserver() }
-                    HomeClockHeader(clockHeight)
+                    HomeClockHeader(clockHeight, weather = state.weather)
                     HomeSetCards(config.screenSets, appInfo, currentIndex, onOpen, onNewSet,
                         Modifier.fillMaxWidth().weight(1f))
                     com.gt8d.launcher.ui.home.HomeAppRow(

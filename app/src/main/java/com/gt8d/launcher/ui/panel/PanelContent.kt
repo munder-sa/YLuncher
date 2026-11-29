@@ -53,6 +53,8 @@ import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
 import com.gt8d.launcher.ui.layout.FitClock
+import com.gt8d.launcher.ui.home.WeatherBadge
+import com.gt8d.launcher.weather.WeatherState
 import com.gt8d.launcher.ui.layout.OneLineText
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -75,6 +77,7 @@ data class PanelState(
     val settingsApp: AppInfo? = null,
     val lyrics: com.gt8d.launcher.media.lyrics.LyricsState = com.gt8d.launcher.media.lyrics.LyricsState.Off,
     val lyricsEnabled: Boolean = false,
+    val weather: WeatherState = WeatherState(),
 )
 
 data class PanelActions(
@@ -115,7 +118,11 @@ fun PanelContent(
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
                     val clockHeight = maxHeight * 0.3f
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        FitClock(clockText, clockHeight)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            FitClock(clockText, clockHeight)
+                            WeatherBadge(state.weather)
+                        }
                         PanelViewSegment(state, actions)
                         if (state.view == PanelView.Sets) {
                             PanelSetCards(state.sets, state.setAppInfo, state.currentSetIndex,

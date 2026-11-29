@@ -67,6 +67,11 @@ import com.gt8d.launcher.time.ElapsedClock
 import com.gt8d.launcher.time.MainThreadScheduler
 import com.gt8d.launcher.ui.home.HomeActivity
 import com.gt8d.launcher.ui.panel.PanelForwarder
+import com.gt8d.launcher.weather.OpenMeteoClient
+import com.gt8d.launcher.weather.WeatherRepository
+import com.gt8d.launcher.weather.WeatherSecrets
+import com.gt8d.launcher.weather.YahooRainClient
+import com.gt8d.launcher.weather.lastWeatherLocation
 import java.io.File
 import java.io.IOException
 import java.lang.ref.WeakReference
@@ -85,6 +90,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 object AppGraph {
+    internal val weather by lazy {
+        WeatherRepository({ lastWeatherLocation(app) }, WeatherSecrets(app)::clientId,
+            OpenMeteoClient()::fetch, YahooRainClient()::fetch)
+    }
     private val lyricsScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val appleMusic: AppleMusicSession by lazy {
         val transport = AppleLyricsOkHttpTransport()

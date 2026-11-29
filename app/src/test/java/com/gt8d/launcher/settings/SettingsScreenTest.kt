@@ -37,7 +37,7 @@ class SettingsScreenTest {
     private lateinit var activity: ComponentActivity
     private val items = listOf(
         "sets" to "画面セット", "lists" to "パネルとホーム", "link" to "リンクの行き先",
-        "gesture" to "操作", "boot" to "起動時", "permissions" to "許可のチェック",
+        "gesture" to "操作", "boot" to "起動時", "weather" to "天気", "permissions" to "許可のチェック",
         "stock" to "純正ランチャーに戻す", "reset" to "デフォルトに戻す", "safety" to "安全モードを解除",
     )
     private fun host(safety: Boolean = false, prep: Boolean = false) {
@@ -83,6 +83,12 @@ class SettingsScreenTest {
     @Test fun detail_backReturnsToRoot() {
         host(); click("item_sets"); rule.onNodeWithTag("settings_item_sets").assertDoesNotExist()
         rule.onNodeWithTag("settings_back").performClick(); rule.onNodeWithTag("settings_item_sets").assertIsDisplayed()
+    }
+    @Test fun weatherItemOpensTheWeatherSettings() {
+        host(); click("item_weather")
+        rule.onNodeWithTag("weather_client_id").assertIsDisplayed()
+        rule.onNodeWithTag("settings_back").performClick()
+        rule.onNodeWithTag("settings_item_weather").assertExists()
     }
     @Test fun back_atRoot_exits() { host(); rule.onNodeWithTag("settings_back").performClick(); assertEquals(listOf("exit"), calls) }
     @Test fun systemBack_atRoot_exits() {

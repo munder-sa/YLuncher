@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.ui.theme.LauncherTheme
+import com.gt8d.launcher.weather.CurrentWeather
+import com.gt8d.launcher.weather.RainOutlook
+import com.gt8d.launcher.weather.WeatherIcon
+import com.gt8d.launcher.weather.WeatherState
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -223,6 +227,21 @@ class PanelContentTest {
         assertEquals(listOf(1, 2, 3), opened)
         rule.onNodeWithTag("panel_set_add").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(1, added)
+    }
+
+    @Test
+    fun narrowPanelKeepsClockAndHidesWeatherThatWouldBeClipped() {
+        val weather = WeatherState(CurrentWeather(WeatherIcon.RAIN, 12.0, 91),
+            RainOutlook.StopsIn(20, listOf(.6, 0.0, 0.0, 0.0, 0.0, 0.0)))
+        rule.setContent { LauncherTheme {
+            Box(Modifier.size(270.dp, 600.dp)) {
+                PanelContent(PanelState(null, null, panelApps = emptyList(), dockApps = emptyList(),
+                    dockStatus = DockStatus(true, null), showCar = false, needsPermission = false,
+                    weather = weather), emptyActions())
+            }
+        } }
+        rule.onNodeWithTag("clock").assertIsDisplayed()
+        rule.onNodeWithTag("weather_badge").assertIsNotDisplayed()
     }
 
     @Test

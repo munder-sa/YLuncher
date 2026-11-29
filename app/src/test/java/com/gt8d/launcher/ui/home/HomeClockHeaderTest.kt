@@ -57,9 +57,12 @@ class HomeClockHeaderTest {
         val date = rule.onNodeWithTag("home_date").fetchSemanticsNode().boundsInRoot
         assertTrue(date.left >= clock.right)
         assertTrue(date.top < clock.bottom)
+        val weather = rule.onNodeWithTag("weather_badge").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(weather.left > date.right)
     }
     @Test fun date_movesBelow_whenNarrow() {
         host(330); checkDate()
+        rule.onNodeWithTag("weather_badge").assertDoesNotExist()
         assertTrue(rule.onNodeWithTag("home_date").fetchSemanticsNode().boundsInRoot.top >=
             rule.onNodeWithTag("clock").fetchSemanticsNode().boundsInRoot.bottom)
     }

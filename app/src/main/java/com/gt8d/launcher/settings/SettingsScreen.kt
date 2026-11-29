@@ -69,6 +69,7 @@ private val detailItems = listOf(
     SettingsItem(SettingsRoute.Link, "リンクの行き先", "settings_item_link"),
     SettingsItem(SettingsRoute.Gesture, "操作", "settings_item_gesture"),
     SettingsItem(SettingsRoute.Boot, "起動時", "settings_item_boot"),
+    SettingsItem(SettingsRoute.Weather, "天気", "settings_item_weather"),
     SettingsItem(SettingsRoute.Permissions, "許可のチェック", "settings_item_permissions"),
     SettingsItem(SettingsRoute.AppPairPrep, "予備方式の準備", "settings_item_apppair"),
 )
@@ -115,7 +116,7 @@ fun SettingsHost(
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (nav.current == SettingsRoute.Root) {
                 SettingsSection("画面") {
-                    detailItems.take(5).forEach { item ->
+                    detailItems.take(6).forEach { item ->
                         SettingsRow(item.title, item.tag, { nav = nav.push(item.route) })
                     }
                 }
@@ -125,7 +126,7 @@ fun SettingsHost(
                     })
                 }
                 SettingsSection("システム") {
-                    detailItems.drop(5).filter { it.route != SettingsRoute.AppPairPrep || actions.showAppPairPrep() }.forEach { item ->
+                    detailItems.drop(6).filter { it.route != SettingsRoute.AppPairPrep || actions.showAppPairPrep() }.forEach { item ->
                         SettingsRow(item.title, item.tag, { nav = nav.push(item.route) })
                     }
                     SettingsRow("純正ランチャーに戻す", "settings_item_stock", actions.openHomeChooser, kind = SettingsRowKind.External)
@@ -154,6 +155,8 @@ fun SettingsHost(
                     AppleMusicLyricsScreen(appleMusic, onWebLogin = onAppleMusicWebLogin,
                         webData = appleMusicWebData)
                 }
+            } else if (nav.current == SettingsRoute.Weather) {
+                WeatherScreen()
             } else if (nav.current == SettingsRoute.Permissions) {
                 AppPermissionsScreen()
             } else if (nav.current == SettingsRoute.AppPairPrep) {

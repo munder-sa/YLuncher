@@ -23,6 +23,10 @@ import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.ui.home.HomeContent
 import com.gt8d.launcher.ui.panel.*
 import com.gt8d.launcher.ui.theme.LauncherTheme
+import com.gt8d.launcher.weather.CurrentWeather
+import com.gt8d.launcher.weather.RainOutlook
+import com.gt8d.launcher.weather.WeatherIcon
+import com.gt8d.launcher.weather.WeatherState
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -356,7 +360,9 @@ class HomeAppLayoutMatrixTest {
         var wide by mutableStateOf(true)
         val apps = (1..4).map { AppInfo("a$it", "App $it", null, true) }
         val state = PanelState(null, null, { 0L }, emptyList(), apps, DockStatus(true, true, cell = CellIndicator.Signal(4, "4G")), showCar, false,
-            settingsApp = AppInfo("settings", "設定", null, true))
+            settingsApp = AppInfo("settings", "設定", null, true),
+            weather = WeatherState(CurrentWeather(WeatherIcon.RAIN, 12.0, 91),
+                RainOutlook.StopsIn(20, listOf(.6, 0.0, 0.0, 0.0, 0.0, 0.0))))
         val actions = PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {})
         try {
             controller.get().setContent { LauncherTheme {
@@ -378,6 +384,17 @@ class HomeAppLayoutMatrixTest {
                     val pixels = rule.onNodeWithTag("dock_layout_root").fetchSemanticsNode().size
                     assertEquals(1920, pixels.width)
                     assertEquals(954, pixels.height)
+                    val tags = if (homeWide) listOf("clock", "home_date", "weather_badge", "home_player", "dock")
+                        else listOf("clock", "weather_badge", "dock")
+                    val bounds = tags.map { rule.onNodeWithTag(it).assertIsDisplayed().getBoundsInRoot() }
+                    for (box in bounds) assertTrue(box.left >= root.left && box.top >= root.top &&
+                        box.right <= root.right && box.bottom <= root.bottom)
+                    for ((left, right) in bounds.zipWithNext()) assertTrue(left.right <= right.left)
+                    for (label in listOf("12℃", "91%", "あと20分で止む")) {
+                        val layout = rule.onNodeWithText(label).assertIsDisplayed().textLayout()
+                        assertFalse("$label size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height}",
+                            layout.hasVisualOverflow)
+                    }
                 } else {
                     assertEquals(1291.dp, root.width)
                     assertEquals(726.dp, root.height)
