@@ -1,0 +1,8 @@
+create app/src/main/java/com/gt8d/launcher/weather/WeatherModels.kt
+create app/src/main/java/com/gt8d/launcher/weather/OpenMeteoClient.kt
+create app/src/main/java/com/gt8d/launcher/weather/YahooRainClient.kt
+create app/src/main/java/com/gt8d/launcher/weather/CoordinateRounding.kt
+create app/src/test/java/com/gt8d/launcher/weather/WeatherModelsTest.kt
+create app/src/test/java/com/gt8d/launcher/weather/OpenMeteoClientTest.kt
+create app/src/test/java/com/gt8d/launcher/weather/YahooRainClientTest.kt
+command /home/munde/tools/gradle-run.sh :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.gt8d.launcher.weather.*'
