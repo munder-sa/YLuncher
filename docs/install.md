@@ -72,6 +72,7 @@ YLuncher の設定は、**アプリ一覧の上の「設定」ボタン**、ま�
 | 6 | 既定のホーム | YLuncher をホームにする | `cmd role add-role-holder android.app.role.HOME com.gt8d.launcher 0` |
 | 7 | ユーザー補助(PiP の判定)※任意 | 小窓(PiP)再生中のアプリをパネルから開いたとき、分割に組み直す。画面の内容は読まない | 下記 |
 | 8 | 既定のブラウザ※任意 | リンクを分割で開く。実際に表示するブラウザは設定「リンクの行き先」で選ぶ(既定 Chrome) | `cmd role add-role-holder android.app.role.BROWSER com.gt8d.launcher 0` |
+| 9 | 位置情報(おおよそ)※任意 | 時計の右の天気・気温・湿度・雨の予報(現在地)。設定 →「天気」の「許可する」でも付けられる | `pm grant com.gt8d.launcher android.permission.ACCESS_COARSE_LOCATION` |
 
 adb のコマンドは `adb.exe shell` に続けて実行する。
 
@@ -105,6 +106,18 @@ adb.exe shell settings put secure enabled_accessibility_services "<今の値>:co
 3. 「接続済み(地域: jp など)」と「この端末に保存済み」が出れば完了。
 
 接続情報は端末内に暗号化して保存し、プロセス終了・同じ署名での更新・端末の再起動の後も復元する。パスワードや Web 用トークンをチャットやログに貼る必要はない。手動のトークン入力も同じ画面にある。接続を解除するときは、YLuncher 内の Web ログイン情報も消すかを選べる。認証が無効になったら再ログインする。
+
+### 天気(任意)
+
+時計の右に、現在地の天気(アイコン)・気温・湿度と、この先60分の雨の予報を出す。ホームか分割のパネルが見えている間だけ取得する。取れない値は「-」。
+
+- 天気・気温・湿度: [Open-Meteo](https://open-meteo.com/)(登録不要)。30分ごと、または5km以上動いたときに取り直す。
+- 雨の予報: Yahoo! JAPAN の気象情報 API。10分ごとに取り直す。使うには [Yahoo!デベロッパーネットワーク](https://e.developer.yahoo.co.jp/dashboard/) で発行した Client ID が要る。
+- 送るのは、小数第2位に丸めた緯度・経度(約1km)だけ。取得に失敗したときは1分後に取り直す。
+
+1. 位置情報(おおよそ)を許可する(上の表の 9)。
+2. 設定 →「天気」で Yahoo! の Client ID を入れて「保存」。Client ID は端末内(アプリ専用の保存場所)にだけ置き、バックアップ・端末の移行・ログには出さない。消すときは「消去」。
+3. 天気の下と、設定の「天気」の画面の最下部に「Web Services by Yahoo! JAPAN」を表示する(Yahoo! のクレジット表示)。
 
 ### 自作のショートカットのアプリを分割で開く
 

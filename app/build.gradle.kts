@@ -21,8 +21,8 @@ android {
         applicationId = "com.gt8d.launcher"
         minSdk = 35
         targetSdk = 35
-        versionCode = 85
-        versionName = "2.3.11-beta5"
+        versionCode = 86
+        versionName = "2.3.11"
     }
 
     signingConfigs {
