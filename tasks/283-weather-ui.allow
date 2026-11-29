@@ -1,0 +1,21 @@
+create app/src/main/java/com/gt8d/launcher/weather/WeatherRepository.kt
+create app/src/main/java/com/gt8d/launcher/weather/WeatherSecrets.kt
+create app/src/main/java/com/gt8d/launcher/ui/home/WeatherBadge.kt
+create app/src/main/java/com/gt8d/launcher/settings/WeatherScreen.kt
+write app/src/main/AndroidManifest.xml
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/main/java/com/gt8d/launcher/ui/home/HomeClockHeader.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelContent.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelScreen.kt
+write app/src/main/java/com/gt8d/launcher/settings/SettingsNav.kt
+write app/src/main/java/com/gt8d/launcher/settings/SettingsScreen.kt
+create app/src/test/java/com/gt8d/launcher/weather/WeatherRepositoryTest.kt
+create app/src/test/java/com/gt8d/launcher/ui/home/WeatherBadgeTest.kt
+create app/src/test/java/com/gt8d/launcher/settings/WeatherScreenTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/home/HomeClockHeaderTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/PanelContentTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/PanelScreenTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/layout/LayoutMatrixTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/SettingsScreenTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/SettingsNavTest.kt
+command /home/munde/tools/gradle-run.sh :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.*' --tests 'com.gt8d.launcher.weather.*' --tests 'com.gt8d.launcher.settings.*'
