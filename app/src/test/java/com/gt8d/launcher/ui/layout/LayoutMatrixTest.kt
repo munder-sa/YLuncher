@@ -407,7 +407,7 @@ class HomeAppLayoutMatrixTest {
                     for (box in bounds) assertTrue(box.left >= root.left && box.top >= root.top &&
                         box.right <= root.right && box.bottom <= root.bottom)
                     for ((left, right) in bounds.zipWithNext()) assertTrue(left.right <= right.left)
-                    for (label in listOf("12℃", "91%", "あと20分で止む", "Web Services by Yahoo! JAPAN")) {
+                    for (label in listOf("12℃", "91%", "あと20分で雨がやみます", "Web Services by Yahoo! JAPAN")) {
                         val layout = rule.onNodeWithText(label).assertIsDisplayed().textLayout()
                         assertFalse("$label size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height}",
                             layout.hasVisualOverflow)

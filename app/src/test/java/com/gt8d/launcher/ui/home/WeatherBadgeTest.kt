@@ -84,12 +84,12 @@ class WeatherBadgeTest {
             val dry = RainOutlook.None(List(6) { 0.0 })
             scene(WeatherIcon.CLEAR_DAY, "晴れ", 16.0, 48, dry, "雨の予報なし", "16℃")
             scene(WeatherIcon.OVERCAST, "曇り", 14.0, 76,
-                RainOutlook.StartsIn(20, listOf(0.0, .1, .8, 1.2, .4, 0.0)), "20分後から雨", "14℃")
+                RainOutlook.StartsIn(20, listOf(0.0, .1, .8, 1.2, .4, 0.0)), "20分後に雨がふります", "14℃")
             scene(WeatherIcon.RAIN, "雨", 12.0, 91,
-                RainOutlook.StopsIn(20, listOf(.6, 0.0, 0.0, 0.0, 0.0, 0.0)), "あと20分で止む", "12℃")
+                RainOutlook.StopsIn(20, listOf(.6, 0.0, 0.0, 0.0, 0.0, 0.0)), "あと20分で雨がやみます", "12℃")
             scene(WeatherIcon.CLEAR_DAY, "晴れ", 16.0, 48, RainOutlook.Unknown, null, "16℃")
             scene(null, null, null, null, RainOutlook.Unknown, null, null)
-            scene(null, null, -1.6, null, RainOutlook.AllHour(List(6) { .5 }), "60分先まで雨", "-2℃")
+            scene(null, null, -1.6, null, RainOutlook.AllHour(List(6) { .5 }), "1時間以上ふり続けます", "-2℃")
         } finally { controller.pause().stop().destroy() }
     }
 }

@@ -40,9 +40,9 @@ internal fun WeatherBadge(state: WeatherState, modifier: Modifier = Modifier, ho
     val degrees = temperature?.roundToInt()?.let { "${it}℃" }
     val percent = humidity?.let { "${it}%" }
     val (forecast, symbol) = when (val rain = state.rain) {
-        is RainOutlook.StartsIn -> "${rain.minutes}分後から雨" to Umbrella
-        is RainOutlook.StopsIn -> "あと${rain.minutes}分で止む" to FoldedUmbrella
-        is RainOutlook.AllHour -> "60分先まで雨" to Umbrella
+        is RainOutlook.StartsIn -> "${rain.minutes}分後に雨がふります" to Umbrella
+        is RainOutlook.StopsIn -> "あと${rain.minutes}分で雨がやみます" to FoldedUmbrella
+        is RainOutlook.AllHour -> "1時間以上ふり続けます" to Umbrella
         is RainOutlook.None -> "雨の予報なし" to Dry
         RainOutlook.Unknown -> null to null
     }
