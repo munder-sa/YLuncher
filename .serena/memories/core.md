@@ -21,4 +21,4 @@ Tech: `mem:tech_stack`。コマンド: `mem:suggested_commands`。規約・作�
 - 分割(E)は右のパッケージの既存タスクをパッケージ名で選ぶ。冷えた E は約3.3〜3.6秒、途中で呼び直すと分割が解ける → 形跡があれば呼び直さない。
 - 仕切りのドラッグでは Activity は作り直されない。分割に入るときは作り直される。
 - 再インストールで通知リスナーの許可が外れる。
-- 仕様・計画: docs/superpowers/specs/*.md, docs/superpowers/plans/*.md(版ごと: 初版, v1.5 左パネル, v1.6 UX)。導入手順 docs/install-v*.md。
+- 仕様・計画: docs/superpowers/specs/*.md, docs/superpowers/plans/*.md。導入手順は docs/install.md(今の版だけ。旧版は docs/archive/)。

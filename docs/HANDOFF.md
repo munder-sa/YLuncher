@@ -1,6 +1,37 @@
 # YLuncher 共有引き継ぎ
 
-最終更新: 2026-12-02 (JST)
+最終更新: 2026-12-06 (JST)
+
+## 書き方の決まり
+
+- 先頭の「今の状態」は、作業の区切りと交代の前に書き直し、見出しの日付も更新する。経過は「記録」の一番上に、日付入りの見出しで新しい節を足す。
+- 「現在」「今」だけの表記はしない。「2026-12-06 時点」のように、いつ時点かを書く。過去の節の中では「当時」「その時点」と書く。
+- 各節には Task・変更理由・実行コマンド・テスト件数/失敗件数・ログの場所・コミット・実機の版・未確認事項を残す。認証情報は書かない。
+- 交代の手順は `AGENTS.md` の「交代」。Codex 暫定司令塔の時期(2026-11-04〜11-06)の古い記録は `docs/archive/HANDOFF-2026-11-04.md`(更新しない)。
+
+## 今の状態(2026-12-06 時点)
+
+- **担当: Claude**(2026-11-06 に Codex 暫定司令塔から受領。記録の「Claude が司令塔を受領」)。Codex は実装・相談担当。
+- **正式版: v2.3.12(版87、2026-12-02)**。main に push、GitHub Release を公開、GT8D に導入済み(base.apk の SHA-256 が公開物と一致)。リリースのコミットは `2ee43b8`。
+- **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは接続のたびに IP・ポートが変わるので、その都度確かめる(2026-12-02 は 192.168.137.200:37091)。
+- **自宅の回線**: PC のホットスポット経由では一部の宛先がつながらないことがある(2026-11-29 の天気の節)。通信の失敗は、先にスマホのテザリング(5G)で再現するか確かめる。
+
+### 未解決と次の一手(2026-12-06 時点)
+
+1. 次の実車確認(2026-12-02 に決めた2つ): ① v2.3.11 のドックが「アプリ一覧」まで収まるか・端の帯の縦なぞりで車側へ切り替わるか・天気が 5G で出るか ② C: Drive Mode Launcher の分割とフリードライブ。詳細は「実車確認の結果 (2026-11-28)」の節。
+2. 雨のときの新しい雨予報の文言を実機で見る(雨の日に)。
+3. aameta の常駐化(watch から FIFO で指示を流す)。実車確認の後。
+4. `PanelVisibilityTest` の1件のタイミング依存(2026-11-29 より前から)を直すかは未定。
+5. ホームのセットのカードと下の列の間の空きは「一旦そのまま」(ユーザー、2026-11-29)。
+
+### 保留中の候補と運用の知見(2026-11-04 に記録。2026-12-06 時点で済んだか確かめていないものを含む)
+
+- 性能改善の残り候補: MediaWatcher のセッションごとの更新、SetRunner の履歴照会の非同期化、利用履歴の集計頻度、非表示時のタイマー停止。2026-11-05〜06 の性能作業で済んだものがあるかもしれないので、着手前に確かめる。
+- AMLL 索引の世代に応じた負キャッシュ無効化は延期中。
+- テストは `/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests '…'` の形で、指示書・allow に完全なコマンドを書く。Gradle は同時2本まで。同じテストを実装担当と司令塔で重ねて流さない。
+- 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
+
+# 記録(新しい順)
 
 ## 雨予報の文言 v2.3.12 (2026-12-02、**正式版(版87)・main に push・GitHub Release**)
 - ユーザー指定の文言に変更(Task 288、`5d6115c`): `N分後に雨がふります` / `あとN分で雨がやみます` / `1時間以上ふり続けます`。「雨の予報なし」は据え置き。
@@ -39,14 +70,14 @@
 
 ## 有線 AA へ曲名・アーティスト・アルバムを送る aameta (2026-11-19、Task 273、**DHU で曲送りの追従を確認。実車は未確認**)
 - 原因: MainAiBox は `AT#CQ1..4`(変わった項目だけ)→`CQ5` を送るが、`sdAutoReverse` は CQ5 でバッファを消すだけで車へ送らない。さらに `libSdAutoReverse.so` の `MediaPlaybackStatusEndpoint::sendMsgPlaybackMeta`(0x202844)は**メッセージ番号を誤って 0x8001(再生状態)で送る**(同じライブラリの `routeMessage` は 0x8003 を曲情報として扱う)。実引数の並びは (this, 曲名, アルバム, アーティスト, s4, bytes, len, 曲長ms, 評価)。
-- `tools/aameta/aameta.c`(a0call と同じ ptrace 方式、`/system` 無改造): endpoint = `*(*(*(base+0x802d60)+0xc)+0x74)`、`+4` の準備フラグを確かめ、呼ぶ間だけ 0x2029de の `movw r1,#0x8001` の imm8 を 0x03 にして(このプロセスの私有ページだけ)、呼んだら戻す。`status`/`conn`/`send`。`tools/aameta/aameta-watch.sh`: `logcat -T 1` の `reportMediaInfo duration=…`(毎回4項目そろう)を保持し、`sendCQCmd=true`(=CQ5)で一組送る。`conn`(pid:endpoint)が変わったら(初回・つなぎ直し)現在の組を送り直す。Codex は ptrace を理由に実装を断ったので、Claude が実装した。
+- `tools/aameta/aameta.c`(a0call と同じ ptrace 方式、`/system` 無改造): endpoint = `*(*(*(base+0x802d60)+0xc)+0x74)`、`+4` の準備フラグを確かめ、呼ぶ間だけ 0x2029de の `movw r1,#0x8001` の imm8 を 0x03 にして(このプロセスの私有ページだけ)、呼んだら戻す。`status`/`conn`/`send`。`tools/aameta/aameta-watch.sh`: `logcat -T 1` の `reportMediaInfo duration=…`(毎回4項目そろう)を保持し、`sendCQCmd=true`(=CQ5)で一組送る。`conn`(pid:endpoint)が変わったら(初回・つなぎ直し)その時の組を送り直す。Codex は ptrace を理由に実装を断ったので、Claude が実装した。
 - DHU で確認(23:23): 「背を向けて寝る癖」→次の曲「藍の意味を」。MainAiBox は CQ4 と CQ1 だけ送り、watch が 60ms 後に `藍の意味を/Leina/tulip - EP` を送った。DHU の Song が切り替わり、Album/Artist も欠けなかった。DHU の窓は UTF-8 を Latin-1 で表示する(文字化けのバイトは UTF-8 と1バイトずつ一致)。
 - 副作用: 最初の試し撃ち(0x8001 のまま)で、DHU の State/Source が `STOPPED / tulip - EP` に上書きされた。純正は音声の開始/停止のときだけ再生状態を送るので、一時停止→再生では戻らない。つなぎ直しで戻るはず(未確認)。
 - 常駐: **ipv6guard v1.2(版3)** の起動時ワンショット(root)で、`/data/local/tmp/aameta` と `aameta-watch.sh` があり未起動なら watch を起動する。APK SHA-256 `e527b1fc…5a374a96`、GT8D に導入済み。落とし穴3つ(実機で確認して直した): ① `pgrep -f` が自分の `sh -c` の引数(パスを含む)に一致 → `logcat -v raw -s [M]ediaInfo:D` で判定 ② `{ … } … &` は外側の sh が adb の出力を握り `LocalAdb.shell` が終わらない → 単純コマンドだけ背景へ ③ adbd の cgroup(`/uid_0/pid_<adbd>`)に残ると `ctl.stop adbd` で消える → 起動直後に `/sys/fs/cgroup/cgroup.procs` へ移る。手動の試験で、すぐ戻る・二重起動しない・`ctl.restart adbd` 後も生存、を確認。**v1.2 で無線デバッグ OFF から再起動して確認(23:57)**: 起動時ワンショットで watch が起動(cgroup `0::/`)→ adbd 停止(`listen_addrs` 空)後も生存 → 再生で `send rc=0 why=cq5`、DHU に曲情報。
 - YouTube も MediaSession 経由で届く(曲名=動画名、アーティスト=チャンネル名、アルバムは空)。DHU の窓は文字列を Latin-1 で表示する(1バイト `é` は正しく、UTF-8 の `é` は `Ã©`)。日本語は DHU では原理的に化ける。実車で確認する。
 - **Source 欄にアプリ名を出す(2026-11-27、実装・DHU で確認)**: `aameta source <name>` を追加(当初の `play` は下の state に置き換え)。定数 `YouTube Music`(+0x721cbb、14 バイト、直後が `send navi audio` であることを照合)を対象プロセスの私有ページで書き換える(戻さない。デーモンが入れ替われば元に戻り、watch がつなぎ直しで再設定)。`play` なら純正の再生開始と同じ引数 `(ep, 名前, 1, 0, [0,0,1])` で `sendMsgPlaybackStatus`(+0x2026dc、先頭バイト照合)を呼ぶ。watch は曲情報を送った後に `dumpsys media_session` から再生中(無ければ一時停止中)のパッケージを取り、表で名前に変換(Apple Music / YouTube Music / YouTube(Morphe 版 `app.morphe.android.youtube` 含む)/ Spotify / Amazon Music、他はパッケージ末尾)。DHU で Apple Music ⇄ YouTube の切り替えで Source が追従することをユーザーが確認。
 - **再生状態と再生位置を正しく送る(2026-11-27、DHU で確認)**: `sendMsgPlaybackStatus(ep, source, 再生位置[秒], shuffle, [repeat, repeat_one, 状態])`。状態は DHU で実測して **1=STOPPED 2=PLAYING 3=PAUSED**。純正は `auto_reverse_audio_start`(+0x1f9988)で 1(=STOPPED、再生中なのに)、`_stop`(+0x1fa324)で 3 を、位置 1 秒固定で送っていた。`aameta source` がこの 2 つの blx を `nop.w` にし(戻り値は未使用、元のバイトか nop を照合)、`aameta state <1|2|3> <秒>` を追加(`play` 引数は廃止)。watch は MainAiBox の `reportMediaInfoCr======== isPlay=… position=<ms>`(毎秒)から、状態の変化・巻き戻し・再生中は毎秒(`POS_SEC=1`)に送る。1 回 0.04 秒(実時間)。ユーザーが DHU で一時停止・再生・シーク・毎秒の進みを確認。
-- **次の改善(実車確認の後)**: aameta を常駐させ、watch から FIFO で指示を流す形にする。今は毎秒 aameta を起動し、`/proc` の全プロセスからデーモンを探している(1 回 0.04 秒の大半とみる、内訳は未計測)。常駐ならつなぎ直しのときだけ探し直せばよい。ptrace で主スレッドを一瞬止める点は変わらない。
+- **次の改善(実車確認の後)**: aameta を常駐させ、watch から FIFO で指示を流す形にする。2026-11-27 時点では毎秒 aameta を起動し、`/proc` の全プロセスからデーモンを探している(1 回 0.04 秒の大半とみる、内訳は未計測)。常駐ならつなぎ直しのときだけ探し直せばよい。ptrace で主スレッドを一瞬止める点は変わらない。
 - **起動時に watch が消えていた件(2026-11-27)**: 14:23 の起動でワンショットは成功したが watch が無かった。子が自分で root cgroup へ移る前に adbd が止まり、巻き込まれた競合とみた(同時刻に init の `Untracked pid … received signal 9`。ただしこの記録は watch 以外でも出るので確証ではない)。**ipv6guard v1.3(版4)**: 背景に回す前に外側のシェルごと root cgroup へ移す。APK SHA-256 `e4fd4dfc…17bb27b`、GT8D に導入。再起動後、watch が `0::/` で生存し、曲送りで曲情報と Source が出ることを確認(14:48)。端末には旧版を `/data/local/tmp/*.bak-1119` で残してある。
 - **Source 欄は純正が固定で「YouTube Music」**(2026-11-27): `libSdAutoReverse.so` の `auto_reverse_audio_start` 付近に定数 `YouTube Music`(0x721cbb)、`sendMsgPlaybackStatus(const char* source, int state, bool, bool, bool, int)` は名前を引数で受ける。DHU では Apple Music 再生中も常に YouTube Music。ユーザー確認: 本物の Android Auto では車の実機にアプリ名が出る=車は Source を表示する。直すなら aameta から再生状態も実アプリ名で送る(状態を誤ると停止表示を作るので慎重に)。11-28 の実車確認の結果を見て判断。手順書は `docs/car-test-2026-11-28.md`。
 - ~~未確認: 別アーティスト・別アルバムへの曲送り(アプリの切り替えでは古いアルバムが残らないことを確認)、投影の切断→再接続、実車のメーター。~~ → 2026-11-28 の実車確認と 2026-12-02 のユーザー確認(「オーディオ連携は完璧に機能した」)で確認済み。
@@ -147,7 +178,7 @@
 
 - **【旧経緯・参考】carprobe の loopback ADB(TCP 5555)方式は、この端末では構造的に不成立(2026-11-15 夜)。上記 abstract ソケット方式で解決済み】** 実機で決定的に確認: **(1) この端末の adbd は、どのモードでも素の TCP `:5555` を LISTEN しない。** classic モード(`adb_wifi=0`・`persist/service.adb.tcp.port=5555`・adbd は `running`)でも `ss -ltnp` で `:5555` は 0 件(0.0.0.0 にも loopback にも無し。system の別 cgroup から採取、adbd 再起動に耐えた確実な結果)。`adb_wifi=1` では TLS の一時ポートだけ、車載 USB モードでは USB FFS(`FUNCTIONFS_BIND` 待ち)に張り付く。= carprobe が繋ぐ先の `127.0.0.1:5555` は開かない(DHU でも `ECONNREFUSED` を確認)。「停止でシェルが切れただけ」ではなく構造的。**(2) ベンダーの `com.carsyso.main` の `ACTION_EXECUTE_SH`(usb-toggle 方式)は uid=1000(system)・`u:r:system_app:s0` で実行**(ブロードキャストで `id` を実証)。root ではない。a0call は root 専用の sdAutoReverse を ptrace するため system では不可。さらに system は `/system/xbin`(`drwxr-x--- root shell`、0750)に入れず `sdsu_no`(setuid root)にも到達できない(昇格経路なし)。**結論: この端末で「アプリから root」を得る手段は、USB/ワイヤレスの adb(host が必要)以外に無い。車内(host 無し)では a0call を起動できない。** 有用な副産物: `ACTION_EXECUTE_SH` は adbd と別 cgroup なので、ここから `settings put adb_wifi_enabled 0/1`+`ctl.restart adbd`+`ss` を叩けば adbd 再起動に巻き込まれず、`adb_wifi=1` への自己復帰も効く(mDNS 再広告に数十秒)。**次の判断**: 車内で a0call を動かすには root 起動の仕組みが要る → (A) 起動時に動く root サービス/デーモン(init か `/system`/`/vendor` の .rc = A1/A2 相当、要ユーザー承認・verified boot の remount)で a0call を自律実行 or トリガーファイル監視、carprobe はトリガー UI に縮小 / (B) 車内に小さな host(予備 Android+adb、SBC 等)を持ち込む / (C) ベンチ(DHU)確認のみに留める。loopback 版 carprobe の実装(`6e38286`)は技術的には正しいが、この HW では無効。方式の選択はユーザー決定待ち。詳細は spike の「carprobe — 診断結果」。
 
-- **【carprobe = DHU 画面だけで a0call を叩く検証アプリ。loopback ADB 方式へ差し替え完了・実機導入済み(ただし上記の通りこの HW では 5555 が開かず無効)】(Task 241、2026-11-15)** 通常アプリ UID から `sdsu_no`/`su` は SELinux(su ドメイン)で拒否されたため(Task 240 の root シェル方式は不可)、`tools/carprobe` を **端末内 loopback `127.0.0.1:5555` の開発者 ADB(`ro.adb.secure=0`・認証なし)へ標準 ADB プロトコル(`CNXN`→`OPEN shell:`→`WRTE`/`CLSE`)で繋ぐ最小クライアント `AdbClient`** に差し替えた。`RootShell.java` は削除。`AndroidManifest` に `INTERNET` を追加。終了コードは `shell:` v1 に無いので末尾マーカー `__CARPROBE_EXIT__$?` で回収。コミット `6e38286`(未 push)。検証: `testDebugUnitTest` 12件成功(AdbMessageTest 8 + ServiceSummaryTest 4)、`assembleDebug` 成功、APK `tools/carprobe/build/outputs/apk/debug/YLuncherCarProbe-debug.apk` を実機へ `install -r`、`INTERNET` 付与確認。**重要な実機知見**: `adb_wifi_enabled=1`(ワイヤレスデバッグ=TLS)の間は adbd が TLS ポートだけを開き `persist.adb.tcp.port 5555` を無視する。アプリが使う 5555 を開くには **クラシック ADB モード(`adb_wifi_enabled=0`+`persist/service.adb.tcp.port=5555`+adbd 再起動)** が必要で、これは実車(ワイヤレスデバッグ不可)の本番条件そのもの。ユーザー承認(2026-11-15)で切り替え済み。この端末の classic adbd は **5555 を loopback 限定でバインド**するため、ホスト(PC)からは 5555 へ繋がらず、現在リモート adb は全経路(ネットワーク・USB)不通。= ネットワークに晒さない安全な状態で、端末内 `127.0.0.1:5555` は開=アプリは動く。**正の経路(`adb: OK (uid=0 @127.0.0.1:5555)` とボタン動作)の確認は DHU 画面でのタップで行う(ユーザー操作)。** `Finish & Disable ADB` ボタンは実車テスト完了時にユーザーが押す前提で、今は 5555 を開いたまま終える。負の経路(5555 未開放時の `ECONNREFUSED` 表示・ボタン無効化)は画面で確認済み(`/tmp/.../carprobe-241-loopback-closed.png`)。詳細は spike の「carprobe(DHU 画面用の検証アプリ)」節。
+- **【carprobe = DHU 画面だけで a0call を叩く検証アプリ。loopback ADB 方式へ差し替え完了・実機導入済み(ただし上記の通りこの HW では 5555 が開かず無効)】(Task 241、2026-11-15)** 通常アプリ UID から `sdsu_no`/`su` は SELinux(su ドメイン)で拒否されたため(Task 240 の root シェル方式は不可)、`tools/carprobe` を **端末内 loopback `127.0.0.1:5555` の開発者 ADB(`ro.adb.secure=0`・認証なし)へ標準 ADB プロトコル(`CNXN`→`OPEN shell:`→`WRTE`/`CLSE`)で繋ぐ最小クライアント `AdbClient`** に差し替えた。`RootShell.java` は削除。`AndroidManifest` に `INTERNET` を追加。終了コードは `shell:` v1 に無いので末尾マーカー `__CARPROBE_EXIT__$?` で回収。コミット `6e38286`(未 push)。検証: `testDebugUnitTest` 12件成功(AdbMessageTest 8 + ServiceSummaryTest 4)、`assembleDebug` 成功、APK `tools/carprobe/build/outputs/apk/debug/YLuncherCarProbe-debug.apk` を実機へ `install -r`、`INTERNET` 付与確認。**重要な実機知見**: `adb_wifi_enabled=1`(ワイヤレスデバッグ=TLS)の間は adbd が TLS ポートだけを開き `persist.adb.tcp.port 5555` を無視する。アプリが使う 5555 を開くには **クラシック ADB モード(`adb_wifi_enabled=0`+`persist/service.adb.tcp.port=5555`+adbd 再起動)** が必要で、これは実車(ワイヤレスデバッグ不可)の本番条件そのもの。ユーザー承認(2026-11-15)で切り替え済み。この端末の classic adbd は **5555 を loopback 限定でバインド**するため、ホスト(PC)からは 5555 へ繋がらず、その時点でリモート adb は全経路(ネットワーク・USB)不通。= ネットワークに晒さない安全な状態で、端末内 `127.0.0.1:5555` は開=アプリは動く。**正の経路(`adb: OK (uid=0 @127.0.0.1:5555)` とボタン動作)の確認は DHU 画面でのタップで行う(ユーザー操作)。** `Finish & Disable ADB` ボタンは実車テスト完了時にユーザーが押す前提で、その時点では 5555 を開いたまま終える。負の経路(5555 未開放時の `ECONNREFUSED` 表示・ボタン無効化)は画面で確認済み(`/tmp/.../carprobe-241-loopback-closed.png`)。詳細は spike の「carprobe(DHU 画面用の検証アプリ)」節。
 
 - **【クローズ撤回 → 解決策 A の掘り下げ(設計のみ、ユーザー指示)】** `Controller::sendNavFocusNotifyCmd(int)`(`0x201308`、呼び出し元なし)は ID 13 の `NavFocusRequestNotification` を作り、**引数 0 で `NAV_FOCUS_NATIVE`(1)、0 以外で `PROJECTED`(2)**。`Controller* = *(*(g+0xc)+0x9c)+0xd30`。`[this+4]` 下位バイトが 0(バージョン交渉前)だと黙って戻る。ナビのサービス申告は見ていない。フック方式は spike の「解決策 A の掘り下げ」に比較表(A0 実行中の一時呼び出し / A1 `LD_PRELOAD` / A2 バイナリパッチ)。**実機は書き換えていない**。**効く保証は無い**(GT8D は NAV フォーカスを一度も要求しておらず、NATIVE を送っても変わらない可能性が高い)。実機の書き換えは、ユーザーの承認後。先に実車のサービス一覧の記録と、A0 での効果確認を勧める。DHU の `focus nav` の実測は、コンソールでの確認待ち。
 
@@ -278,7 +309,7 @@
 
 ## Claude が司令塔を受領 (2026-11-06)
 
-- **現在の担当: Claude**。ユーザーの復帰指示を受け、Claude が本書・Git・成果物を照合して受領した。Codex は実装・相談担当へ戻る。
+- **当時(2026-11-06)の担当: Claude**。ユーザーの復帰指示を受け、Claude が本書・Git・成果物を照合して受領した。Codex は実装・相談担当へ戻る。
 - 照合結果: HEAD fbe80dc(perf-followup)。Task216/217/218(a92a618/4802768/166c343)、beta3版 1edd47f、プローブ f729db1/0ed8310 はすべて HEAD に含まれる。versionName 2.3.2-beta3。候補 app.apk の SHA256 2db786ff… が記録と一致。codex-run/codex-verify/Gradle/adb の実行中処理なし(Codex 親セッションの常駐のみ)。worktree 一覧も下記の表どおり。
 - 方針は前任から変更なし: 実機検証(beta3 の比較・場面確認→GPU画素比較→プロファイル収録)はユーザーの接続可能時まで延期。追加実装は開始しない。main 取り込み・正式化・push・Release は未実施。
 
@@ -318,7 +349,7 @@
 
 ## beta2後の効率化候補の再調査 (2026-11-06)
 
-- **現在の担当**: Codex暫定司令塔。ユーザーの「他の効率化の方法を探りましょう」に対応し、`perf-followup / 075f919` のコードと既存測定を再分析。[候補・根拠・検証案](performance/2026-11-06-runtime-cost.md#beta2後の効率化候補調査-2026-11-06)を追記した。
+- **当時の担当**: Codex暫定司令塔。ユーザーの「他の効率化の方法を探りましょう」に対応し、`perf-followup / 075f919` のコードと既存測定を再分析。[候補・根拠・検証案](performance/2026-11-06-runtime-cost.md#beta2後の効率化候補調査-2026-11-06)を追記した。
 - 次の候補は、歌詞全体の上下端フェード合成の範囲限定、前奏/♪の点灯境界だけの更新、時計の計測再利用と分更新、初回の可視アイコン優先、通常Text描画後の単語マスク、実操作からのBaseline Profile収録。前奏→時計→アイコンを小変更の着手順とし、全面フェードは独立プローブで寄与/互換を調べる案。追加の効果量は未測定。
 - 既存GPU結果を再集計し、非emojiの塗り切り72/72件、colorEmojiの未塗り12/12件も不一致と確認。境界だけの問題ではないが原因は未確定。旧方式と失敗テスト、許容差1/255を維持する。
 - 今回は文書2件のみ。アプリ/テスト/依存/版の変更、ビルド・テスト・インストール・実機画面操作は0回。端末の最後の確認済み版は両2.3.2-beta2 / 53。利用者の見た目/操作感の回答待ちと画面操作停止を維持。正式化・push・Release更新はしていない。
@@ -326,9 +357,9 @@
 
 ## 追加7候補の実装・実機検証（6件採用／1件不採用、2026-11-06）
 
-- **現在の状態**: Codex暫定司令塔。`perf-followup` で6件を実装し、両 **2.3.2-beta2 / 53** を実機へ適用済み。GPU Shader案は実機の画素互換不成立で不採用。非表示再生時CPU中央値4.213→0.198%を同曲20秒×3で確認（単一core換算、表示中や実車60Hzの改善率ではない）。
+- **当時の状態**: Codex暫定司令塔。`perf-followup` で6件を実装し、両 **2.3.2-beta2 / 53** を実機へ適用済み。GPU Shader案は実機の画素互換不成立で不採用。非表示再生時CPU中央値4.213→0.198%を同曲20秒×3で確認（単一core換算、表示中や実車60Hzの改善率ではない）。
 - **自動検証完了**: 初回Release54失敗は旧保存フィールドへのtest fixture依存。0bd8dcaでsetup/cleanupだけ修正し対象Debug60/Release60成功、未実行Debug全件の補完も10m19sで成功。app各variant2,105件＋panelhost各5件、計**4,220件の合格を確認**。初回Release変更外2,045件と修正後60件を名前集合まで照合、failure/error/skip未解決0。原本/根拠XML/集計は `build/perf-followup/tests/`。両Debugビルド成功。委譲/Gradle実行中なし。
-- **次の一手**: 利用者へbeta2の見た目/操作感を確認依頼済み、**回答まで画面操作を停止**。回答後に必要な修正・正式化を進める。現在のmainは5a18dbf、作業はperf-followupに保持。新しいpush/Release公開は未実施。既存未追跡 `.mcp.json` / Task170 md・allowと過去の実験worktreeは維持。以下は作業経過。
+- **次の一手**: 利用者へbeta2の見た目/操作感を確認依頼済み、**回答まで画面操作を停止**。回答後に必要な修正・正式化を進める。当時のmainは5a18dbf、作業はperf-followupに保持。新しいpush/Release公開は未実施。既存未追跡 `.mcp.json` / Task170 md・allowと過去の実験worktreeは維持。以下は作業経過。
 
 - ユーザーが「おけ、全て進めて」と承認。Codex暫定司令塔がmain b76b707を基点に7候補の実装/比較へ着手。[作業記録](performance/2026-11-06-followup-implementation.md)を作成。Task202の表示中監視/UI更新とTask203のキャッシュ整理を別worktreeへ委譲し、その間にイベント絞込み/非同期poll/GPU検証を設計する。
 - アプリ実装はcodex-run、Gradleは同時2本まで。実機は開始時2.3.1 / 51。既存未追跡3件と過去の実験は維持。候補の効果/互換は未確認であり、全件採用を事前に決めない。
@@ -457,14 +488,14 @@
 
 - **担当はCodex暫定司令塔、分析完了・改善実装は未着手**。利用者が「全体を調べて優先順位を決める」を選択。結果と条件、コード参照、未確認事項は [負荷分析](performance/2026-11-05-bottlenecks.md)。通常画面でLemon歌詞ONのCPU34.35/35.90%、OFF3.99/4.01%（1コア100%）を確認。停止ホーム0.16%、非表示の再生中3.35%、セット4＋Maps4.90%。分割の単語塗り条件は未照合で、同一描画の比較にはしない。
 - CPUサンプル1,091件/lost 0はRenderThread70.85%、main24.29%。atrace20秒のdoFrame p90 7.48ms、DrawFrames p90 25.83ms。最優先は歌詞の描画範囲/合成、次に非表示の更新/メディアsnapshot、切替時の同期UsageStats照会と復帰時の7日間集計は追加計測対象。背景色や歌詞の見た目を維持する方針。具体実装・改善率はまだ決めていない。
-- **利用予定条件は1920×1080・60Hz**。利用者が途中の720p想定を訂正。現在はRAV4未接続、PCでの確認。通常display 0は1920×1080/density238/30Hzの1モードを報告。scrcpy転送画面の60Hzと区別した。車載接続時のAndroidの表示モード/フレーム周期は未確認。
-- 利用者とscrcpyを新規仮想画面へ切替。標準サブ画面ランチャーと右端ナビバーが出たため、司令塔が既存scrcpyだけを正常終了/再起動し `--no-vd-system-decorations` を追加。**現在はdisplay 6: 1920×1080/238dpi/60Hz、YLuncherの試験用root task 3318**。右端の重なりが消えたことをウィンドウ画像で確認。通常display 0には設定アプリを開き、元のHomeActivity/task3305を隠して二重描画を避けた。通常画面のwm size/density/Hz設定は変更なし。
-- 現在のWindows scrcpy 5.0.1引数: `-s 192.168.137.200:40275 --new-display=1920x1080/238 --max-fps=60 -b 16M --audio-source=playback --no-vd-destroy-content --no-vd-system-decorations --print-fps`。終了時に仮想画面のActivityは元画面へ戻る。再起動するとdisplay IDが変わるので固定しない。YLuncherはHOMEカテゴリのみで、`--start-app` 任せにせず、必要に応じ既存の試験用root taskを `am display move-stack` で移す。通常の分割/HOME操作が仮想画面と同一に動く保証はない。
+- **利用予定条件は1920×1080・60Hz**。利用者が途中の720p想定を訂正。当時はRAV4未接続、PCでの確認。通常display 0は1920×1080/density238/30Hzの1モードを報告。scrcpy転送画面の60Hzと区別した。車載接続時のAndroidの表示モード/フレーム周期は未確認。
+- 利用者とscrcpyを新規仮想画面へ切替。標準サブ画面ランチャーと右端ナビバーが出たため、司令塔が既存scrcpyだけを正常終了/再起動し `--no-vd-system-decorations` を追加。**当時はdisplay 6: 1920×1080/238dpi/60Hz、YLuncherの試験用root task 3318**。右端の重なりが消えたことをウィンドウ画像で確認。通常display 0には設定アプリを開き、元のHomeActivity/task3305を隠して二重描画を避けた。通常画面のwm size/density/Hz設定は変更なし。
+- 当時のWindows scrcpy 5.0.1引数: `-s 192.168.137.200:40275 --new-display=1920x1080/238 --max-fps=60 -b 16M --audio-source=playback --no-vd-destroy-content --no-vd-system-decorations --print-fps`。終了時に仮想画面のActivityは元画面へ戻る。再起動するとdisplay IDが変わるので固定しない。YLuncherはHOMEカテゴリのみで、`--start-app` 任せにせず、必要に応じ既存の試験用root taskを `am display move-stack` で移す。通常の分割/HOME操作が仮想画面と同一に動く保証はない。
 - 仮想画面のLemon ONはCPU35.69%/558描画/28.89秒。ただしframestatsのIntendedVsync間隔は中央値53.11ms、deadline差分の最頻値33.33msのままで、60fps動作を再現できたとは報告しない。仮想画面OFFは再生状態が維持されずBUFFERINGとなり、比較から除外。終了時Lemon PAUSED/84,750ms、歌詞ON、仮想画面のホームを維持。
 - 実機app/panelhostは2.3.0 / 47、YLuncher PID9825を維持。アプリ/テスト/版/通信設定の変更、ビルド、単体テスト、インストール、pushは0件。実装担当/Gradleなし。Git開始時main=a7951e7、origin/mainと同期。今回の文書だけをローカルコミット対象とし、既存未追跡 `.mcp.json` / Task170 md・allowは触れない。正式版tag=f0e5c9dは維持。
 - 一時数値・トレースは `/tmp/yluncher-perf-20261105/`。認証値/歌詞本文を文書に含めない。端末上の今回のatrace/perfファイル2件は削除済み。次の一手はこの分析を基に、描画範囲/合成の比較設計を指示書へ落とすこと。車載での60Hz、切替の詳細時間、長時間熱/電力は別途未確認。
 
-## 現在のADB接続先 (2026-11-05)
+## ADB接続先 (2026-11-05 時点。2026-11-07 以後は USB の adb を優先)
 
 - 利用者の接続先変更連絡を受け、Windows SDKの `adb.exe devices -l` を実行。新接続先は **192.168.137.200:40275**、状態device、product/device=lito、model=Lito_for_arm64、transport_id=3。続く `adb.exe -s 192.168.137.200:40275 get-state` はdevice、`shell getprop ro.product.model` はLito for arm64、いずれも終了0。ADB shellへの到達を確認した。以後の実機操作はこの接続先を使い、過去の192.168.137.248:5555を固定使用しない。端末設定/アプリの変更なし、テスト/ビルドの実行なし。
 
@@ -477,12 +508,12 @@
 
 - 利用者から、IPv6通信の問題は端末の `ip -6 rule add priority 32000 unreachable` に相当するルールが欠けていたことが原因、との報告を受領。続けて、このルールを自己ADBで追加する別アプリを作成中と共有された。端末側の対策はそのアプリの担当として記録する。YLuncher側の既存Fast Fallbackは接続待ちを減らす対策として維持し、今回アプリ/テスト/端末設定の変更は行わない。
 - 技術上の区別: `unreachable` は、そこまで経路探索が進んだIPv6要求に到達不能を返すルール。AOSPにもカーネル既定のmainテーブルへの意図しない流入を止める終端ルールがある。この追加を「外部へのIPv6経路を新設する」とは扱わず、IPv4へ切り替える実装では失敗待ちを短縮できるという整理にする。根拠: [AOSP RouteController](https://android.googlesource.com/platform/system/netd/+/refs/heads/main/server/RouteController.cpp#824)、[ip-rule仕様](https://man7.org/linux/man-pages/man8/ip-rule.8.html)。
-- 確認区分: 端末の原因は利用者の検証報告。司令塔の現状読取 `adb.exe -s 192.168.137.248:5555 shell ip -6 rule show` はdevice not found/終了1で、現在のルール一覧、追加前後の経路差、欠落する契機は未確認。過去のIPv4成功/IPv6接続TIMEOUTという実測はそのまま残す。自己ADBアプリのソース確認・動作確認は未実施。
+- 確認区分: 端末の原因は利用者の検証報告。司令塔のその時点の読取 `adb.exe -s 192.168.137.248:5555 shell ip -6 rule show` はdevice not found/終了1で、当時のルール一覧、追加前後の経路差、欠落する契機は未確認。過去のIPv4成功/IPv6接続TIMEOUTという実測はそのまま残す。自己ADBアプリのソース確認・動作確認は未実施。
 - Git: 当時の再開時main=cbe45e5、origin/mainと同期済み。正式版タグはf0e5c9d。追記はaa64c7eとしてローカルへコミットし、当日はpush未実施(11月5日の反映結果は上記)。既存未追跡3ファイルは対象外。決めたこと: 利用者報告と司令塔の実測を分け、端末対策とアプリ側対策の役割を記録する。文書のみのためビルド/テストは再実行しない。
 
 ## 再開時の要点 (2026-11-04 21:01 JST)
 
-- **正式版v2.3.0のpush完了**: この会話のCodex暫定司令塔が担当。ユーザーの正式版/push指示と実機の表示・同期「問題なさそう」を受領し、Task190/191を完了。正式版コミットはf0e5c9dedb76eccb01bd01f2e86f2caffd07fa33。mainへfast-forwardし、`git push --atomic origin main refs/tags/v2.3.0-release` が成功。直後の `git ls-remote` で両refがこのSHAと一致した。現在ブランチはmain、実装担当/Gradle実行中なし。この完了記録はmainの後続文書コミットへ含める。リリースタグはf0e5c9dのまま維持する。
+- **正式版v2.3.0のpush完了**: この会話のCodex暫定司令塔が担当。ユーザーの正式版/push指示と実機の表示・同期「問題なさそう」を受領し、Task190/191を完了。正式版コミットはf0e5c9dedb76eccb01bd01f2e86f2caffd07fa33。mainへfast-forwardし、`git push --atomic origin main refs/tags/v2.3.0-release` が成功。直後の `git ls-remote` で両refがこのSHAと一致した。当時のブランチはmain、実装担当/Gradle実行中なし。この完了記録はmainの後続文書コミットへ含める。リリースタグはf0e5c9dのまま維持する。
 - **最終検証**: 初回codex-verifyのDebug2,008件中、旧「再入力」文言を期待した1件のみ失敗。Task191で承認済み保持仕様に合わせ、保存/復元文言の可視性と旧文言の非存在を検証した。対象Debug7件が58秒で成功、初回の他2,001件と合わせ全Debug範囲を確認。残りのapp Release2,008件/panelhost Debug5件・Release5件/両Debugビルドは10分55秒で成功。修正後の各範囲はfailure/error/skip0、全Debugやrelease APKを再実行していない。合計4,026件はvariant別の件数であり、重複再実行分を加算していない。詳細コマンド/照合はTask190/191。
 - **実機は本体/中継とも2.3.0 / 47**: 同署名のrelease APKをinstall -r済み。HOME/権限/通知listener/補助設定を維持。新PID5038で接続復元READY6,620ms、jp/SAVED・再入力なし。正式版のLemonはApple採用40行/277単語・297ms、ホーム表示を確認。最後はLemon PAUSED/74,307ms。bg-dexoptコマンドはSuccess(性能値の保証ではない)。確認用の一時画像は削除済み。
 - **配布物**: Git管理外build/releases/v2.3.0にYLuncher-2.3.0.apk、YLuncher-panel-2.3.0.apk、SHA256SUMS.txt。両署名/47/2.3.0/非debuggableとチェックサムを確認済み。GitHub Release作成・APKアップロードは未実施。今回のpush対象はmainとv2.3.0-releaseタグ。
@@ -491,7 +522,7 @@
 
 ## 20時台の正式版準備の経過
 
-- **正式版の現在地**: Task190委譲は2版ファイルだけ更新、両2.3.0 / 47のrelease build成功(1分2秒)、旧同署名/非debuggable確認、両install -r成功。権限/HOME/通知listener5件/carsyso補助を維持、新PID5038。再入力なしの接続復元READY6,620msとjp/SAVEDを画面確認。初回codex-verifyは9分16秒/終了1、Debug2,008件中旧再入力文言の1件だけ失敗/error・skip0。XML130スイートを/tmp/yluncher-v2.3.0-initial-testsへ保存済み。Task191で承認済み新文言と旧文言非表示へ移行し、該当Debug7件と未実行のRelease/panelhost/debug buildを補完する。次は同Taskの委譲。pushは検証完了まで未実施。
+- **正式版の進み具合(当時)**: Task190委譲は2版ファイルだけ更新、両2.3.0 / 47のrelease build成功(1分2秒)、旧同署名/非debuggable確認、両install -r成功。権限/HOME/通知listener5件/carsyso補助を維持、新PID5038。再入力なしの接続復元READY6,620msとjp/SAVEDを画面確認。初回codex-verifyは9分16秒/終了1、Debug2,008件中旧再入力文言の1件だけ失敗/error・skip0。XML130スイートを/tmp/yluncher-v2.3.0-initial-testsへ保存済み。Task191で承認済み新文言と旧文言非表示へ移行し、該当Debug7件と未実行のRelease/panelhost/debug buildを補完する。次は同Taskの委譲。pushは検証完了まで未実施。
 
 - **正式版の作業を開始**: ユーザーが「オーケー、正式版としてpushまでお願い」と指示。感想回答待ち/実機操作停止は解除し、v2.3.0 / 47へ昇格する。Task 190は版2ファイルとrelease buildのみ委譲し、終了後に司令塔がcodex-verifyで全テスト/debug buildを1回。README/導入文書、署名/実機上書き、main fast-forwardとv2.3.0-release新規タグのpushを行う。GitHub ls-remoteではmain/旧tag=3a15ac0・新tagなし、ローカルmainは980964bで現HEADの祖先。GitHubコネクタは404、既存SSH Gitは利用可能。
 - この時点のHEADはd151dd9、実機は両beta6 / 46。以下の「公開未実施」「感想待ち」は経過。認証済みWebデータ削除ONや設定黒画面等の未完了項目は、正式版の記録にも明示して残す。
@@ -501,7 +532,7 @@
 - **端末全体の再起動後も復元成功**: 利用者の「ok つないだよ」後、同じ192.168.137.248:5555へdevice接続、sys.boot_completed=1、uptime148.44秒、YLuncher新PID4412を確認。HOME→設定一覧→Apple歌詞の通常導線だけで、再入力/WebログインなしにREADY2,635ms、ネイティブ画面jp/SAVED・入力空を確認した。公開refresh2,139ms/account200まで2,633ms。WebViews0。設定黒画面はこの導線では再現なし。利用者へのADB再有効化依頼は解決済み。
 - **Apple実歌詞2曲の採用成功**: 利用者の「通信可能だよ」を受け画面操作を再開。Lemon(1537460612)はApple採用40行/277単語・635ms、怪獣(1795905600)は46行/318単語・2,346ms。固定ログaccepted=true/reason=OK/source=APPLEとmedia_sessionの曲を照合。両方ともホームとセット1の分割パネルで表示を確認。SIM/回線設定は司令塔から変更しておらず、復旧方法や原因は断定しない。
 - **操作確認**: Lemon一時停止75,070msで2回の目視間も歌詞表示を維持。シークはタップでは変わらず、既存仕様のドラッグで停止のまま140,174msへ移動し現在行が切替。停止/シークだけのApple再取得ログ増加なし。怪獣の歌詞OFFでジャケットへ戻り、ONでcache=hit/ms=0、分割表示でも現在行を確認。PID4412のAndroidRuntime:E出力なし。詳細はTask 179末尾。
-- **現在の待ち/次の一手**: ホームへ戻し、利用者へ実機の歌詞タイミング/表示の感想を依頼済み。**回答まで画面操作は停止**。自動再生による次曲遷移はあり得るため、再開時は曲と再生状態を読み直す。利用者評価後、認証済みWebデータ削除ONと設定黒画面の残項目を整理する。
+- **当時の待ち/次の一手**: ホームへ戻し、利用者へ実機の歌詞タイミング/表示の感想を依頼済み。**回答まで画面操作は停止**。自動再生による次曲遷移はあり得るため、再開時は曲と再生状態を読み直す。利用者評価後、認証済みWebデータ削除ONと設定黒画面の残項目を整理する。
 - **その他の未完了**: 新プロセス直後の設定黒画面(beta5/6で発生、HOMEから開き直すと復帰、今回の通常導線では再現なし/原因未特定)、認証済みWebデータ削除ON、利用者による音との同期評価、通信断/他アプリ切替等の全場面。2曲成功を全対応曲/全環境の保証にしない。以下は当時の状態を残す経過記録。
 
 ## 18時台の経過・通信改善と実機検証
@@ -520,7 +551,7 @@
 - ユーザーが「いまOFFに戻しました」とSIM OFFを報告。司令塔は回線設定を変更していない。その後beta4のYLuncherをforce-stop→HOMEで再起動(PID24341)、SAVED/確認中→再びTIMEOUT。したがってSIMだけで初回失敗の説明はできない。保存情報は残っている。Webログインや再入力はしていない。
 - Task 188 `.codex-bak/20261104-175111/`終了0。許可7ファイルだけ変更、既存Client/Provider17件と.codex.confは無変更。追加12件を含む29件成功(1回1分22秒)、release成功(1回49秒)。差分/全文/実コマンド/XMLを照合済み。allow警告は既知の引用符正規化差だけ。通信条件・期限・再試行・取消の契約は維持し、診断既定OFF/AppGraph2箇所だけON。秘密を受け取れない型/固定ログ文法を新テストで検証。
 - 両beta5 / 45 APKは既存と同署名。ハッシュはTask 188末尾。この時点の実機はまだ両beta4 / 44。歌詞ON、Your Life / DYGLはUNSUPPORTED→LRCLIBを確認済みだがApple歌詞採用成功ではない。プロセス再作成/上書き後の復号と再試行接続は確認済み、初回成功・端末全体再起動・認証済みWebデータ削除・2曲/PanelのApple歌詞採用は未確認。
-- 下記17時台は経過記録。「回答待ち」「操作停止」などは解除済み。現在の未追跡 .mcp.json / Task 170 md・allowは対象外。Task 184の独立worktreeは完了・清潔。
+- 下記17時台は経過記録。「回答待ち」「操作停止」などは解除済み。当時の未追跡 .mcp.json / Task 170 md・allowは対象外。Task 184の独立worktreeは完了・清潔。
 
 ## 17時台の経過・トークン保持の実装
 
@@ -532,7 +563,7 @@
 - **利用者回答後の再試行で、beta3の接続jpと端末保存に成功**。初回はWebログイン済みでもSession接続TIMEOUTで保存未完了。端末の既定Wi-Fi/公開接続先のcurl到達を確認し、回線設定を変えず既存Webログインで1回再試行して成功。原因は未特定。固定表示以外の認証情報/URL本文は取得していない。利用者回答を受けたので実機操作停止は解除済み。
 - **Task 187実装/レビューとbeta4 APK準備完了**。`.codex-bak/20261104-172934/`終了0、許可4ファイル、9件テスト成功・失敗/エラー/スキップ0(1回53秒)、release1回39秒。旧版と同署名、44 / beta4。詳細/ハッシュはTask 187。次は保存済みbeta3へ上書きし、更新/プロセス再作成で復元できるかを確認する。実行中workerなし。下の「回答待ち」は直前の経過。
 - **実機は本体/中継beta3 / 43へ更新済み、Appleログインの利用者回答待ち**。Task 186実装は `dd2ddaa`。両install -r成功、版/署名/HOME/権限は一致。Home→設定→Apple歌詞の通常導線を確認。空の接続状態で解除の初期ONとWebView削除完了callbackを実機確認。実アカウント入りの削除や保持は未確認。
-- **現在は実機の画面操作/スクリーンショット/UIダンプを止めている**。AppleMusicWebLoginActivityの前面だけ確認し、利用者にAppleログイン→「このアカウントで接続」→結果表示を依頼。パスワード/トークンは共有不要。回答を受けてから実機操作を再開する。
+- **当時は実機の画面操作/スクリーンショット/UIダンプを止めている**。AppleMusicWebLoginActivityの前面だけ確認し、利用者にAppleログイン→「このアカウントで接続」→結果表示を依頼。パスワード/トークンは共有不要。回答を受けてから実機操作を再開する。
 - 待機中の追加修正は[Task 187](../tasks/187-apple-clear-receipt.md)。CLEAREDが新規register後も残り、再ログイン後に古い削除完了表示が出るため、受理時にCLEAREDだけIDLEへ戻す。FAILED/CLEARINGや処理本体は変えない。対象WebDataテスト1件追加・同クラスだけ確認し、両beta4 / 44を準備する。**beta4導入は利用者のログイン回答後**に行い、保存済みなら上書き復元の実機確認を兼ねる。
 - **Task 186の追加検証とbeta3 APK準備まで完了**。Task 185の統合は `d52cd05`。`.codex-bak/20261104-171515/`終了0、許可3ファイルだけ変更。変更したUIクラス17件が1回成功・失敗/エラー/スキップ0、両release buildも1回成功/R8とlintVitalを含む。全差分/実コマンド/XMLを照合し再実行なし。次は署名照合済みのbeta3 / 43を実機へ導入する。テスト/版の変更と記録は直後のローカルコミットに含める。
 - APKは本体3,022,454 bytes、中継2,021,093 bytes。旧版と同署名。SHA-256とrelease内backup XML/非exported Activity/assetsの確認はTask 186末尾。実機の最後の読み取りはbeta2 / 42、前面Brave、Apple MusicはYour Life / DYGL / Thirstを一時停止、YLuncher PID4467。認証画面・私有データは取得していない。
@@ -577,13 +608,13 @@
 
 - **Task 180実装・司令塔レビュー完了**。`.codex-bak/20261104-151806/`、終了0、許可7ファイルだけ変更。指定5クラスのテストは1回で101件成功(17/6/19/39/20)、失敗/エラー/スキップ0。最小コントラストは境界色/補間4.936374656958221、多色・フェード・白の重なり4.949967208384362。全差分とテストXML、実行コマンドを照合した。allow警告は引用符を正規化する既知の検査問題だけで、実コマンドの引用符は指定どおり。成功後の再実行なし。
 - Task 180の決定: HSV/得点/倍率Double、候補1%はLong整数比較、無彩色の直接入力は明るくしない、二分探索では丸め後に合格した値を保持する。独立期待値は65,537倍率点の列挙、追加の色相許容差1度・描画1階調。旧成分56上限だけを承認済み新仕様へ移行し、既存描画/共有/キャンセル/非破壊/レイアウト/連続フレームなしの検証を維持した。
-- 次はTask 181で本体/中継を2.3.0-beta2 / 42へ更新してreleaseビルドし、実機比較する。事前読み取り: 本体/中継とも41、署名表示2728742d、HOME=YLuncher、Apple MusicはWAVES/Ride on Waveを一時停止中。通知リスナー全5件は維持。**現在のenabled_accessibility_servicesはcarsysoだけ**で、以前存在したYLuncherは外れていた。今回の背景作業では変更していないため、更新後もこの直前状態と比較し、勝手に有効化しない。
+- 次はTask 181で本体/中継を2.3.0-beta2 / 42へ更新してreleaseビルドし、実機比較する。事前読み取り: 本体/中継とも41、署名表示2728742d、HOME=YLuncher、Apple MusicはWAVES/Ride on Waveを一時停止中。通知リスナー全5件は維持。**当時のenabled_accessibility_servicesはcarsysoだけ**で、以前存在したYLuncherは外れていた。今回の背景作業では変更していないため、更新後もこの直前状態と比較し、勝手に有効化しない。
 
-- 追加依頼: ユーザーが背景コードの改善を了承。さらにRULESのテスト期待値禁止と旧RGB上限56の衝突を説明したところ「新仕様に沿ってテストを更新する」と明示承認した。[背景設計](superpowers/specs/2026-11-04-artwork-palette-design.md)・[Task 180](../tasks/180-artwork-vibrant-palette.md)/allowを作成。最大3色、彩度を考慮した選択、文字比4.5維持、静止グラデーションを実装担当へ委譲する。現在の実機beta1/41を基準に、レビュー後にbeta2/42で比較する。Apple歌詞の未確認項目は継続して残る。
+- 追加依頼: ユーザーが背景コードの改善を了承。さらにRULESのテスト期待値禁止と旧RGB上限56の衝突を説明したところ「新仕様に沿ってテストを更新する」と明示承認した。[背景設計](superpowers/specs/2026-11-04-artwork-palette-design.md)・[Task 180](../tasks/180-artwork-vibrant-palette.md)/allowを作成。最大3色、彩度を考慮した選択、文字比4.5維持、静止グラデーションを実装担当へ委譲する。当時の実機beta1/41を基準に、レビュー後にbeta2/42で比較する。Apple歌詞の未確認項目は継続して残る。
 
 - 担当はこの会話のCodex暫定司令塔。Gitは `feat-apple-lyrics` / `6e26078`。実機は本体・中継とも2.3.0-beta1 / 41のまま。アプリコード・版・APKは変更しておらず、ビルド/テストの再実行もなし。未コミットはHANDOFFとTask 179の検証記録、既存未追跡 `.mcp.json` とTask 170のmd/allowは対象外。
 - **Apple Musicの読み込み停止は、ユーザーがSIMをOFFにして解消**。司令塔もアルバム表示・曲の再生・メタデータを確認した。GT8D本体の再起動はしていない。以前の再起動候補の質問はこの復旧で不要になった。SIMを再度有効にはしていない。Wi-Fi優先順位/アプリ固有経路のどこに原因があったかは未特定で、常にモバイル通信が優先されると断定しない。
-- 接続成功時のYLuncher PID 7878から、後に19802への再作成を確認。トークンはメモリのみのため、以前の「接続済み jp」を現在も維持しているとは扱わない。現在の接続画面を再確認して必要なら利用者に実機で再入力してもらう。Apple歌詞の採用は未確認。今回のログではLemon=AMLL、怪獣/Ride on Wave=LRCLIB。歌詞本文・認証値は記録しない。
+- 接続成功時のYLuncher PID 7878から、後に19802への再作成を確認。トークンはメモリのみのため、以前の「接続済み jp」をその後も維持しているとは扱わない。当時の接続画面を再確認して必要なら利用者に実機で再入力してもらう。Apple歌詞の採用は未確認。今回のログではLemon=AMLL、怪獣/Ride on Wave=LRCLIB。歌詞本文・認証値は記録しない。
 - ユーザーの背景色確認依頼により、**異なるアルバム**のLemon (Lemon - Single)、怪獣 (怪獣 - Single)、Ride on Wave (WAVES)で確認した。抽出後の明/暗は順に `#343838/#1A1C1C` (21ms)、`#2C3338/#161A1C` (5ms)、`#192D38/#0C161C` (6ms)。WAVESでは暗い青への変更を視認。Lemonのスクリーンショット内の文字等に重ならない6地点は、グラデーション計算値とRGB各成分0〜1差で一致した。更新/描画は通っているが、見た目の変化が乏しいというユーザー指摘は残る。
 - 背景の比較調査: 現行 `ArtworkColors.kt` は最頻の色の箱1つのみを採用し、`24 + 32*c/max` / `12 + 16*c/max` へ変換する。元画像の明るさの差を失い、灰色の加算で彩度も圧縮される。既存v2.0設計§3は「色相の違いを弱く残しつつ暗く制限する」と明記し、第2主要色・多層描画・ぼかしを使わない。この弱さは今回のコピー削減で新しく導入されたものではない。
 - 公開一次資料との比較: [AMLL Mesh実装](https://github.com/amll-dev/applemusic-like-lyrics/blob/main/packages/core/src/bg-render/mesh-renderer/index.ts)は縮小したジャケットの各画素に彩度/コントラスト/明るさ補正とぼかしを適用し、複数の色を持つテクスチャを使う。彩度処理はgrayからの差を3倍、明るさ補正は0.75で、現行YLuncherの固定暗色上限とは異なる。[Android Palette公式資料](https://developer.android.com/develop/ui/views/graphics/palette-colors)は彩度・明るさ・出現量を併用してVibrant等を選ぶと説明している。AMLLはApple本体の正確な内部実装を示す証拠にはしない。
@@ -597,14 +628,14 @@
 - 再起動後はPATHにWindows ADBがなく、短縮コマンドはcommand not found。既存の `/mnt/c/Users/munde/AppData/Local/Android/Sdk/platform-tools/adb.exe` を所定の承認で使い、`-s 192.168.137.248:5555 get-state` がdeviceを返した。インストールや権限回避で別ADBを用意したわけではない。
 - 実機は本体・中継とも **2.3.0-beta1 / 41**。準備済み2APKのSHA-256が下表と一致することを確認後、本体→中継の `install -r` がともにSuccess。更新時刻は本体14:34:08、中継14:34:18。導入前はともに2.2.1-beta1 / 40、署名表示は前後とも `[2728742d]`。
 - 導入前後で既定HOME=com.gt8d.launcher、通知/Bluetooth権限granted=true、YLuncher通知リスナーを含む全リスナー、carsysoとYLuncherのユーザー補助サービスが一致。権限・端末データの変更なし。
-- 実機UI: HomeActivity起動成功。アプリ一覧の長押しから設定→音楽→Apple Musicの歌詞へ移動し、説明文・未接続・空のマスク入力欄・無効な接続確認/解除ボタンを確認。現在この画面を開いたまま。ユーザーへ実機へのWeb用トークン入力と接続結果だけの回答を依頼済み。秘密値をチャット/コマンド/ログへ送らない。
+- 実機UI: HomeActivity起動成功。アプリ一覧の長押しから設定→音楽→Apple Musicの歌詞へ移動し、説明文・未接続・空のマスク入力欄・無効な接続確認/解除ボタンを確認。その時点でこの画面を開いたまま。ユーザーへ実機へのWeb用トークン入力と接続結果だけの回答を依頼済み。秘密値をチャット/コマンド/ログへ送らない。
 - その後ユーザーがトークンを入力し「接続済み（地域: jp）」と回答。司令塔も実機画面で同表示、入力欄が空、解除ボタン有効を確認した。認証付きstorefront取得の実機経路は通ったが、歌詞APIと実TTML採用はまだ未確認。Lemonの公開リンクをApple Musicへ渡すと読み込みが続いたため、Apple Musicだけをforce-stop→MainActivity起動し直して検証中。YLuncherのプロセスは維持し、トークンは再取得/保存していない。
 - Gitは `feat-apple-lyrics` を `perf-artwork-copy` / `2b28074` から作成し、レビュー済みの実装・テスト・版・検証記録42ファイルを **`6e26078` (feat: Apple Music単語同期歌詞の試験導入)** にコミットした。ステージ後の `git diff --cached --check` は成功。既存未追跡 `.mcp.json` とTask 170のmd/allowは引き続き対象外。push・公開・main取り込みは行っていない。
 - この再開ではビルド・単体テストを再実行していない。起動直後のGT8D取得は空だったが、後のPID 7878指定ログで `[Lyrics] metadata keys pkg=com.apple.android.music` を確認。Apple採用ログはまだなし。端末curlでhttps://music.apple.comへHTTP 301/約0.279秒を確認した。次はLemonと別曲→ホーム/パネルと操作場面の検証。
 - 決めたこと: PATHやシステム設定は変えず既存ADBの絶対パスを使う。今回の未接続UIまでの確認を、認証・歌詞取得・表示の合格と分けて記録する。
 - 実歌詞検証の阻害要因: Apple Music本体7.0.0 / 1614が読み込み中のままで再生セッションに曲情報が来ない。ユーザーも同じ画面を確認し、スマホ・PCでは再生できると回答。Apple Musicだけのforce-stop/通常起動では解消しなかった。端末のアプリデータ消去・再インストールはしていない。
 - 読み取り診断: music.apple.comのHTTP 301/約0.279秒、amp-api.music.apple.comのルートHTTP 404/約0.426秒を確認(いずれも認証なしの到達性確認で、歌詞API成功ではない)。Wi-FiはVALIDATED/NOT_VPN、UID 10192のネットワーク制限はeffective=NONE、INTERNET/ACCESS_NETWORK_STATEはgranted=true。private_dns_mode/specifierはともにnull、設定は変更していない。直近exit-infoはforce-stop、今回のクラッシュ/ANRは確認されず。SVMediaServicesの2件はクラッシュレポーターの初期化エラーで、読み込み停止の原因を示したとは扱わない。ログは認証値/URL本文を出さず分類して確認した。
-- ユーザーは今は別回線を試せないと回答。[Apple公式案内](https://support.apple.com/ja-jp/108093)の別回線確認は保留。GT8D本体の再起動を次の候補として提示し、ADB再接続に実機操作が必要になる可能性・Web用トークンの再入力を説明して回答待ち。この記録時点で本体再起動は未実行。Codex再起動と混同しない。
+- ユーザーはその時は別回線を試せないと回答。[Apple公式案内](https://support.apple.com/ja-jp/108093)の別回線確認は保留。GT8D本体の再起動を次の候補として提示し、ADB再接続に実機操作が必要になる可能性・Web用トークンの再入力を説明して回答待ち。この記録時点で本体再起動は未実行。Codex再起動と混同しない。
 
 ## 再起動前の記録 (2026-11-04 14時台)
 
@@ -613,10 +644,10 @@
 - 最新Git確認は `perf-artwork-copy` / `2b28074`。Apple実装・文書・版の変更は未コミット。既存未追跡 `.mcp.json` とTask 170文書は対象外として残した。probeスクリプトはTask 175で意図的に変更済み。
 - `codex-run` の全委譲は終了済み。最後は `.codex-bak/20261104-141900/` のTask 179、終了コード0。終了後のps検索ではcodex-run/codex exec/GradleWrapperMain/GradleWorkerMainの実行中プロセスなし。
 - ユーザーのADB明示許可後も `adb.exe -s 192.168.137.248:5555 get-state` は自動承認審査に `codex-run で禁止 (司令塔が行う)` と拒否された。Gitブランチ作成とタグ一覧にも同じ拒否。迂回せず保留している。
-- 制限の読み取り調査: `/home/munde/.local/bin/codex-run` は実装中だけプロジェクト `.codex/rules/codex-run.rules` にadb/adb.exe/git等のforbiddenを作り、EXIT trapで削除する。現在この一時ルールファイルはなく、`/home/munde/.codex/rules/default.rules` にはget-stateのallowがある。`codex execpolicy check --pretty --rules /home/munde/.codex/rules/default.rules -- adb.exe -s 192.168.137.248:5555 get-state` はdecision=allow。起動中環境に旧ルールが保持されている可能性が高いが、内部の保持状態を直接確認したわけではない。
+- 制限の読み取り調査: `/home/munde/.local/bin/codex-run` は実装中だけプロジェクト `.codex/rules/codex-run.rules` にadb/adb.exe/git等のforbiddenを作り、EXIT trapで削除する。その時点でこの一時ルールファイルはなく、`/home/munde/.codex/rules/default.rules` にはget-stateのallowがある。`codex execpolicy check --pretty --rules /home/munde/.codex/rules/default.rules -- adb.exe -s 192.168.137.248:5555 get-state` はdecision=allow。起動中環境に旧ルールが保持されている可能性が高いが、内部の保持状態を直接確認したわけではない。
 - [OpenAI公式資料](https://learn.chatgpt.com/docs/agent-configuration/rules)で、rulesは起動時に読み込み、forbiddenがallowより優先、変更反映には再起動する手順を確認。ユーザーが再起動を依頼した。自分を単に終了して復帰不能にせず、利用可能な再起動機構を確認してから行う。
 - 再起動方法の追加確認: `codex app-server --help` → `codex app-server daemon --help` → `codex app-server daemon restart --help` で管理用のrestartコマンドが存在することを確認。`codex app-server daemon version` はstatus=running/backend=pid、管理対象0.166.0・CLI 0.165.0。この会話の実行元PID 538894も管理対象のapp-server --managed-daemonだった。決めたこと: 手動killではなく、ユーザー依頼済みの `codex app-server daemon restart` を所定の権限で実行する。この記録時点では再起動未実行。接続が切れた場合、復帰後にPID/daemon versionとADB get-stateで結果を確認してから成功と報告する。
-- 上記に続けて再起動を実行済み: `codex app-server daemon restart` は承認を得て起動し、対象PID 538894への `shutdown_requested` を出力した。処理session_id=73960、実行プロセスPID 561763。2回の出力取得では追加出力なし・実行中。その後のdaemon versionもrunningのため、**再起動完了と権限反映はまだ未確認**。現在の応答を終えて再接続を待ち、復帰時に確認する。実機への新しい操作は行っていない。
+- 上記に続けて再起動を実行済み: `codex app-server daemon restart` は承認を得て起動し、対象PID 538894への `shutdown_requested` を出力した。処理session_id=73960、実行プロセスPID 561763。2回の出力取得では追加出力なし・実行中。その後のdaemon versionもrunningのため、**再起動完了と権限反映はまだ未確認**。その時の応答を終えて再接続を待ち、復帰時に確認する。実機への新しい操作は行っていない。
 - 再起動後の次の一手: HANDOFFと実Git状態を照合→**司令塔として**ADB get-state→現行版/権限を読む→用意済みAPKを本体/中継の順にinstall -r→版/権限照合→利用者のマスク入力でApple接続→Lemonと別曲のホーム/パネル表示を確認。再委譲中に司令塔を再起動すると一時ルールを取り込む可能性があるため、まず実機検証を進める。
 
 ### 準備済みAPK
@@ -630,164 +661,3 @@
 - 司令塔が両output-metadata.jsonとSDK35 aapt2 dump badgingで**両方41 / 2.3.0-beta1、packageはcom.gt8d.launcher / com.gt8d.launcher.panel**を確認。両APKのapksigner verify --print-certsは終了0、以前の版40と同じ証明書SHA-256 `44d8c612bd3948e265840f28adff0f820d5893d0ba24d888b041ca16544f7f6d`。sha256sum/statは上表のとおり。Javaのnative-access/perfdata警告はあったが検証は成功。
 - 関連Androidテストは工程別に計148件成功(6+8+32+9+31+62)、Python構造診断の追加20ケース成功。全テストを実行したわけではない。正式公開・push・タグ作成・main取り込みは未実施。
 - 実機での性能・ヒープ量、取得/解析時間の個別計測、Kotlinパーサーによる実データ採用は未確認。PCプローブの認証値と歌詞本文は記録/保存していない。
-
-## 現在の担当と合意
-
-- **担当: Codex(暫定司令塔)**。2026-11-04 にユーザーがこの引き継ぎを行っている親セッションを指名し、移行方式を承認した。
-- 期間: 今週の代行。ユーザーが Claude のトークン復活後に復帰を伝えたら交代する。日付による自動交代は行わない。
-- この記録を読むだけで別の Codex が司令塔になるわけではない。新しいセッションを司令塔にする場合は、ユーザーが直接指名し、既存の担当との同時作業を避ける。
-- 司令塔と実装担当の権限・作業手順・復帰手順は [AGENTS.md](../AGENTS.md)、Claude の入口は [CLAUDE.md](../CLAUDE.md)。
-- 合意済みの作業はレビュー・必要な検証後にコミットして報告する。push・公開は対象についての承認に従う。
-- 2026-11-04 の追加指示: 読み取りのみで状態の変更を伴わないコマンドは一律許可。毎回ユーザーへ相談せず進める。実行環境の権限制限は別途従う。`AGENTS.md` に反映済み。
-- 2026-11-04 の追加指示: インストールを伴わない外部アクセスも許可。作業に必要な閲覧・資料取得・API読み取りを進める。実装担当のallowと実行環境の制限は維持し、インストール・公開等の包括許可とは扱わない。
-- 2026-11-04 の追加指示: 司令塔のADBコマンド実行を明示許可。AGENTS.mdへ反映。今回のベータ実機確認を進める許可はあり、残る阻害要因は実行環境側のforbidden判定。
-
-## 作業状況と次の一手
-
-- **現在の依頼(2026-11-04追記): Apple Music歌詞取得の実装**。ユーザーが計画に沿った開始を了承。Task 170の結果を基準に、初期ベータはWeb用トークンを手動入力する。[設計](superpowers/specs/2026-11-04-apple-music-lyrics-design.md)・[実装計画](superpowers/plans/2026-11-04-apple-music-lyrics.md)に従い、[Task 175](../tasks/175-apple-lyrics-contract-probe.md)の実装・自己確認・レビューまで完了。現在のWSLでは `python` がなく `python3` があるため、指示書とallowのコマンドを合わせた。
-- Task 175の実通信も完了。`python3 scripts/apple-lyrics-probe.py --interactive --song-id 1537460612 --storefront jp` は終了コード0、認証と3経路とも200。syllable-lyricsのJSON経路は `data[].attributes.ttml`、40行・時刻付きspan277個。トークン/本文は非表示・非保存でプロセス終了。時刻付きdivのある主旋律40行は構造診断では時刻解釈が判定不能となるため、重なりなし/既存Kotlinパーサー採用済みとは扱わない。
-- **175〜178は実装・レビュー・対象テスト成功、[179](../tasks/179-apple-lyrics-beta.md)のベータAPKも準備済み。次は実機検証**。接続設定とRepository統合まで実装済み。初期ベータのトークンとApple歌詞はメモリ保持のみ、優先順位はApple単語→AMLL単語→LRCLIB、永続保存/自動ログインは後続とする。関連Androidテストは工程別に計148件(6+8+32+9+31+62)成功。これは全テスト実行や実機採用を意味しない。
-- Task 176cのログは `.codex-bak/20261104-133637/`。変更は新規client/testの2ファイル。`/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.media.lyrics.AppleLyricsClientTest' --tests 'com.gt8d.launcher.media.lyrics.TtmlParserTest'` は初回32件中1失敗。IOのキャンセル直後IOExceptionが結果へ変わる問題を、IO側finallyでもアクティブ確認する実装修正で解消。テスト変更なし、2回目はclient9件+parser23件=32件成功、失敗/エラー/スキップ0。司令塔は全コード/テスト、実コマンド、XMLと修正を照合し、再実行していない。引用符警告は既知の正規化問題のみ。
-- Task 176cの判断: クライアントのMutexでAPI/Bearer要求を直列化し、待ちも全体期限に含める。期限計算BigInteger、制御文字はtrim前拒否、errorsは存在するなら空配列だけ、応答サイズ検証はHTTP分類より先。root確認XmlPullParser、診断ログ追加なし。Android実通信と実歌詞パースは未確認。
-- Task 177aの設計判断: 接続状態と世代だけを公開、秘密値はprivate。各操作の子Jobを登録し、解除/差替えは旧要求を取り消す。同期区間では状態のみ更新し通信を待たない。古い要求の結果とfinallyは新接続へ反映しない。設定画面は177bへ分離する。
-- Task 177a完了。ログ `.codex-bak/20261104-134728/`、新規Session/testの2ファイルのみ。`/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.media.lyrics.AppleMusicSessionTest'` は初回9件中2失敗(コルーチンの例外複製でcauseが付加)。テスト条件は変更せず、固定文言の専用CancellationExceptionとCopyableThrowable.createCopy=nullで複製を抑止し、2回目9件成功・失敗/エラー/スキップ0。司令塔は全コード/テストとXMLを照合、再実行なし。ログと診断の秘密値非混入も偽データで検証。引用符警告は既知の正規化問題。
-- Task 177aの判断: 共通集合で子Jobを管理しCHECKING公開前に登録、再入する状態監視からの解除にも対応。private Credentialsは通常class、専用キャンセル例外は既存coroutinesのExperimental APIへ明示opt-in。実際の接続/UIは未確認。次は[177b 設定画面](../tasks/177b-apple-music-settings.md)。
-- Task 177bの設計判断: 音楽sectionを既存画面/システム間へ追加し既存項目順を維持。SessionはActivityから注入、open_routeの内部経路を追加。入力はrememberのみ、submit/退出で破棄。完了した接続は画面退出で維持し、確認中だけ取り消す。
-- Task 177b完了。ログ `.codex-bak/20261104-135702/`、変更は指示書の7ファイルのみ。指定のAppleMusicLyricsScreenTest/SettingsScreenTest/SettingsNavTest/SettingsActivityTestのコマンドは、1回目31件中5失敗、2回目1失敗、3回目31件成功(9+12+3+7)、失敗/エラー/スキップ0。新規10件、既存21件。ヘッダーへのscroll要求を直し狭幅だけNative/REALISTIC測定へ変更後、説明の要素幅と段落幅の不一致をfillMaxWidthで修正。検証条件は削除/緩和していない。司令塔は差分/新規コードと全テスト/各XMLを照合し再実行なし。引用符警告は既知の正規化問題。
-- Task 177bの判断: 地域は「接続済み（地域: jp）」、OutlinedTextFieldとPassword入力、確認中は入力無効。Jobをremember(session)に保持してDisposableEffectで退出時キャンセル。16dp余白/12dp間隔、説明/操作は幅いっぱい、Primary接続・Secondary解除。失敗文は固定関数、Retry-After秒数表示なし。未注入Sessionのテストを追加。実通信と実機UIは未確認。
-- 177b終了後、許可済みの読み取り `adb.exe -s 192.168.137.248:5555 get-state` も自動承認審査が「codex-runで禁止（司令塔が行う）」で拒否。ユーザーへ理由を報告済み。Gitと同様に迂回しない。実装・APK準備は続け、実機操作は環境側の制限解消後になる。
-- 次は[Task 178 キャッシュ・Repository統合](../tasks/178-apple-lyrics-repository.md)。判断: 成功/負結果/一時抑制を合計8件のメモリLRUに統合し、一時失敗はMissingへ変換しない。キャッシュの世代を単調に進め、古い処理からの保存/巻き戻しを防ぐ。既存取得元の結果選択と再試行は維持し、Appleをそのループで再実行しない。設定のreason/待機秒は観測キーから除く。
-- Task 178完了。ログ `.codex-bak/20261104-140934/`。変更は指示書の5ファイルのみ、既存Repository/parserのテストは変更なし。`/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.media.lyrics.AppleLyricsCacheTest' --tests 'com.gt8d.launcher.media.lyrics.AppleLyricsRepositoryTest' --tests 'com.gt8d.launcher.media.lyrics.LyricsRepositoryTest'` を1回実行、6+12+44=62件成功・失敗/エラー/スキップ0。司令塔は全新規コード/テスト・差分・XMLと実コマンドを照合し再実行なし。引用符警告は既知の正規化問題。
-- Task 178の判断: 時計逆行は全件破棄、アクセス順LinkedHashMap、有効世代のみget/put、コピーした歌詞listは変更不可。保持対象外/単体超過は既存エントリを維持。600ms後に抑制期限を再確認。上流でOffを即表示し、暫定AMLL単語を再利用。診断は固定理由/採否/件数/取得解析合計ms、cache hitは0ms。単語表示の描画処理は変更なし。
-- Task 179の判断: 新機能の試験版として2.3.0-beta1 / 41を本体/中継で揃える。現存する版40の2APKをSDK35 apksigner verify --print-certsで確認し両方終了0、証明書SHA-256 `44d8c612bd3948e265840f28adff0f820d5893d0ba24d888b041ca16544f7f6d` が一致。新APKも同じ証明書か比較する。版だけなので単体テストは重ねない。
-- 版履歴の確認で `git tag --list 'v2*'` を含む読み取りも同じ自動承認審査に拒否された。ユーザーへ報告済み。版番号は確認済みの現行gradle/出力メタデータ40 / 2.2.1-beta1と過去のv2.2.0公開記録を基準にした。新しいタグ/リモート一覧を確認済みとは扱わない。
-- Task 175のログは `.codex-bak/20261104-125632/`。codex-run終了コード0・逸脱なし。`python3 scripts/apple-lyrics-probe.py --self-test` は1回で成功、追加20ケース・失敗0。司令塔は既存12assertと認証/通信/CLIの8関数/クラスが同一であることをAST比較で確認し、診断と出力制限をレビューした。詳細と判断はTask 175末尾に記録。実装担当のテストは再実行していない。
-- Task 176aのログは `.codex-bak/20261104-130734/`。HTTPコードとテストの2ファイルのみ新規作成。対象コマンド `/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.media.lyrics.AppleLyricsTransportTest'` は初回6件中2件失敗、例外のIO境界の渡し方とキャンセル完了原因の観測を修正し、2回目に6件成功・失敗0・エラー0・スキップ0。司令塔はコード/テスト/結果XMLと実行ログを照合し再実行していない。
-- Task 176aはcodex-run終了コード0、変更ファイルの逸脱なし。quoted --testsの警告1件は既知のshlex正規化の不一致で、イベントの実コマンドはallow通り引用符付き。テスト条件の削除/緩和はなく、キャンセルの同一性はDeferred.awaitが複製する例外ではなくジョブの完了原因で検証した。
-- Task 176aの判断: scheme/hostは指定小文字と厳密一致、ヘッダーはコピーしてASCII token名とLocale.ROOTで検証、identityは大小不問で1回設定。読取バッファ8KiB。Retry-Afterは厳密RFC1123とInstant/Duration。資源はAtomicReferenceで一度ずつ回収。例外はResultとしてIO境界を越し、呼び出し元で固定IOExceptionを投げる。偽通信の待ち合わせ5秒・キャンセルテスト全体30秒。実際のAndroid通信はまだ未確認。
-- Task 176bの初回委譲は `.codex-bak/20261104-131904/`。サーバー再起動で中断し、コードとテストは作成済み・Gradle実行記録と結果XMLはなし。ホスト側ps/lslocksでプロセス/ロック保持者の不在を確認。一時 `.codex/rules/codex-run.rules` を同ログの `stale-rules-after-restart.txt` へ退避し、指示書/allowを既存2ファイルのwriteへ変えて検証から再開する。既に成功したTask 175/176aは再実行しない。
-- Task 176bの再開ログは `.codex-bak/20261104-133219/`。追加修正なし、対象コマンド `/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.media.lyrics.AppleWebTokenProviderTest'` を初めて1回実行し、8件成功・失敗0・エラー0・スキップ0。司令塔はXML、コード、8ケース、実コマンドを照合。同時12要求が1更新になること、返却直前のキャンセルで公開しないこと等を確認。引用符警告は176aと同じ正規化問題で、実コマンドはallow通り。
-- Task 176bの判断: 公開Bearer/結果のtoStringは値を秘匿。JWTのexpは正のLong整数、有効期限判定のみ。HTMLタグ/属性を走査しraw-text/comment内を候補から除く。URLは許可originへ正規化し、既知文字参照を復号して再検証。待機計算はBigIntegerで飽和/切上げ、更新はMutex、結果の保持はIO復帰後のキャンセル確認後。実際のAndroid通信は未確認。
-- `git switch -c feat-apple-lyrics` は自動承認審査で「codex-runで禁止（司令塔が行う）」として拒否された。最新AGENTS.mdで司令塔にGit管理権限はあるが実行環境の制限を迂回しない。ブランチ作成・コミットは未実施、現在は `perf-artwork-copy` の未コミット変更として保持する。
-- ユーザー提示の共有会話 `https://chatgpt.com/s/cx_6aeaa93b798c8191bb6725a0fcf351cb` はWeb取得に失敗。取得できたとは扱わず、ローカルのTask 170とスクリプトを根拠にした。認証値や歌詞本文は記録していない。
-- この計画作成の開始時は `perf-artwork-copy` / `2b28074`、追跡済み変更なし・既存未追跡4ファイル。計画文書とTask 175の作成、HANDOFFの更新のみで、Git更新・ビルド・テスト・実機変更は行わない。文書は未コミット。
-- 計画文書の検証: `git diff --check` は終了コード0。新規4ファイルそれぞれの `git diff --no-index --check /dev/null <path>` は空白エラーなし(新規差分のため終了コード1)。読み取り専用のPython検査でローカル参照16件とTask 175/allowのコマンド一致を確認し、エラー0。アプリ/スクリプトのテスト実行は0件、失敗件数は該当なし。判断の一覧は設計書末尾に記録。
-- 暫定司令塔への運用移行は `980964b` で完了(ローカル、未push)。対象3ファイルのステージ後の `git diff --cached --check` も終了コード0。
-- 先行依頼の**軽い負荷軽減**: Task 173 [ジャケット色抽出のコピー削減](../tasks/173-artwork-sampling-copy.md)は実装・対象テスト・司令塔レビューまで完了。既にARGB_8888の入力は元サイズで複製せず直接縮小し、他のconfigは従来の変換経路を保つ。
-- 作業ブランチは `perf-artwork-copy`。指示書・allow は `af5af7a`、実装は `6a2c20c`。main への取り込み・pushは行っていない。
-- ユーザーが実機へのインストールと確認を依頼し、[Task 174](../tasks/174-artwork-device-beta.md)で**2.2.1-beta1 / 40を本体・中継とも実機へ上書き導入済み**。指示書は `4ca8607`。ビルド・画面・ログ・権限の確認も完了し、詳細は末尾のTask 174の結果に記録した。
-- 実機 `192.168.137.248:5555` の導入前は本体・中継とも2.2.0 / 39。導入後も既定HOMEはYLuncher、通知リスナーと通知・Bluetooth権限は許可済み。ユーザー補助はcarsysoとYLuncherの両方を維持。確認終了時はホーム画面、Apple Music「怪獣」は一時停止、パネルの表示設定は元の「セット」に戻した。
-- 初回セット1起動で「開くのに時間がかかっています」が表示されたが、YouTubeとパネルの分割は成立した。画像処理の確認に加えてこの観察を記録した。分割の全場面テストや、待ち通知の原因切り分けは行っていない。
-- 今回の変更だけで描画速度が何ms改善したとは報告しない。
-- 着手前の `ps -eo pid,ppid,etime,args` の検索では、codex-run / codex exec / Gradle の実行中プロセスは見つからなかった。追跡済みファイルの未コミット変更はなく、既存の未追跡4ファイルはそのまま。
-
-## 移行時に確認した Git の状態
-
-- 2026-11-04 のローカル確認: `main` / `HEAD` = `3a15ac0`、タグ `v2.2.0-release`。ローカルの `origin/main` も同じコミット。リモートへの再照会はしていない。
-- 追跡済みファイルの未コミット変更は、移行着手前にはなかった。
-- 移行前からある未追跡ファイルは次の4つ。今回の運用移行の変更・コミットには含めない。
-  - `.mcp.json`
-  - `scripts/apple-lyrics-probe.py`
-  - `tasks/170-apple-lyrics-web-probe.md`
-  - `tasks/170-apple-lyrics-web-probe.allow`
-- 歌詞検証の3ファイルはユーザーが別の Codex で進めた作業。今後それに着手する場合は、この3ファイルの現状も確認してから範囲を定める。
-
-## 完了済みのアプリ開発
-
-- v2.2.0 / versionCode 39: 歌詞の構築範囲を可視・出入りする行に限定し、明暗処理・重ね文字の Offscreen を削減。アプリ情報の非同期取得と共有。本体(app)の R8・資源縮小。profileinstaller 1.3.1 と手書きのベースラインプロファイル。
-- Task 165〜169 の実装と、Task 172 の非同期取得を待つレイアウトテスト修正は Git 履歴に存在する。アプリ基準のマージコミットは `3a15ac0`。
-- Claude の最終会話・引き継ぎ記録では、v2.2.0 の全テスト **3,704件成功**、push、[GitHub リリース](https://github.com/munder-sa/YLuncher/releases/tag/v2.2.0-release)、APK 2つと SHA256SUMS の添付まで完了。
-- 同記録では実機も release 2.2.0、プロファイル適用済み。ホーム復帰 120→83ms、doFrame p90 14.2→11.3ms と報告されている。
-- **上記のテスト・公開・実機状態・性能値は過去の記録からの引き継ぎであり、今回の移行で再実行・再測定していない。**
-- 設計・計画: [負荷軽減の設計](superpowers/specs/2026-11-04-perf-design.md)、[負荷軽減の計画](superpowers/plans/2026-11-04-perf.md)。導入: [v2.2.0 を含む導入手順](install-v1.6.md)。
-
-## 別作業の Apple Music 歌詞検証
-
-- [検証指示書と結果](../tasks/170-apple-lyrics-web-probe.md)には、Lemon(カタログ ID `1537460612`)で認証ありの単語同期 TTML を取得できたと記録されている。HTTP 200、40行、開始・終了時刻付き span 277個。
-- 認証なしでは曲情報200、歌詞エンドポイント404。ユーザーが PC の非表示ダイアログへ Web 用トークンを入力した検証は成功。認証情報・歌詞本文は記録に転記しない。
-- 本体への統合、他曲・別地域、トークン更新、既存 Kotlin TtmlParser と描画への実データ入力は未確認。今回この検証を再実行していない。
-- Task 番号170は負荷軽減計画内の統合・実機確認にも使われている。参照時は番号だけでなくファイル名と作業名を併記し、新規指示書を作る前に番号の重複を確認する。
-
-## 保留候補と運用上の知見
-
-- 性能改善の残り: MediaWatcher のセッションごとの更新、SetRunner の履歴照会の非同期化、利用履歴の集計頻度、非表示時のタイマー停止。ArtworkBackground の元サイズのコピーは Task 173 でARGB_8888だけ削減し、他のconfigは維持した。
-- AMLL 索引の世代に応じた負キャッシュ無効化は延期中。
-- Gradle は `/home/munde/tools/gradle-run.sh`。対象テストは `:app:testDebugUnitTest --tests '…'` の形で指示書・allow に完全なコマンドを書く。Gradle は同時2本まで。同じテストを実装担当と司令塔で重ねて流さない。
-- 実機確認用は `<次の正式版>-betaN`、確認後に正式版。app と panelhost の版・署名を揃え、本体→中継の順に導入する。
-- 実機接続は Windows の `adb.exe -s 192.168.137.248:5555` で確認済み。通常サンドボックスではWSLのソケットエラーが出たため、承認された権限で実行している。再起動後はワイヤレスデバッグの再有効化が必要。
-- 再インストール後は通知アクセスを確認する。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を確認する。
-- このセッションの `.git`・`.codex` は読み取り制限の対象。役割の記載だけで実行権限が広がるわけではない。Git 更新や `codex-run` の実行時は必要な権限を確認する。
-
-## 移行作業の記録
-
-- 変更内容: 役割ごとの範囲、暫定交代と復帰の手順、共通の引き継ぎ先を整備。
-- 検証: `git diff -- AGENTS.md CLAUDE.md` と `cat docs/HANDOFF.md` で内容をレビューし、実装担当への司令塔権限の継承がないこと、旧来の Git 禁止と新しい分担が矛盾しないことを確認した。参照先のローカル文書も `ls` で存在を確認した。
-- `git diff --check`: 終了コード0。`git diff --no-index --check /dev/null docs/HANDOFF.md`: 空白エラーの出力なし(新規ファイルとの差分があるため終了コード1)。コミット前に `git diff --cached --check` で3ファイルを確認する。
-- ビルド・アプリのテスト: 文書だけの変更のため実行なし(実行件数0、失敗件数は該当なし)。過去の成功件数を今回の実行結果として扱わない。
-- この移行のコミットを探す場合は、件名 `docs: Codex 暫定司令塔への移行と共有引き継ぎを整備` の Git 履歴を参照する。公開・実機導入はこの文書変更では行わない。
-- 決めたこと: 日付による自動交代は行わず、ユーザーの復帰指示と実行中の処理の整理を交代の条件とした。検証は文書の差分・参照先・空白検査に絞った。
-
-## 更新と交代の記録方法
-
-作業の区切りごとに「現在の担当」「作業状況と次の一手」を更新し、Task・変更理由・実行コマンド・テスト件数/失敗件数・ログの場所・コミット・実機の版・未確認事項を残す。古い状態は履歴と分かる形で扱う。
-
-Claude への復帰時は、実行中の処理と未コミット変更を整理してから担当を「Claude への引き継ぎ待ち」にする。Claude が実際の Git 状態と照合した後、担当を「Claude」に更新する。
-
-移行元の記録: `/home/munde/.claude/projects/-mnt-f-YLuncher/memory/progress-handoff.md` と同ディレクトリの `MEMORY.md`、`commit-after-verify.md`、`release-beta-first.md`、Claude の最終会話。今後の進捗は本ファイルを更新する。
-
-## Task 173 の結果(2026-11-04)
-
-- 実装・テストの変更: `app/src/main/java/com/gt8d/launcher/ui/home/ArtworkBackground.kt`、`app/src/test/java/com/gt8d/launcher/ui/home/ArtworkBackgroundTest.kt` の2ファイル。既存テストは削除・変更せず、3件追加。
-- `codex-run tasks/173-artwork-sampling-copy.md`: 終了コード0。ログ: `.codex-bak/20261104-120418/` の `events.jsonl`・`last-message.md`・`stderr.log`。実装担当が司令塔の権限を継承せず、指定範囲で完了した。
-- テストは実装担当が次のコマンドを**1回**実行し、BUILD SUCCESSFUL。司令塔は同じテストを再実行せず、実行ログとXMLを照合した。
-
-```sh
-/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.home.ArtworkBackgroundTest' --tests 'com.gt8d.launcher.ui.theme.ArtworkColorsTest'
-```
-
-- 結果: ArtworkBackgroundTest 19件 + ArtworkColorsTest 8件 = **27件成功、失敗0・エラー0・スキップ0**。XMLは `app/build/test-results/testDebugUnitTest/TEST-com.gt8d.launcher.ui.home.ArtworkBackgroundTest.xml` と同ディレクトリの `TEST-com.gt8d.launcher.ui.theme.ArtworkColorsTest.xml`。
-- 司令塔の検証: `git diff -- app/src/main/java/com/gt8d/launcher/ui/home/ArtworkBackground.kt app/src/test/java/com/gt8d/launcher/ui/home/ArtworkBackgroundTest.kt` でレビュー、`git diff --check` は終了コード0。縮小方式・色計算・例外処理・元画像を recycle しない後始末・鍵とキャッシュは維持されている。
-- `codex-run` はコマンド照合の警告を1件出した。`events.jsonl` の実コマンドは指示書と同じ引用符付き。`/home/munde/.local/bin/codex-run` の `split_commands` が shlex で引用符を除去し、`is_cmd_allowed` が引用符を含む allow の文字列と比較するための不一致と確認した。実コマンドの逸脱ではない。共通スクリプトの修正は今回行っていない。
-- `perf/artwork-copy` というブランチ名は既存の `perf` と衝突して作成に失敗(終了コード128)。`perf-artwork-copy` にして作成・指示書コミットが成功した。
-- 確認した削減: ARGB_8888の色抽出で元サイズの `copy` を呼ばない。1024×1024なら画素約4MiB分のコピーを省く計算。実機の抽出時間・メモリ使用量・操作感は未測定。アプリの版は2.2.0 / 39のまま。
-
-### 決めたこと
-
-- 最初の小規模実験として、独立した色抽出関数のコピー削減を選んだ。ARGB_8888だけを対象にして、他のconfigの色変換を維持した。
-- テストは画像抽出・色計算の2クラスに限定し、全テスト・リリースビルド・実機操作は行わない。
-- 実験ブランチ名は既存名と衝突しない `perf-artwork-copy` にした。
-- 実装担当はローカル変数 `source` を追加し、既存の `copy` / `sampled` の所有と後始末を維持した。
-- テスト寸法はARGBが96×48・48×96、小さいimmutable ARGBが16×8・32×16、RGB_565が65×37・16×8。
-- 固定パターンはARGB値 `FFFF4000・80FF4F00・C020B060・FF3050D0・7FFF00FF・00000000` を `(x / 7 + y / 5) % 6` で配置。
-- immutable画像は赤一色をコピーして作り、既存の期待色 `red` と2回照合した。
-- テスト専用の `patternedBitmap`・`readPixels`・`previousSampling` を追加。元画像の全画素は呼び出し前の読み出し値と比較し、生成物を finally で後始末する。参照コピーの失敗は requireNotNull でテストを失敗させる。
-
-## Task 174 の結果(2026-11-04)
-
-- `codex-run tasks/174-artwork-device-beta.md`: 終了コード0、逸脱なし。ログは `.codex-bak/20261104-121656/`。実装担当の変更はapp/panelhostの `build.gradle.kts` の版名・版コードだけ。司令塔は差分と両APKの `output-metadata.json` を照合した。
-- ビルドコマンド `/home/munde/tools/gradle-run.sh :app:assembleRelease :panelhost:assembleRelease`: BUILD SUCCESSFUL(1分3秒)。版だけの変更なので単体テスト再実行なし。Task 173の27件成功を継承し、今回の実行件数には数えない。
-- 以下を本体→中継の順に実行し、どちらも `Success`。パッケージの読み取りでも両方40 / 2.2.1-beta1を確認した。
-
-```sh
-adb.exe -s 192.168.137.248:5555 install -r 'F:\YLuncher\app\build\outputs\apk\release\app-release.apk'
-adb.exe -s 192.168.137.248:5555 install -r 'F:\YLuncher\panelhost\build\outputs\apk\release\panelhost-release.apk'
-```
-
-- 権限の前後: `shell dumpsys package com.gt8d.launcher` / `com.gt8d.launcher.panel`、`shell settings get secure enabled_accessibility_services` / `enabled_notification_listeners`、`shell cmd role get-role-holders android.app.role.HOME` を導入前後に照合。版以外は署名の表示・通知/Bluetooth権限・ユーザー補助の2サービス・通知リスナーの一覧・既定HOMEを維持していた。権限の再設定は不要だった。
-- `adb.exe -s 192.168.137.248:5555 shell cmd package compile -r bg-dexopt com.gt8d.launcher`: `Success`。`dumpsys package` のDexopt stateは `status=speed-profile` / `reason=cmdline`。
-- ホームのセット3件・アプリ列が導入前後で維持されたことを画面で確認。Apple Musicを開いて「怪獣」を再生し、導入前後でホームの背景を比較。ベータでは同じ曲に戻したときの色を確認し、セット1(YouTube | パネル)のメディアカードでも同じジャケットと背景を確認した。
-- 色抽出ログ: `adb.exe -s 192.168.137.248:5555 logcat -d -s 'GT8D:D' '*:S'` を取得し、Artworkの行を確認。旧版「怪獣」も新版「怪獣」も `300x300 config=ARGB_8888`、抽出色は **#2C3338 / #161A1C** で一致。
-- 記録上の抽出時間は旧版「怪獣」23ms、新版初回の「怪獣(Cornelius Remix)」135ms、その後の「怪獣」1ms。曲・初回/後続・プロファイル適用時点の条件が揃っていないため、速度改善の比較結果とは扱わない。300×300のARGB画像で省く元サイズコピーは画素360,000bytes相当の計算であり、実測メモリ使用量ではない。
-- ホーム→パネル→ホームでもプロセスIDは26699のまま。取得したそのプロセスの `AndroidRuntime:E` / `libc:F` / `DEBUG:F` ログは出力なし。確認範囲で色抽出の失敗ログもなかった。
-- 初回セット1起動で待ち通知あり。12:28:37にStockWarmupのtimeout、12:28:41にcurtain Safety / timeout not counted: progressというログ。最終的に画面上の分割は成立し、パネルのメディアカードを確認できた。今回の変更は分割経路に触れておらず、通知原因は今回切り分けていない。
-- 画面の一時保存: `/tmp/yluncher-174-before.png`(再生前ホーム)、`/tmp/yluncher-174-baseline-art.png`(旧版の背景)、`/tmp/yluncher-174-after.png`(新版で同じ曲の背景)、`/tmp/yluncher-174-panel.png`(新版のメディアカード)。画面は目視確認のみでピクセル差分比較は行っていない。
-- 確認終了時はパネル設定を「セット」に戻し、YLuncherホームへ戻った。Apple Musicは「怪獣」の先頭で一時停止。音量・認証情報・端末の再起動・アプリデータ消去は操作していない。
-- mainへの取り込み、タグ、push、正式リリースは行っていない。実機で触った操作感のユーザー確認や、正式版への昇格は次の判断事項。
-
-### 決めたこと
-
-- 小規模修正の実機確認用に2.2.1-beta1 / 40を採用し、両モジュールを揃えた。
-- 元の署名・release設定で本体→中継を `install -r` し、設定を消さずに更新した。
-- 既存ライブラリの「怪獣」で色を比較し、既存セット1でパネルも確認した。パネル表示は一時的にアプリへ切り替え、確認後にセットへ戻した。
-- 前の版と同様にbg-dexoptでプロファイルを適用した。起動状態が異なる抽出時間を改善率として扱わない。
-- UIの証跡は `/tmp/yluncher-174-*.png` に置き、認証情報や歌詞本文を報告文には転記しない。
