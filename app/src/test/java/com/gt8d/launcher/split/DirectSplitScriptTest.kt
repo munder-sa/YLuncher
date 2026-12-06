@@ -10,52 +10,67 @@ class DirectSplitScriptTest {
     private val l = "com.a/.Main"
     private val r = "com.b/com.b.Main"
 
-    private fun motions(s: String) = s.lines().filter { it.startsWith("input motionevent") }
+    private fun count(s: String, sub: String) = Regex(Regex.escape(sub)).findAll(s).count()
 
-    @Test fun ratio_2_3_fix() {
-        val s = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
-        assertEquals(
-            listOf(
-                "input motionevent DOWN 960 477",
-                "input motionevent MOVE 940 477",
-                "input motionevent MOVE 755 477",
-                "input motionevent UP 755 477",
-            ),
-            motions(s),
+    @Test fun reverse_widths_and_percent() {
+        val cases = listOf(
+            Triple(SplitRatio.R4_6, 768, "1137:783"),
+            Triple(SplitRatio.R6_4, 1152, "753:1167"),
+            Triple(SplitRatio.R5_5, 960, "945:975"),
+            Triple(SplitRatio.R3_7, 576, "1329:591"),
+            Triple(SplitRatio.R7_3, 1344, "561:1359"),
         )
-        assertTrue(s.contains("setprop persist.splitscreen.percent 2:3"))
-        assertTrue(s.contains("\"${'$'}w\" = \"768\""))
+        for ((ratio, t, pct) in cases) {
+            assertEquals(t, DirectSplitScript.targetLeftWidth(ratio))
+            assertEquals(pct, DirectSplitScript.reversePercent(ratio))
+            val s = DirectSplitScript.build(l, r, ratio, "id-1")!!
+            assertTrue(s.contains("setprop persist.splitscreen.percent \"$pct\""))
+            assertTrue(s.contains("mDividePosition=$t("))
+            assertTrue(s.contains("\"\$(dv)\" = \"${t - 28}\""))
+            assertTrue(s.contains("\"\$w\" = \"$t\""))
+            // 最後に元の比率へ戻す(vendorValue)
+            assertTrue(s.contains("setprop persist.splitscreen.percent \"${ratio.vendorValue}\""))
+        }
     }
 
-    @Test fun ratio_3_2_fix() {
-        val s = DirectSplitScript.build(l, r, SplitRatio.R6_4, "id-1")!!
-        // 目標 1152: 960+20=980, 980+(1152-953)=1179
-        assertEquals(listOf("960 477", "980 477", "1179 477", "1179 477"), motions(s).map { it.substringAfter("motionevent ").substringAfter(' ') })
-    }
-
-    @Test fun ratio_1_1_fixes_from_960() {
-        val s = DirectSplitScript.build(l, r, SplitRatio.R5_5, "id-1")!!
-        assertEquals(
-            listOf("DOWN 960 477", "MOVE 980 477", "MOVE 987 477", "UP 987 477"),
-            motions(s).map { it.substringAfter("motionevent ") },
-        )
-        assertTrue(s.contains("setprop persist.splitscreen.percent 1:1"))
-    }
-
-    @Test fun fix_waits_verifies_and_retries_once() {
+    @Test fun order_right_first_then_move_right_task_then_switch_once() {
         val s = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
-        val sleep = s.indexOf("sleep 0.3")
-        assertTrue(sleep in 0 until s.indexOf("input motionevent DOWN"))
-        val call = s.indexOf("fixh ||")
-        assertTrue(s.indexOf("\"740\"") in 0 until s.indexOf("rep ok"))
-        assertEquals(2, Regex("fixh \\|\\|").findAll(s).count())
-        assertTrue(s.contains("rep fail handle_not_fixed"))
-        assertTrue(call < s.indexOf("rep ok"))
+        val setRv = s.indexOf("setprop persist.splitscreen.percent \"1137:783\"")
+        val startR = s.indexOf("am start -n $r")
+        val startL = s.indexOf("am start -n $l")
+        val verify = s.indexOf("targets_not_fullscreen")
+        val move = s.indexOf("moveToSideStage")
+        val sw = s.indexOf("switchSplitPosition")
+        val restore = s.indexOf("setprop persist.splitscreen.percent \"2:3\"", sw)
+        val ok = s.indexOf("rep ok")
+        assertTrue(s.indexOf("exitSplitScreen") in 0 until setRv)
+        assertTrue(setRv in 0 until startR)
+        assertTrue(startR in 0 until startL)
+        assertTrue(startL in 0 until verify)
+        assertTrue(verify in 0 until move)
+        assertTrue(move in 0 until sw)
+        assertTrue(sw in 0 until restore)
+        assertTrue(restore in 0 until ok)
+        // 右のアプリの taskId を左へ(tid は右のパッケージ)
+        assertTrue(s.contains("R=§".replace('§', '$') + "(tid com.b)"))
+        assertTrue(s.contains("moveToSideStage \$R 0"))
+        assertEquals(1, count(s, "moveToSideStage"))
+        assertEquals(1, count(s, "ws splitscreen switchSplitPosition"))
     }
 
-    @Test fun middle_target_has_no_fix_or_check() {
-        // 953 になる比率は無いが、補正なし経路(空)を dividerFix で確かめる
-        assertTrue(DirectSplitScript.dividerFix(DirectSplitScript.DIVIDER_MIDDLE).isEmpty())
+    @Test fun idle_check_pid_and_no_touch_no_retry() {
+        val s = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
+        assertTrue(s.contains("waitidle(){"))
+        assertTrue(s.contains("ScreenshotUtils"))
+        assertTrue(s.contains("active=null"))
+        assertTrue(s.contains("pidof com.android.systemui"))
+        assertTrue(!s.contains("motionevent"))
+        assertTrue(!s.contains("input swipe") && !s.contains("input tap"))
+        assertTrue(!s.contains("\\s"))
+        assertEquals(1, count(s, "am start -n $l"))
+        assertEquals(1, count(s, "am start -n $r"))
+        assertTrue(s.contains("rep not_run") && s.contains("rep fail") && s.contains("rep ok"))
+        assertTrue(s.contains("am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id id-1"))
     }
 
     @Test fun invalid_names_return_null() {
@@ -68,19 +83,5 @@ class DirectSplitScriptTest {
 
     @Test fun dollar_in_class_is_allowed() {
         assertTrue(DirectSplitScript.build("com.a/com.a.Main\$Inner", r, SplitRatio.R5_5, "id") != null)
-    }
-
-    @Test fun script_guards_and_reports() {
-        val s = DirectSplitScript.build(l, r, SplitRatio.R4_6, "req-9")!!
-        val exit = s.indexOf("exitSplitScreen")
-        val verify = s.indexOf("targets_not_fullscreen")
-        val prop = s.indexOf("setprop")
-        val move = s.indexOf("moveToSideStage")
-        assertTrue(exit in 0 until verify)
-        assertTrue(verify in 0 until prop)
-        assertTrue(prop in 0 until move)
-        assertTrue(s.contains("am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id req-9"))
-        assertTrue(s.contains("rep not_run") && s.contains("rep fail") && s.contains("rep ok"))
-        assertTrue(!s.contains("\\s"))
     }
 }
