@@ -1,0 +1,15 @@
+write app/src/main/java/com/gt8d/launcher/split/DirectSplitScript.kt
+write app/src/main/java/com/gt8d/launcher/split/SplitModeSelector.kt
+write app/src/main/java/com/gt8d/launcher/split/DirectSplitResultReceiver.kt
+write app/src/main/java/com/gt8d/launcher/sets/SetRunner.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/main/java/com/gt8d/launcher/boot/BootSequence.kt
+write gradle.properties
+write app/src/test/java/com/gt8d/launcher/split/DirectSplitScriptTest.kt
+write app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt
+write app/src/test/java/com/gt8d/launcher/boot/BootSequenceTest.kt
+write app/src/test/java/com/gt8d/launcher/boot/BootRunnerIntegrationTest.kt
+create app/src/main/java/com/gt8d/launcher/split/DirectSplitRunner.kt
+create app/src/test/java/com/gt8d/launcher/split/DirectSplitRunnerTest.kt
+command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.split.*' --tests 'com.gt8d.launcher.sets.*' --tests 'com.gt8d.launcher.boot.*' --tests 'com.gt8d.launcher.link.*'
+command /home/munde/tools/gradle-run.sh :app:assembleDebug

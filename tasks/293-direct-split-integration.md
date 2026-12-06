@@ -1,0 +1,60 @@
+# Task 293: 直接分割(R → S → Vendor)を SetRunner に組み込む(v3.0.0-beta1)
+
+最初に `tasks/RULES.md` を読み、従う。次に `AGENTS.md`、設計書 `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、実験の記録 `docs/superpowers/spikes/direct-split.md` の末尾2節(「逆向きに作って入れ替え1回」「RecentsActivity」)を読む。
+委譲先: Claude サブエージェント(Sonnet)。Codex は system シェルを使う実装を断ったため(AGENTS.md の司令塔の節)。
+git のコミット・リセット・ブランチ操作はしない。adb は使わない(実機確認は司令塔)。
+
+## 目的
+設計書の「構成」4〜6 を実装する。分割の方式に `SplitMode.Direct` を足し、Direct の中で次の順に試す。
+- **R**(主): 純正 RecentsActivity 経路。シェル文字列で setprop → `am start -f 0x10008000 -n com.android.launcher3/com.android.quickstep.RecentsActivity --es setting_key_split_screen_l <左pkg> --es setting_key_split_screen_r <右pkg>` → 結果を待って報告。
+- **S**(予備1): 既存の `DirectSplitScript.build`(逆向きに作って入れ替え1回)。
+- **Vendor**(予備2): 今の純正の方式(既存の `d.vendor`、暖機を含む既存の流れ)。
+
+## 決めたこと(変えない)
+1. Direct を使うのは `DirectSplitClient.isAvailable()` が真のとき。偽なら今までどおり(`SplitModeSelector` の既存の判断)。
+2. 次の方式へ回すのは結果が `not_run` のときだけ。同じ要求で R→S→Vendor と各1回まで。`fail` と期限切れ(結果が来ない)では次の方式を自動で動かさず、既存の失敗の扱い(`handleLaunchFailure` 相当: 全画面で開いてお知らせ、幕は fail)にする。理由: 分割が二重に走ると SystemUI が落ちる。
+3. **R を使ってよい組の条件**(Kotlin 側で送る前に判断する。満たさなければ最初から S):
+   - 左右とも、そのパッケージに LAUNCHER の Activity がある(`PackageManager.getLaunchIntentForPackage(pkg)?.component != null`)。ない組を R に渡すと純正ランチャーが落ちる(GT8D の YouTube・設定で実機確認済み)。
+   - 起動したい Activity が、そのパッケージの LAUNCHER の Activity と同じ(リダイレクト先や、パネル=YLuncher/パネルホストの専用 Activity などは R では開けないので S)。
+   - `com.android.launcher3` が入っている。
+4. R のシェル文字列は `DirectSplitScript` に関数を足して作る(例 `buildRecents(leftPkg, rightPkg, ratio, requestId): String?`)。既存の S と同じ決まりを守る:
+   - パッケージ名は `[A-Za-z0-9._]` だけ、要求 ID は `[A-Za-z0-9-]+` だけ。合わなければ null(シェルの注入を防ぐ)。
+   - prop は元の値を読んでおき、結果を報告する前に必ず戻す(S の `rep()` と同じ)。
+   - 比率の値は純正と同じ `SplitRatio.vendorValue`(R は逆向きにしない)。目標の左の幅は `targetLeftWidth(ratio)`。
+   - 流れ: SystemUI の pid を記録 → setprop → `am start ...`(出力に `Error`/`Exception` があれば `not_run reason=recents_start_error`)→ 最大 8 秒、0.1 秒ごとに `am stack list` で左パッケージのタスクが `bounds=[0,0][T,` になり、右パッケージも見える状態になるのを待つ(来なければ `fail reason=recents_timeout`)→ 待ち状態がおさまるのを S と同じ `waitidle` で確かめる(だめなら `fail reason=idle_timeout_recents`)→ 幅 T・仕切りの枠 dv == T−28・pid が同じかを確かめ `ok done`(違えば S と同じ理由名で fail)。
+   - 分割中でも解除しない(純正が組み替える。実機確認済み)。
+   - 結果の報告は S と同じ `am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id ... --es result ... --es reason ... --ei left ...`。
+5. Kotlin 側の期限: R は 12 秒、S は 15 秒(送った時刻から)。期限切れ後に遅れて届いた結果は無視する(`DirectSplitPending.cancel`)。取消(`cancelOpening`)のときも cancel する。
+6. `SetRunner`: Direct のときは、結果が `ok` で届くまで幕を外さない(`useCurtain` のときは幕を出して待つ。起動直後の経路(`openForBoot`、useCurtain=false)でも、Direct のときは幕を使う)。`ok` のあとの処理(幕を外す・リンク・Maps・パネル保存・成功の記録)は、既存の Vendor の成功後の流れ(`waitBoth` の完了側)をできるだけそのまま使う。Direct では純正ランチャーの暖機(`stockLauncherWarmup`)はしない。Vendor に回したときは既存の流れ(暖機を含む)。
+7. 版: `gradle.properties` を `ylVersionCode=91`、`ylVersionName=3.0.0-beta1`。panelhost の版がこのファイルから来ていない場合は報告する(揃える)。
+8. 定数(12 秒・15 秒・8 秒・フラグ 0x10008000・launcher3 の名前・extra 名)は名前を付けてまとめ、根拠を一行コメントで書く(実機の値)。
+
+## Global Constraints
+- 作り・変えるのは下の「対象ファイル」だけ。どうしても他が要るなら、変えずに報告する。
+- 既存の Vendor・AppPair・LeftOnly の動きと既存テストを壊さない(Direct が使えない端末では今までと同じ)。
+- テストは関係するところだけ足す。広げない。
+- 抽象化を増やしすぎない(既存の `SplitLauncher` / `DirectSplitClient` / `DirectSplitPending` を使う)。
+
+## 対象ファイル
+- 更新: `app/src/main/java/com/gt8d/launcher/split/DirectSplitScript.kt`, `app/src/main/java/com/gt8d/launcher/split/SplitModeSelector.kt`, `app/src/main/java/com/gt8d/launcher/sets/SetRunner.kt`, `app/src/main/java/com/gt8d/launcher/AppGraph.kt`, `gradle.properties`, `app/src/test/java/com/gt8d/launcher/split/DirectSplitScriptTest.kt`, `app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt`
+- 新規(必要なら): `app/src/main/java/com/gt8d/launcher/split/DirectSplitRunner.kt`(R→S の選択・送信・期限・結果の受け渡し)、`app/src/test/java/com/gt8d/launcher/split/DirectSplitRunnerTest.kt`
+- 必要なら更新: `app/src/main/java/com/gt8d/launcher/boot/BootSequence.kt`, `app/src/test/java/com/gt8d/launcher/boot/BootSequenceTest.kt`, `app/src/test/java/com/gt8d/launcher/boot/BootRunnerIntegrationTest.kt`, `app/src/main/java/com/gt8d/launcher/split/DirectSplitResultReceiver.kt`
+
+## テストで確かめること
+- `buildRecents`: 不正な名前・ID で null。比率ごとの setprop 値と目標幅 T・dv 値。フラグと extra 名。prop を戻してから報告すること。
+- R を使う条件: LAUNCHER なし/起動先が違う/launcher3 なし → S。
+- 結果ごとの流れ: R ok → 成功。R not_run → S。S not_run → Vendor。R fail・期限切れ → Vendor を動かさず失敗の扱い。遅着の無視。取消。
+- Direct のときは ok まで幕を外さない。起動直後の経路でも幕を使う。Direct が使えないときは今までと同じ(既存テストが通る)。
+
+## コマンド(このまま実行する)
+- `/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.split.*' --tests 'com.gt8d.launcher.sets.*' --tests 'com.gt8d.launcher.boot.*' --tests 'com.gt8d.launcher.link.*'`
+- `/home/munde/tools/gradle-run.sh :app:assembleDebug`
+
+## Review Focus(司令塔が見る)
+- fail・期限切れで次の方式が動かないこと(二重の分割をしない)。
+- シェル文字列への埋め込みの検証。prop を必ず戻すこと。
+- 幕を外す時刻(ok の前に外さない)。取消・遅着。
+- 既存の Vendor の流れ(暖機・呼び直し)を変えていないこと。
+
+## 報告
+変えたファイルの一覧、決めたこと(上の決まりに書いていない判断)、テストとビルドの結果(件数・失敗)、残したこと。
