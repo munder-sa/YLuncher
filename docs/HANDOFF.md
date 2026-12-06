@@ -18,7 +18,7 @@
 
 ### 未解決と次の一手(2026-12-06 時点)
 
-0. 起動直後の自動オープンが10秒で boot_timeout になる(以前から)。2026-12-06 に Codex へ読み取りの調査を依頼。ログ `build/device-logs/boot-20261206-2201.txt`。リファクタ第2弾の候補は記録の「リファクタ第1弾」の節。
+0. 起動直後の自動オープンが10秒で boot_timeout になる(以前から)。2026-12-06 の調査(Codex＋Claude がログで確認): 純正分割 `SplitActivity` が 22:01:58.433 に `ACTION_OPEN_SPLIT_TWO_SCREEN` を送ったが、launcher3 の Activity の `onCreate registerReceiver` は 59.386・`onResume` は 59.492 で、**受信側の準備前に送って合図が失われた**のが有力。成功時(11-02 のログ)は直後に `Launcher onReceive action:…split.two.screen` → `toggleSplit2Screen` が出るが、今回は0件。暖機は UsageEvents の launcher3 の再開(57.128)で準備完了とみなしており早すぎる。さらに `retry skipped: progress` が launcher3 の再開を進捗とみなし再要求しない。10秒は3秒のカウントダウン込み。直し方の候補: ①起動時だけ暖機の完了を遅らせる/実際の準備を待つ ②launcher3・ホームしか見えていないときは起動時だけ1回再要求。期限延長だけは不可(内側の `BOOT_CLEAR_MS` も10秒)。ログ `build/device-logs/boot-20261206-2201.txt`。ユーザーの判断待ち。リファクタ第2弾の候補は記録の「リファクタ第1弾」の節。
 1. 次の実車確認(2026-12-02 に決めた2つ): ① v2.3.11 のドックが「アプリ一覧」まで収まるか・端の帯の縦なぞりで車側へ切り替わるか・天気が 5G で出るか ② C: Drive Mode Launcher の分割とフリードライブ。詳細は「実車確認の結果 (2026-11-28)」の節。
 2. 雨のときの新しい雨予報の文言を実機で見る(雨の日に)。
 3. aameta の常駐化(watch から FIFO で指示を流す)。実車確認の後。
