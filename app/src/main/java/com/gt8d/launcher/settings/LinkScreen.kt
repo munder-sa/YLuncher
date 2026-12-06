@@ -23,9 +23,9 @@ import com.gt8d.launcher.ui.theme.Palette
 fun LinkScreen(config: LauncherConfig, onUpdate: ((LauncherConfig) -> LauncherConfig) -> Unit) {
     SettingsAutoSaveNote()
     val pm = LocalContext.current.packageManager
-    val browsers = BrowserChooser.installedBrowsers(pm)
     val handlers = pm.queryIntentActivities(
         Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")), PackageManager.MATCH_ALL)
+    val browsers = BrowserChooser.installedBrowsers(pm, handlers)
     fun label(pkg: String): String = handlers.firstOrNull { it.activityInfo?.packageName == pkg }
         ?.loadLabel(pm)?.toString() ?: pkg
     val actual = BrowserChooser.choose(config.link.browserPkg, browsers)

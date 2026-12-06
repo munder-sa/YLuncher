@@ -105,6 +105,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         private set(value) {
             field = value
             _currentIndex.value = value
+            d.lastIndex.lastSetIndex = value
         }
 
     private val _currentIndex = MutableStateFlow(currentIndex)
@@ -232,7 +233,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     }
 
     // 設定でセットの並びが変わったとき、番号だけを付け替える(画面は切り替えない)。
-    fun followIndex(index: Int) { currentIndex = index; d.lastIndex.lastSetIndex = index }
+    fun followIndex(index: Int) { currentIndex = index }
 
     fun prev() {
         stopCancelGuard()
@@ -253,7 +254,6 @@ class SetRunner(private val d: SetRunnerDeps) {
         onSetEnded(if (useCurtain) "home" else "boot home")
         openingForBoot = false
         currentIndex = SetNavigator.HOME
-        d.lastIndex.lastSetIndex = SetNavigator.HOME
         lastOpenedPair = null
         lastOpenedAtMs = null
         lastReadyAtMs = null
@@ -312,7 +312,6 @@ class SetRunner(private val d: SetRunnerDeps) {
         panelResumed = false
         openingForBoot = false
         currentIndex = SetNavigator.HOME
-        d.lastIndex.lastSetIndex = SetNavigator.HOME
         lastOpenedPair = null
         lastOpenedAtMs = null
         lastReadyAtMs = null
@@ -446,7 +445,6 @@ class SetRunner(private val d: SetRunnerDeps) {
         }
 
         currentIndex = index
-        d.lastIndex.lastSetIndex = index
 
         openSet(set, targetFor(index, cfg), useCurtain)
     }
@@ -1048,7 +1046,6 @@ class SetRunner(private val d: SetRunnerDeps) {
                 DiagLog.d("SetRunner", "opening cancelled")
                 pending = null
                 currentIndex = SetNavigator.HOME
-                d.lastIndex.lastSetIndex = SetNavigator.HOME
                 lastOpenedPair = null
                 lastOpenedAtMs = null
                 lastReadyAtMs = null

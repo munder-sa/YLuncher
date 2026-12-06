@@ -21,8 +21,8 @@ android {
         applicationId = "com.gt8d.launcher"
         minSdk = 35
         targetSdk = 35
-        versionCode = 87
-        versionName = "2.3.12"
+        versionCode = providers.gradleProperty("ylVersionCode").get().toInt()
+        versionName = providers.gradleProperty("ylVersionName").get()
     }
 
     signingConfigs {
@@ -85,7 +85,7 @@ android {
 }
 
 dependencies {
-    implementation("com.squareup.okhttp3:okhttp:5.3.2")
+    implementation(libs.okhttp)
     implementation("androidx.webkit:webkit:1.13.0")
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -98,8 +98,8 @@ dependencies {
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)
-    testImplementation("com.squareup.okhttp3:mockwebserver3:5.3.2")
-    testImplementation("com.squareup.okhttp3:okhttp-tls:5.3.2")
+    testImplementation(libs.okhttp.mockwebserver3)
+    testImplementation(libs.okhttp.tls)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.espresso.core)

@@ -85,19 +85,7 @@ fun NowPlaying.positionAt(nowMs: Long): Long {
     }
 }
 
-fun positionAt(s: SessionSnapshot, nowMs: Long): Long {
-    if (s.positionMs < 0L) return 0L
-    val raw = if (s.playing && nowMs > s.positionUpdatedAt) {
-        s.positionMs + ((nowMs - s.positionUpdatedAt) * s.speed).toLong()
-    } else {
-        s.positionMs
-    }
-    return if (s.durationMs > 0L) {
-        raw.coerceIn(0L, s.durationMs)
-    } else {
-        raw.coerceAtLeast(0L)
-    }
-}
+fun positionAt(s: SessionSnapshot, nowMs: Long): Long = s.toNowPlaying().positionAt(nowMs)
 
 fun pickSession(sessions: List<SessionSnapshot>, lastActivePkg: String?): SessionSnapshot? {
     if (sessions.isEmpty()) return null

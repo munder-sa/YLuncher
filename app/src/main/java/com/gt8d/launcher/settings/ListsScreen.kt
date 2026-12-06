@@ -63,7 +63,7 @@ fun ListsScreen(
     val section = picking
     if (section != null) {
         BackHandler { picking = null }
-        DailyButton("アプリの選択を戻る", "lists_${section}_pick_back") { picking = null }
+        SettingsButton("アプリの選択を戻る", "lists_${section}_pick_back") { picking = null }
         val ownPkg = LocalContext.current.packageName
         val current = if (section == "idle") emptyList() else apps(config, section)
         val max = limit(section)
@@ -110,9 +110,9 @@ fun ListsScreen(
                 Column(Modifier.fillMaxWidth().background(Palette.Panel).padding(16.dp).testTag("${prefix}row_$pkg")) {
                     OneLineText(labelFor(pkg), fontSize = Dims.BodyText)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        DailyButton("▲", "${prefix}up_$pkg", enabled = index > 0) { change(key) { DailySettings.moveUp(it, pkg) } }
-                        DailyButton("▼", "${prefix}down_$pkg", enabled = index < list.lastIndex) { change(key) { DailySettings.moveDown(it, pkg) } }
-                        DailyButton("削除", "${prefix}remove_$pkg", kind = SettingsButtonKind.Danger) { change(key) { DailySettings.remove(it, pkg) } }
+                        SettingsButton("▲", "${prefix}up_$pkg", enabled = index > 0) { change(key) { DailySettings.moveUp(it, pkg) } }
+                        SettingsButton("▼", "${prefix}down_$pkg", enabled = index < list.lastIndex) { change(key) { DailySettings.moveDown(it, pkg) } }
+                        SettingsButton("削除", "${prefix}remove_$pkg", kind = SettingsButtonKind.Danger) { change(key) { DailySettings.remove(it, pkg) } }
                     }
                 }
             }
@@ -120,7 +120,7 @@ fun ListsScreen(
         if (!auto) {
             val max = limit(key)
             val full = max != null && list.size >= max
-            DailyButton("追加", "${prefix}add", Modifier.fillMaxWidth(), enabled = !full) { picking = key }
+            SettingsButton("追加", "${prefix}add", Modifier.fillMaxWidth(), enabled = !full) { picking = key }
             if (full) Text("最大 $max 個まで", color = Palette.Muted, fontSize = Dims.BodyText)
         }
         if (key == "dock" && settingsApp != null) {
@@ -132,7 +132,7 @@ fun ListsScreen(
     }
     Text("停止中に表示するアプリ", Modifier.padding(vertical = 8.dp), color = Palette.Muted, fontSize = Dims.BodyText)
     OneLineText(labelFor(config.idleApp), Modifier.testTag("lists_idle_row_${config.idleApp}"), fontSize = Dims.BodyText)
-    DailyButton("変更", "lists_idle_change", Modifier.fillMaxWidth()) { picking = "idle" }
+    SettingsButton("変更", "lists_idle_change", Modifier.fillMaxWidth()) { picking = "idle" }
 }
 
 @Composable
@@ -145,16 +145,4 @@ private fun rememberListsSettingsApp(): AppInfo? {
             AppInfo(it.packageName, "設定", catalog.icon(it.packageName), true)
         }
     }
-}
-
-@Composable
-internal fun DailyButton(
-    title: String,
-    tag: String,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    kind: SettingsButtonKind = SettingsButtonKind.Secondary,
-    onClick: () -> Unit,
-) {
-    SettingsButton(title, tag, modifier, enabled = enabled, kind = kind, onClick = onClick)
 }
