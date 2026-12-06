@@ -22,7 +22,7 @@
 ## テスト
 - `StockLauncherWarmupTest` に足す: ①既定の引数では今と同じ(300ms で完了)②`settleMs=2500, limitMs=3500` を渡すと、再開を観測してから 2500ms たつまで `onFinished` が呼ばれず、その後に呼ばれる ③再開が観測されないときは `limitMs` で `timeout` 完了。
 - `SetRunnerTest` か `BootRunnerIntegrationTest` に1件: 起動直後の経路では暖機の完了(=分割の要求)が再開観測の 2500ms 後、幕ありの経路では今どおり 300ms 後。既存の仕組み(FakeScheduler など)を使う。
-- 既存テストで、**起動の上限 10 秒**や**起動直後の暖機 300ms**を数値で書いていて、仕様の変更により落ちるものは、新しい値(13 秒・2500ms)に合わせてよい。その場合は、テスト名と変えた値を報告に1件ずつ並べる。それ以外の理由で期待値を変えない。
+- 既存テストで、**起動の上限 10 秒**・**起動直後の暖機 300ms**・**起動直後の暖機の上限 1500ms**、およびそれらから計算した時刻(例: カウントダウン込みで 4,500ms に分割を要求 → 6,500ms)を数値で書いていて、仕様の変更により落ちるものは、新しい値(13 秒・2500ms・3500ms と、それに応じた時刻)に合わせてよい(2026-12-06 の差し戻しでの決定。例: `vendor_firstRequestInBootWarms_allEntryPoints` の起動経路、`warmupAndSplit_completeBeforeOriginalBootDeadline`)。手動・リンク・幕ありの経路の期待値は変えない。その場合は、テスト名と変えた値を報告に1件ずつ並べる。それ以外の理由で期待値を変えない。
 
 ## 変えてよいファイル
 - write: `app/src/main/java/com/gt8d/launcher/split/StockLauncherWarmup.kt`
