@@ -22,3 +22,18 @@
 - 結果の受け取り(案: スクリプトの最後に `am broadcast -n com.gt8d.launcher/<受信側>` で YLuncher に返す)。
 - パネルを片側に置く場合、分割中のパネルからの `LAUNCH_ADJACENT` による片側差し替え、PiP・リンク・フリードライブとの関係。
 - AA(Android Auto)への影響。
+
+## 仕切りのつまみを反転なしで直す(2026-12-07 実機、再起動直後のきれいな状態)
+
+原因(SystemUI の dexdump と Codex の解析): `moveToSideStage` の経路は `resetDividerPosition` で中央(953)を `mDividerPosition` と `mLastEndPosition` の両方に書き、その位置で仕切りの窓を作る。あとからメーカーの `setDividerPosition` が比率(768)を当てるが、変わるのはアプリの範囲と `mDividerPosition` だけ。仕切りの窓の位置(leash)と、ドラッグの起点(`mLastEndPosition`)は 953 のまま残る。純正の `startTasks` は enter の前に `setDivideRatio` を呼ぶので、ずれない。
+
+| 方法 | つまみの見た目 | ドラッグの起点 | 結果 |
+|---|---|---|---|
+| つまみを1回タップ(`input tap 960 477`) | 直る(775) | 953 のまま(最初のドラッグで跳ぶ) | 3/3 |
+| タップ + 目標までのゆっくりしたスワイプ(`input swipe 775 477 572 477 2000`) | 直る | 直る(続けて -75px 動かすと 705〜706 = 起点 765 前後) | 3/3、範囲 763〜765(目標 768) |
+| 密度を 1 変えて戻す | 直る | 中途半端(713) | 1/1、画面全体が描き直される |
+
+- スワイプは指の遊び(約14px)だけ短く効く。終点 = 始点 + (目標 − 953) ∓ 14。2000ms の遅いスワイプでばらつき ±1px(800ms では 770〜775 と ±3px)。終点を 575 にすれば 768 付近になる見込み(未確認)。
+- 個別の `input motionevent` はドラッグにならなかった。
+- 試験スクリプト: `tools/direct-split/divider-fix-test.sh`(端末では `/data/local/tmp/split.sh` を読む)。6回の試験で SystemUI の再起動 0。
+- 純正ランチャーを再起動したあとや SystemUI が何度も落ちたあとは、直接分割が 768 に当たった直後に中央へ戻ることがあった(2026-12-07 0:01)。再起動後は起きていない。
