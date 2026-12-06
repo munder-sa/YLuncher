@@ -60,6 +60,27 @@ class BootSequenceTest {
         assertEquals(listOf("boot_cancel"), env.records)
     }
 
+    @Test
+    fun timeout_passesTimedOutToGoHomeOnlyWhenOpeningWasNotCancelled() {
+        for (cancelDuringOpening in listOf(false, true)) {
+            val scheduler = FakeScheduler()
+            val homeTimeouts = mutableListOf<Boolean>()
+            val boot = BootSequence(
+                scheduler = scheduler,
+                safetyActive = { false },
+                openLast = {},
+                splitAppeared = { false },
+                goHome = { homeTimeouts.add(it) },
+                record = {},
+            )
+            boot.start()
+            boot.openNow()
+            if (cancelDuringOpening) boot.stayHome()
+            scheduler.advanceBy(BootSequence.BOOT_LIMIT_MS)
+            assertEquals(listOf(!cancelDuringOpening), homeTimeouts)
+        }
+    }
+
     private class TestEnv(
         var safety: Boolean = false,
         var appeared: Boolean = false,

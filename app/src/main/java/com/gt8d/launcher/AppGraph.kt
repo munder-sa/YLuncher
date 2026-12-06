@@ -377,7 +377,6 @@ object AppGraph {
     val boot: BootSequence
         get() = bootInstance ?: run {
             var readyAtOpen = 0
-            var deadlineReached = false
             BootSequence(
                 scheduler = MainThreadScheduler(),
                 safetyActive = { SafetyGuard.isFallbackActive(app) },
@@ -386,11 +385,8 @@ object AppGraph {
                     runner.openForBoot(config.lastSetIndex)
                 },
                 splitAppeared = { runner.readyCount > readyAtOpen },
-                goHome = { runner.abortBootToHome(timedOut = deadlineReached) },
-                record = { msg ->
-                    if (msg == "boot_timeout") deadlineReached = true
-                    DiagLog.d("Boot", msg)
-                },
+                goHome = { timedOut -> runner.abortBootToHome(timedOut = timedOut) },
+                record = { msg -> DiagLog.d("Boot", msg) },
             )
         }.also { bootInstance = it }
 
