@@ -3,6 +3,7 @@ package com.gt8d.launcher.split
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.gt8d.launcher.diag.DiagLog
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -31,9 +32,8 @@ class DirectSplitResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: return
         val outcome = DirectSplitOutcome.values().firstOrNull { it.wire == intent.getStringExtra("result") } ?: return
-        DirectSplitPending.deliver(
-            id,
-            DirectSplitResult(outcome, intent.getStringExtra("reason") ?: "", intent.getIntExtra("left", -1)),
-        )
+        val result = DirectSplitResult(outcome, intent.getStringExtra("reason") ?: "", intent.getIntExtra("left", -1))
+        val matched = DirectSplitPending.deliver(id, result)
+        DiagLog.d("DirectSplit", "result id=$id result=${outcome.wire} reason=${result.reason} left=${result.leftWidth} matched=$matched")
     }
 }

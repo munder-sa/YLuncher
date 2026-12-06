@@ -20,8 +20,8 @@ object DirectSplitScript {
     const val RECENTS_FLAGS = "0x10008000"                                                         // NEW_TASK|CLEAR_TASK。無いと前回の依頼が再実行される
     const val RECENTS_EXTRA_LEFT = "setting_key_split_screen_l"
     const val RECENTS_EXTRA_RIGHT = "setting_key_split_screen_r"
-    const val RECENTS_WAIT_TICKS = 80                                                              // 0.1 秒 × 80 = 8 秒。冷えた Chrome で 4.2 秒
-    const val RECENTS_DEADLINE_MS = 12_000L                                                        // Kotlin 側の期限(R)。8 秒 + 待ち状態のおさまり
+    const val RECENTS_WAIT_SEC = 8                                                                 // 待ちは時間で区切る(mksh の SECONDS)。冷えた Chrome で 4.2 秒
+    const val RECENTS_DEADLINE_MS = 25_000L                                                        // Kotlin 側の期限(R)。待ち 8 秒 + waitidle(最大 6 秒)より長く。実機で 12 秒では早すぎた
     const val SWAP_DEADLINE_MS = 15_000L                                                           // Kotlin 側の期限(S)。1回あたり約 6 秒の 2 倍強
 
     // 幕の安全タイマー(Direct 用): R の期限 + S の期限 + 余裕 1 秒
@@ -91,7 +91,7 @@ object DirectSplitScript {
             .replace("{ORIG}", ratio.vendorValue)
             .replace("{RECENTS}", RECENTS_COMPONENT).replace("{FLAGS}", RECENTS_FLAGS)
             .replace("{XL}", RECENTS_EXTRA_LEFT).replace("{XR}", RECENTS_EXTRA_RIGHT)
-            .replace("{TICKS}", RECENTS_WAIT_TICKS.toString())
+            .replace("{WAITSEC}", RECENTS_WAIT_SEC.toString())
             .replace('§', '$')
             .trim()
     }
@@ -111,13 +111,20 @@ waitidle(){ wi_n=0; wi_ok=0; while [ §wi_n -lt 60 ]; do if idle; then wi_ok=§(
 
     private val TEMPLATE = HELPERS + """
 P0=§(pidof com.android.systemui)
-for ex_t in §(am stack list | grep -E "taskId=.*visible=true" | grep -v "{FULL}" | sed -E 's/.*taskId=([0-9]+).*/\1/' | head -1); do ws splitscreen exitSplitScreen §ex_t >/dev/null 2>&1; waitidle || { rep not_run exit_not_idle 0; exit 0; }; sleep 0.5; done
+if ws | grep -q "isSplitActive=true"; then
+  ex_t=§(am stack list | grep -E "taskId=[0-9]+" | grep -v "{FULL}" | grep -v "\[0,0\]\[0,0\]" | sed -E 's/.*taskId=([0-9]+).*/\1/' | head -1)
+  [ -n "§ex_t" ] && ws splitscreen exitSplitScreen §ex_t >/dev/null 2>&1
+  waitidle || { rep not_run exit_not_idle 0; exit 0; }
+  sleep 0.5
+  ws | grep -q "isSplitActive=true" && { rep not_run split_still_active 0; exit 0; }
+fi
 setprop persist.splitscreen.percent "{RVP}"
 out=§(am start -n {RC} 2>&1); case "§out" in *Error*|*Exception*) rep not_run start_right 0; exit 0;; esac
 out=§(am start -n {LC} 2>&1); case "§out" in *Error*|*Exception*) rep not_run start_left 0; exit 0;; esac
 R=""; fl_n=0
 while [ §fl_n -lt 40 ]; do R=§(tid {RP}); if [ -n "§R" ] && full {RP} && full {LP}; then break; fi; R=""; sleep 0.1; fl_n=§((fl_n+1)); done
 [ -z "§R" ] && { rep not_run targets_not_fullscreen 0; exit 0; }
+waitidle || { rep not_run idle_timeout_before_split 0; exit 0; }
 ws splitscreen moveToSideStage §R 0 >/dev/null 2>&1
 w=""; lw_n=0
 while [ §lw_n -lt 40 ]; do w=§(lw); [ "§w" = "{RV}" ] && break; sleep 0.1; lw_n=§((lw_n+1)); done
@@ -141,11 +148,12 @@ rep ok done "§w"
 
     // 分割中でも解除しない(純正が組み替える)。比率は純正と同じ vendorValue(逆向きにしない)。
     private val RECENTS_BODY = """
+vrow(){ am stack list | grep -E "taskId=[0-9]+: §1/" | grep "visible=true" | head -1; }
 P0=§(pidof com.android.systemui)
 setprop persist.splitscreen.percent "{ORIG}"
 out=§(am start -f {FLAGS} -n {RECENTS} --es {XL} {LP} --es {XR} {RP} 2>&1); case "§out" in *Error*|*Exception*) rep not_run recents_start_error 0; exit 0;; esac
-rc_ok=0; rc_n=0
-while [ §rc_n -lt {TICKS} ]; do if row {LP} | grep -q "bounds=\[0,0\]\[{T}," && row {RP} | grep -q "visible=true"; then rc_ok=1; break; fi; sleep 0.1; rc_n=§((rc_n+1)); done
+rc_ok=0; rc_s=§SECONDS
+while [ §((SECONDS-rc_s)) -lt {WAITSEC} ]; do if vrow {LP} | grep -q "bounds=\[0,0\]\[{T}," && [ -n "§(vrow {RP})" ]; then rc_ok=1; break; fi; sleep 0.1; done
 [ §rc_ok = 1 ] || { rep fail recents_timeout "§(lw)"; exit 0; }
 waitidle || { rep fail idle_timeout_recents "§(lw)"; exit 0; }
 w=§(lw)

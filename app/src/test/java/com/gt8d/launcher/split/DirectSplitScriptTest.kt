@@ -44,6 +44,9 @@ class DirectSplitScriptTest {
         val restore = s.indexOf("setprop persist.splitscreen.percent \"2:3\"", sw)
         val ok = s.indexOf("rep ok")
         assertTrue(s.indexOf("exitSplitScreen") in 0 until setRv)
+        assertTrue(s.contains("ws | grep -q \"isSplitActive=true\""))
+        assertTrue(s.contains("rep not_run split_still_active 0"))
+        assertTrue(s.indexOf("idle_timeout_before_split") in s.indexOf("targets_not_fullscreen") until s.indexOf("moveToSideStage"))
         assertTrue(setRv in 0 until startR)
         assertTrue(startR in 0 until startL)
         assertTrue(startL in 0 until verify)
@@ -106,7 +109,7 @@ class DirectSplitScriptTest {
         assertTrue(!s.contains("exitSplitScreen") && !s.contains("switchSplitPosition") && !s.contains("moveToSideStage"))
         assertTrue(s.contains("rep not_run recents_start_error 0"))
         assertTrue(s.contains("rep fail recents_timeout") && s.contains("rep fail idle_timeout_recents"))
-        assertTrue(s.contains("-lt 80 ]"))
+        assertTrue(s.contains("\$((SECONDS-rc_s)) -lt 8 ]") && s.contains("vrow(){") && s.contains("grep \"visible=true\""))
         assertTrue(s.contains("am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id id-1"))
         // 報告(rep)は prop を戻してから送る
         val repDef = s.indexOf("rep(){ setprop persist.splitscreen.percent \"2:3\"; am broadcast")

@@ -74,10 +74,10 @@ class DirectSplitRunnerTest {
         assertEquals(listOf(DirectOutcome.Fail), done)
     }
 
-    @Test fun r_deadline_12s_is_fail_and_late_result_ignored() {
+    @Test fun r_deadline_25s_is_fail_and_late_result_ignored() {
         start()
         val id = client.lastId()
-        sched.advanceBy(11_999)
+        sched.advanceBy(24_999)
         assertTrue(done.isEmpty())
         sched.advanceBy(1)
         assertEquals(listOf(DirectOutcome.Fail), done)

@@ -65,3 +65,19 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 - Direct のときは `DirectSplitScript.RECENTS_DEADLINE_MS + SWAP_DEADLINE_MS + 1000` を渡す(R の期限と S の期限の合計に余裕。名前付き定数にする)。
 - テスト: CurtainController(長さを渡すとその時刻まで外れない)、SetRunner(Direct で 5.5 秒を過ぎても ok まで幕が外れない)。
 - 更新してよいファイルに `CurtainController.kt` と `CurtainControllerTest.kt` を足した(allow も同じ)。
+
+## 追加2(2026-12-07、司令塔): 実機の結果から
+3.0.0-beta1 の実機で、別の組で分割中にセット 5 を開いたとき、分割は約1秒で正しくできたのに、結果が 12.1 秒後(R の期限の直後)に届き、失敗の扱い(全画面で開き直し)になった。同じ場面の2回目以降は 1.8 秒で ok。原因の候補: R の待ちのループの `row` が見えていない古いタスクを拾う/ループが回数で区切られていて1回 約0.2 秒かかる(80 回で約 17 秒)。
+- R の待ちのループ: 左右とも `visible=true` の行だけを見る。回数ではなく時間で区切る(mksh の `$SECONDS` で 8 秒。実機で使えることを確認済み)。
+- `RECENTS_DEADLINE_MS` を 25 秒にする(スクリプトの最悪の所要時間=待ち 8 秒+waitidle より長く。期限切れの後に分割が完了すると、全画面の開き直しとぶつかるため)。幕の安全タイマーは既存の式のまま(R+S+1 秒)。
+- `DirectSplitResultReceiver` は、受け取った結果(id・result・reason・left)と、保留中の要求に一致したかを `DiagLog` に1行で出す(期限切れの後に届いた結果の理由を、実機で読めるようにする)。
+- テストは、上の変更に合わせて直す・足す(待ちのループの文字列、期限の値、受信のログは不要)。
+
+## 追加3(2026-12-07、司令塔): S で SystemUI が落ちた
+実機: 分割中(Morphe|moviLink)にホームへ戻り、パネルのセット 1 を開くと S が走り、SystemUI が `IllegalArgumentException: Unknown taskId4933`(`SplitScreenController.moveToStage`)で落ちた。原因:
+1. ホームが前にあると分割のタスクは `visible=false` なので、S の「分割中なら解除」(`visible=true` の行だけを見る)が何もしない。分割は裏で生きたまま、分割の一員(Morphe)を `am start` して分割が戻り、その最中に `moveToSideStage` を送った。
+2. 新しく起動したタスク(パネル)を、WMShell がまだ知らないうちに `moveToSideStage` に渡した。
+直し方(S のスクリプト):
+- 分割中かどうかは `ws | grep -q "isSplitActive=true"` で見る(WMShell の dump に出る。実機で確認)。分割中なら、`am stack list` の全タスク(visible を問わない)から `bounds=[0,0][1920,954]` でも `[0,0][0,0]` でもない最初の taskId を選んで `exitSplitScreen` → `waitidle` → もう一度 `isSplitActive=false` を確かめる(まだ真なら `not_run split_still_active`)。
+- 両方が全画面で揃ったあと、`moveToSideStage` の前に `waitidle`(だめなら `not_run idle_timeout_before_split`)。
+- テストを合わせる。
