@@ -15,11 +15,11 @@ class BootRunnerIntegrationTest {
         e.boot.start(); e.scheduler.advanceBy(3000)
         assertTrue(e.splitCalls.isEmpty()); assertTrue(e.curtainCalls.isEmpty())
         assertEquals(listOf(3000L), e.stockStarts)
-        e.scheduler.advanceBy(1499); assertTrue(e.splitCalls.isEmpty())
-        e.scheduler.advanceBy(1); assertEquals(listOf(4500L), e.splitTimes)
-        e.events.add(ResumeEvent("left", 4600)); e.scheduler.advanceBy(3500)
+        e.scheduler.advanceBy(3499); assertTrue(e.splitCalls.isEmpty())
+        e.scheduler.advanceBy(1); assertEquals(listOf(6500L), e.splitTimes)
+        e.events.add(ResumeEvent("left", 6600)); e.scheduler.advanceBy(3500)
         assertEquals(1, e.splitCalls.size)
-        e.events.add(ResumeEvent("right", 8001)); e.scheduler.advanceBy(300)
+        e.events.add(ResumeEvent("right", 10001)); e.scheduler.advanceBy(300)
         assertEquals(BootPhase.Done, e.boot.phase.value); assertEquals(1, e.runner.readyCount)
         assertTrue(e.homes.isEmpty()); assertTrue(e.curtainCalls.isEmpty())
         e.scheduler.advanceBy(10000); assertTrue(e.homes.isEmpty())
@@ -28,35 +28,35 @@ class BootRunnerIntegrationTest {
     @Test fun abortDuringWarmup_cancelsLateVendorRequest() {
         val e = Env(); e.stockState.warmedBootId = null
         e.boot.start(); e.scheduler.advanceBy(3200); e.runner.abortBootToHome()
-        e.scheduler.advanceBy(2000)
+        e.scheduler.advanceBy(4000)
         assertEquals(listOf(3200L), e.homes); assertTrue(e.splitCalls.isEmpty())
         assertNull(e.stockState.warmedBootId); assertNull(e.stockState.retryWarmupBootId)
         assertNull(e.runner.opening.value); assertEquals(0, e.runner.readyCount)
         assertTrue(e.curtainCalls.isEmpty())
     }
 
-    @Test fun timeout_keepsOriginal10000DeadlineWithoutCurtain() {
+    @Test fun timeout_keepsOriginal13000DeadlineWithoutCurtain() {
         val e = Env(); e.stockState.warmedBootId = null
-        e.boot.start(); e.scheduler.advanceBy(4500)
+        e.boot.start(); e.scheduler.advanceBy(6500)
         e.runner.openForBoot(2); e.runner.open(3)
-        e.scheduler.advanceBy(5499); assertTrue(e.homes.isEmpty())
+        e.scheduler.advanceBy(6499); assertTrue(e.homes.isEmpty())
         e.scheduler.advanceBy(1); e.assertHome(BootPhase.Done)
         assertEquals(listOf("boot_timeout"), e.records)
         val calls = e.splitCalls.size
-        e.events.add(ResumeEvent("left", 10001)); e.events.add(ResumeEvent("right", 10001))
+        e.events.add(ResumeEvent("left", 13001)); e.events.add(ResumeEvent("right", 13001))
         e.scheduler.advanceBy(20000)
         e.assertHome(BootPhase.Done); assertEquals(calls, e.splitCalls.size)
     }
 
     @Test fun noProgressBootTimeout_requestsRewarmForNextVendor() {
         val e = Env(); e.stockState.warmedBootId = null
-        e.boot.start(); e.scheduler.advanceBy(10000)
+        e.boot.start(); e.scheduler.advanceBy(13000)
         assertEquals(e.stockState.bootId, e.stockState.retryWarmupBootId)
         e.assertHome(BootPhase.Done)
         val count = e.splitCalls.size; e.runner.openForBoot(1)
-        assertEquals(count, e.splitCalls.size); e.scheduler.advanceBy(1500)
+        assertEquals(count, e.splitCalls.size); e.scheduler.advanceBy(3500)
         assertEquals(count + 1, e.splitCalls.size)
-        assertEquals(listOf(3000L, 10000L), e.stockStarts)
+        assertEquals(listOf(3000L, 13000L), e.stockStarts)
         assertNull(e.stockState.retryWarmupBootId)
         // Also cover SetRunner's own wait limit without BootSequence.
         val internal = Env(); internal.runner.openForBoot(1)
@@ -69,14 +69,14 @@ class BootRunnerIntegrationTest {
     @Test fun progressOrUnavailableBootTimeout_requestsRewarmOnlyWithMonitoring() {
         for (kind in listOf("progress", "unavailable", "queryFailure", "cancel")) {
             val e = Env(); e.stockState.warmedBootId = null
-            e.boot.start(); e.scheduler.advanceBy(4500)
+            e.boot.start(); e.scheduler.advanceBy(6500)
             when (kind) {
-                "progress" -> e.events.add(ResumeEvent("left", 4600))
+                "progress" -> e.events.add(ResumeEvent("left", 6600))
                 "unavailable" -> e.available = false
                 "queryFailure" -> e.queryFails = true
                 else -> e.boot.stayHome()
             }
-            e.scheduler.advanceBy(5500)
+            e.scheduler.advanceBy(6500)
             if (kind == "progress") assertEquals(e.stockState.bootId, e.stockState.retryWarmupBootId)
             else assertNull(e.stockState.retryWarmupBootId)
             e.assertHome(if (kind == "cancel") BootPhase.StayedHome else BootPhase.Done)
@@ -85,19 +85,19 @@ class BootRunnerIntegrationTest {
 
     @Test fun bootRetry_remains3000msAfterSplitRequest() {
         val e = Env(); e.stockState.warmedBootId = null
-        e.boot.start(); e.scheduler.advanceBy(7499)
-        assertEquals(listOf(4500L), e.splitTimes)
-        e.scheduler.advanceBy(1); assertEquals(listOf(4500L, 7500L), e.splitTimes)
+        e.boot.start(); e.scheduler.advanceBy(9499)
+        assertEquals(listOf(6500L), e.splitTimes)
+        e.scheduler.advanceBy(1); assertEquals(listOf(6500L, 9500L), e.splitTimes)
         assertEquals(listOf(3000L), e.stockStarts); assertTrue(e.curtainCalls.isEmpty())
     }
 
     @Test
-    fun timeout_startsHomeAt10000_andIgnoresLateSuccess() {
+    fun timeout_startsHomeAt13000_andIgnoresLateSuccess() {
         val e = Env()
         e.startOpening()
         e.scheduler.advanceBy(100)
         e.events.add(ResumeEvent("left", e.scheduler.nowMs()))
-        e.scheduler.advanceBy(6899)
+        e.scheduler.advanceBy(9899)
         assertEquals(emptyList<Long>(), e.homes)
         assertEquals(BootPhase.Opening, e.boot.phase.value)
         e.scheduler.advanceBy(1)
@@ -120,7 +120,7 @@ class BootRunnerIntegrationTest {
         e.startOpening()
         e.runner.openForBoot(2)
         e.runner.open(3)
-        e.scheduler.advanceBy(7000)
+        e.scheduler.advanceBy(10000)
         e.assertHome(BootPhase.Done)
         val calls = e.splitCalls.size
         e.scheduler.advanceBy(20000)
@@ -134,7 +134,7 @@ class BootRunnerIntegrationTest {
         val e = Env()
         e.startOpening()
         e.boot.stayHome()
-        e.scheduler.advanceBy(6999)
+        e.scheduler.advanceBy(9999)
         assertTrue(e.homes.isEmpty())
         e.scheduler.advanceBy(1)
         e.assertHome(BootPhase.StayedHome)
@@ -226,7 +226,7 @@ class BootRunnerIntegrationTest {
         }
 
         fun assertHome(phase: BootPhase) {
-            assertEquals(listOf(10000L), homes)
+            assertEquals(listOf(13000L), homes)
             assertNull(runner.opening.value)
             assertEquals(0, runner.currentIndex)
             assertEquals(0, lastIndex.lastSetIndex)

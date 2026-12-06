@@ -632,7 +632,16 @@ class SetRunner(private val d: SetRunnerDeps) {
                 preparing = true
                 if (useCurtain) d.curtain.showPreparing(target)
                 if (id != operationGeneration || _opening.value == null) return
-                warmupTimer = d.stockLauncherWarmup.start(if (useCurtain) 200L else 0L) { requestSplit() }
+                warmupTimer = if (useCurtain) {
+                    d.stockLauncherWarmup.start(coverDelayMs = 200L, onFinished = ::requestSplit)
+                } else {
+                    d.stockLauncherWarmup.start(
+                        coverDelayMs = 0L,
+                        settleMs = StockLauncherWarmup.BOOT_SETTLE_MS,
+                        limitMs = StockLauncherWarmup.BOOT_LIMIT_MS,
+                        onFinished = ::requestSplit,
+                    )
+                }
             } else {
                 requestSplit()
             }

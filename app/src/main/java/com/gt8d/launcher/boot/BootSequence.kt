@@ -18,7 +18,7 @@ class BootSequence(
 ) {
     companion object {
         const val COUNTDOWN_MS = 3000L
-        const val BOOT_LIMIT_MS = 10000L
+        const val BOOT_LIMIT_MS = 13000L
         const val POLL_MS = 200L
     }
 

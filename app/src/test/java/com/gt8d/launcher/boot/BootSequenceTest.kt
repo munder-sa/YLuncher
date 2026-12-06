@@ -11,7 +11,7 @@ class BootSequenceTest {
         val env = TestEnv()
         env.boot.start()
         env.boot.openNow()
-        env.scheduler.advanceBy(10000L)
+        env.scheduler.advanceBy(13000L)
         assertEquals(1, env.homed)
         assertEquals(listOf("boot_timeout"), env.records)
         assertEquals(BootPhase.Done, env.boot.phase.value)
@@ -22,12 +22,12 @@ class BootSequenceTest {
     }
 
     @Test
-    fun countdown_timeoutAt10000FromStart() {
+    fun countdown_timeoutAt13000FromStart() {
         val env = TestEnv()
         env.boot.start()
         env.scheduler.advanceBy(3000L)
         assertEquals(1, env.opened)
-        env.scheduler.advanceBy(6999L)
+        env.scheduler.advanceBy(9999L)
         assertEquals(BootPhase.Opening, env.boot.phase.value)
         env.scheduler.advanceBy(1L)
         assertEquals(BootPhase.Done, env.boot.phase.value)
@@ -40,7 +40,7 @@ class BootSequenceTest {
         env.boot.start()
         env.scheduler.advanceBy(500L)
         env.boot.openNow()
-        env.scheduler.advanceBy(9499L)
+        env.scheduler.advanceBy(12499L)
         assertEquals(BootPhase.Opening, env.boot.phase.value)
         env.scheduler.advanceBy(1L)
         assertEquals(BootPhase.Done, env.boot.phase.value)
@@ -52,7 +52,7 @@ class BootSequenceTest {
         env.boot.start()
         env.scheduler.advanceBy(3000L)
         env.boot.stayHome()
-        env.scheduler.advanceBy(6999L)
+        env.scheduler.advanceBy(9999L)
         assertEquals(0, env.homed)
         env.scheduler.advanceBy(1L)
         assertEquals(1, env.homed)
@@ -170,13 +170,13 @@ class BootSequenceTest {
     }
 
     @Test
-    fun stayHomeAfterOpen_goesHomeAt10000() {
+    fun stayHomeAfterOpen_goesHomeAt13000() {
         val env = TestEnv()
         env.boot.start()
         env.scheduler.advanceBy(3000L)
 
         env.boot.stayHome()
-        env.scheduler.advanceBy(6999L)
+        env.scheduler.advanceBy(9999L)
         assertEquals(0, env.homed)
 
         env.scheduler.advanceBy(1L)
@@ -191,7 +191,7 @@ class BootSequenceTest {
         env.boot.start()
         env.scheduler.advanceBy(3000L)
 
-        env.scheduler.advanceBy(6999L)
+        env.scheduler.advanceBy(9999L)
         assertEquals(emptyList<String>(), env.records)
         assertEquals(BootPhase.Opening, env.boot.phase.value)
 

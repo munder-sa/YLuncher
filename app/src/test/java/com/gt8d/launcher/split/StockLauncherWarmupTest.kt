@@ -1,5 +1,6 @@
 package com.gt8d.launcher.split
 
+import com.gt8d.launcher.diag.DiagLog
 import com.gt8d.launcher.foreground.*
 import com.gt8d.launcher.time.FakeScheduler
 import org.junit.Assert.*
@@ -44,6 +45,7 @@ class StockLauncherWarmupTest {
         })
         val warmup = create()
         fun start(delay: Long = 200L) = warmup.start(delay) { finishes.add(scheduler.nowMs()) }
+        fun startForBoot() = warmup.start(0L, settleMs = 2500L, limitMs = 3500L) { finishes.add(scheduler.nowMs()) }
         fun resume(at: Long) { events.add(ResumeEvent("com.android.launcher3", at)) }
     }
 
@@ -122,9 +124,29 @@ class StockLauncherWarmupTest {
         e.scheduler.advanceBy(0); assertEquals(listOf(0L), e.starts)
     }
     @Test fun freshResume_waits300ms() {
-        val e = Env(); e.start(); e.resume(201); e.scheduler.advanceBy(599)
+        val e = Env(); e.start(); e.resume(201); e.scheduler.advanceBy(300)
+        assertEquals(1, e.queries)
+        e.scheduler.advanceBy(299)
         assertTrue(e.finishes.isEmpty()); e.scheduler.advanceBy(1)
         assertEquals(listOf(600L), e.finishes); assertFalse(e.warmup.needsWarmup())
+    }
+    @Test fun bootTiming_waits2500msFromObservedResume() {
+        val e = Env()
+        e.startForBoot()
+        e.resume(201)
+        e.scheduler.advanceBy(2799)
+        assertTrue(e.finishes.isEmpty())
+        e.scheduler.advanceBy(1)
+        assertEquals(listOf(2800L), e.finishes)
+    }
+    @Test fun bootTiming_noResumeTimesOutAt3500ms() {
+        val e = Env()
+        e.startForBoot()
+        e.scheduler.advanceBy(3499)
+        assertTrue(e.finishes.isEmpty())
+        e.scheduler.advanceBy(1)
+        assertEquals(listOf(3500L), e.finishes)
+        assertTrue(DiagLog.dump().last().contains("[StockWarmup] finished reason=timeout"))
     }
     @Test fun oldResume_doesNotCompleteWarmup() {
         val e = Env(); e.resume(199); e.start(); e.scheduler.advanceBy(1499)

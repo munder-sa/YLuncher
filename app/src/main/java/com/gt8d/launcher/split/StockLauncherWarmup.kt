@@ -77,6 +77,9 @@ class StockLauncherWarmup(
         const val POLL_MS = 100L
         const val SETTLE_MS = 300L
         const val LIMIT_MS = 1500L
+        // 2026-12-06 の実機では、起動直後の再開観測から受信登録まで約2.3秒かかった。
+        const val BOOT_SETTLE_MS = 2500L
+        const val BOOT_LIMIT_MS = 3500L
         private const val STOCK_PKG = "com.android.launcher3"
     }
 
@@ -90,11 +93,16 @@ class StockLauncherWarmup(
         DiagLog.d("StockWarmup", "rewarm requested boot=${state.bootId}")
     }
 
-    fun start(coverDelayMs: Long, onFinished: () -> Unit): Cancellable {
+    fun start(
+        coverDelayMs: Long,
+        settleMs: Long = SETTLE_MS,
+        limitMs: Long = LIMIT_MS,
+        onFinished: () -> Unit,
+    ): Cancellable {
         active?.cancel()
         val id = ++generation
         val startedAt = clock.nowMs()
-        val deadline = startedAt + LIMIT_MS
+        val deadline = startedAt + limitMs
         val timers = mutableListOf<Cancellable>()
         var done = false
         var launched = false
@@ -121,7 +129,7 @@ class StockLauncherWarmup(
         }
         active = cancellation
         DiagLog.d("StockWarmup", "start cover=$coverDelayMs boot=${state.bootId}")
-        timers.add(scheduler.schedule(LIMIT_MS) { finish() })
+        timers.add(scheduler.schedule(limitMs) { finish() })
         timers.add(scheduler.schedule(coverDelayMs) {
             if (!valid()) return@schedule
             val launchAttemptMs = clock.nowMs()
@@ -138,7 +146,7 @@ class StockLauncherWarmup(
                     if (!watcher.available()) { reason = "unavailable"; return@schedule }
                     if (STOCK_PKG in seen) {
                         DiagLog.d("StockWarmup", "resume observed at=${clock.nowMs()}")
-                        timers.add(scheduler.schedule(minOf(SETTLE_MS, (deadline - clock.nowMs()).coerceAtLeast(0))) {
+                        timers.add(scheduler.schedule(minOf(settleMs, (deadline - clock.nowMs()).coerceAtLeast(0))) {
                             if (clock.nowMs() < deadline) reason = "resumed"
                             finish()
                         })

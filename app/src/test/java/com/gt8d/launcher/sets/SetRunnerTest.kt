@@ -202,11 +202,26 @@ class SetRunnerTest {
             assertEquals(if (entry == "boot") 1 else 0, e.stockStarts)
             if (entry != "boot") e.scheduler.advanceBy(1)
             assertEquals(listOf(if (entry == "boot") 0L else 200L), e.stockStartTimes)
-            e.scheduler.advanceBy(1500 - e.scheduler.nowMs())
-            assertEquals(listOf(1500L), requests)
+            val limitMs = if (entry == "boot") 3500L else 1500L
+            e.scheduler.advanceBy(limitMs - e.scheduler.nowMs())
+            assertEquals(listOf(limitMs), requests)
             assertEquals(0, e.runner.readyCount); assertNull(e.runner.lastReadyAtMs)
             assertEquals(entry != "boot", e.curtain.isShowing)
             assertEquals(if (entry == "boot") 0 else 1, e.curtainView.shownTargets.size)
+        }
+    }
+
+    @Test fun vendor_observedResumeWaits2500msForBootAnd300msWithCurtain() {
+        for (boot in listOf(true, false)) {
+            val e = coldVendor()
+            if (boot) e.runner.openForBoot(2) else e.runner.open(2)
+            e.events.events.add(ResumeEvent(SetRunner.STOCK_LAUNCHER_PKG, 301L))
+            e.scheduler.advanceBy(400) // Both paths first observe this resume at 400 ms.
+            val settleMs = if (boot) 2500L else 300L
+            e.scheduler.advanceBy(settleMs - 1)
+            assertTrue(e.vendor.calls.isEmpty())
+            e.scheduler.advanceBy(1)
+            assertEquals(1, e.vendor.calls.size)
         }
     }
 
