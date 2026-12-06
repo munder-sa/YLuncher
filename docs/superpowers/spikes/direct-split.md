@@ -69,3 +69,12 @@
 - 各段階で「遷移が落ち着いた」(WMShell の dump で Pending/Ready-during-sync が none・全 Track が active=null、SurfaceFlinger に ScreenshotUtils の層が無い、2回連続)を確かめてから次へ進む。
 - 入れ替え2回(15/15)、逆向き+1回(10/10)、Task 292 の生成シェル(root で 10/10、メーカーの system シェル uid 1000 で 1/1)。SystemUI の再起動 0。1回あたり約 6 秒(前の分割の解除・アプリ起動を含む)、入れ替えそのものは約 1.5 秒。
 - 試験スクリプト: `tools/direct-split/`(sw1・sw2 は端末側の作業ファイルとして使ったもの)。
+
+## 純正の RecentsActivity 経路(2026-12-07 1:00〜1:13、Codex の裏口調査から)
+`am start -f 0x10008000 -n com.android.launcher3/com.android.quickstep.RecentsActivity --es setting_key_split_screen_l <左のパッケージ> --es setting_key_split_screen_r <右のパッケージ>`(比率は先に `setprop persist.splitscreen.percent`)。
+- RecentsActivity の onCreate/onNewIntent が左右のパッケージを受け、200ms 後に `SplitScreenManager.toggleSplit2Screen` → 既存タスクなら `launchExistingSplitPair` → SystemUI の `startTasks`(純正と同じ。enter の前に比率が入る)。ブロードキャストの受信登録を待たない。非 exported だが、純正ランチャーは uid 1000 なので、メーカーの system シェル(uid 1000)から起動できた。
+- 結果: 5比率とも幅・つまみが正しい。両アプリ起動済みで 0.5〜0.65 秒、冷えた Chrome で 4.2 秒。分割中に別の組を頼んでも成功(1回)。SystemUI の再起動 0。
+- ドラッグの起点は、純正の SplitActivity と同じく中央(953)のまま(+75px で 1014〜1015)。**純正そのものの癖**で、この経路特有ではない。
+- **注意1**: LAUNCHER の入口が無いパッケージ(GT8D の YouTube `com.google.android.youtube`、設定 `com.android.settings`)で、タスクが無いと、純正ランチャーが `SplitScreenManager.startPackageOne` の NullPointerException で落ちる。送る前に、両方の LAUNCHER を確かめる。
+- **注意2**: `-f 0x10008000`(NEW_TASK|CLEAR_TASK)なしだと、既存の RecentsActivity が前に出るだけになり、ランチャーのプロセスが作り直されたときは前回の依頼が読み直されて実行された。分割が隠れ、履歴画面が出たまま止まる状態にもなった。
+- 試験スクリプト: `tools/direct-split/recents-test.sh`。
