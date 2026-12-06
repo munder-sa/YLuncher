@@ -210,14 +210,13 @@ class BootRunnerIntegrationTest {
             },
         ))
         var readyAtOpen = 0
-        var deadlineReached = false
         val boot = BootSequence(scheduler, { false }, {
             readyAtOpen = runner.readyCount
             runner.openForBoot(lastIndex.lastSetIndex)
-        }, { runner.readyCount > readyAtOpen }, { runner.abortBootToHome(timedOut = deadlineReached) }, {
-            if (it == "boot_timeout") deadlineReached = true
-            records.add(it)
-        })
+        }, { runner.readyCount > readyAtOpen },
+            goHome = { timedOut -> runner.abortBootToHome(timedOut = timedOut) },
+            record = { records.add(it) },
+        )
 
         fun startOpening() {
             boot.start()

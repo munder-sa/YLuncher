@@ -13,7 +13,7 @@ class BootSequence(
     private val safetyActive: () -> Boolean,
     private val openLast: () -> Unit,
     private val splitAppeared: () -> Boolean,
-    private val goHome: () -> Unit,
+    private val goHome: (timedOut: Boolean) -> Unit,
     private val record: (String) -> Unit,
 ) {
     companion object {
@@ -114,7 +114,7 @@ class BootSequence(
     private fun onSplitAppeared() {
         cancelAllTimers()
         if (cancelledDuringOpening) {
-            callGoHomeOnce()
+            callGoHomeOnce(timedOut = false)
             _phase.value = BootPhase.StayedHome
         } else {
             _phase.value = BootPhase.Done
@@ -124,15 +124,16 @@ class BootSequence(
     private fun onTimeout() {
         if (_phase.value == BootPhase.Done || _phase.value == BootPhase.StayedHome) return
         cancelAllTimers()
-        if (!cancelledDuringOpening) record("boot_timeout")
-        callGoHomeOnce()
+        val timedOut = !cancelledDuringOpening
+        if (timedOut) record("boot_timeout")
+        callGoHomeOnce(timedOut)
         _phase.value = if (cancelledDuringOpening) BootPhase.StayedHome else BootPhase.Done
     }
 
-    private fun callGoHomeOnce() {
+    private fun callGoHomeOnce(timedOut: Boolean) {
         if (!goHomeCalled) {
             goHomeCalled = true
-            goHome()
+            goHome(timedOut)
         }
     }
 
