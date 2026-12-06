@@ -1,0 +1,11 @@
+write gradle.properties
+write gradle/libs.versions.toml
+write app/build.gradle.kts
+write panelhost/build.gradle.kts
+write app/src/main/java/com/gt8d/launcher/media/NowPlaying.kt
+write app/src/main/java/com/gt8d/launcher/sets/SetRunner.kt
+write app/src/main/java/com/gt8d/launcher/settings/ListsScreen.kt
+write app/src/main/java/com/gt8d/launcher/link/BrowserChooser.kt
+write app/src/main/java/com/gt8d/launcher/settings/LinkScreen.kt
+command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.media.*' --tests 'com.gt8d.launcher.sets.*' --tests 'com.gt8d.launcher.settings.*' --tests 'com.gt8d.launcher.link.*'
+command /home/munde/tools/gradle-run.sh :app:assembleDebug :panelhost:assembleDebug

@@ -1,0 +1,5 @@
+write app/src/main/java/com/gt8d/launcher/boot/BootSequence.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/test/java/com/gt8d/launcher/boot/BootSequenceTest.kt
+write app/src/test/java/com/gt8d/launcher/boot/BootRunnerIntegrationTest.kt
+command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.boot.*'
