@@ -25,6 +25,9 @@ import com.gt8d.launcher.foreground.ForegroundWatcher
 import com.gt8d.launcher.foreground.ForegroundPoll
 import com.gt8d.launcher.foreground.WarmTracker
 import com.gt8d.launcher.split.ActivityLauncher
+import com.gt8d.launcher.split.DirectOutcome
+import com.gt8d.launcher.split.DirectSplitRunner
+import com.gt8d.launcher.split.DirectSplitScript
 import com.gt8d.launcher.split.FailReason
 import com.gt8d.launcher.split.LaunchResult
 import com.gt8d.launcher.split.SplitLauncher
@@ -78,6 +81,7 @@ data class SetRunnerDeps(
     // bound to the watcher, including when dependencies replace that watcher.
     val foregroundPoll: ForegroundPoll? = null,
     val pip: PipDetector = PipDetector { false },
+    val direct: DirectSplitRunner? = null,
 )
 
 class SetRunner(private val d: SetRunnerDeps) {
@@ -470,7 +474,7 @@ class SetRunner(private val d: SetRunnerDeps) {
             .distinct().filter(d.pip::isInPip)
         fun launch() {
             waitingBeforeLaunch = null
-            launchSet(set, target, useCurtain, forLink, leftRedirect, rightRedirect, coldMapsRedirect)
+            launchSet(set, target, useCurtain || (d.direct != null && d.selector.directUsable()), forLink, leftRedirect, rightRedirect, coldMapsRedirect)
         }
         if (pinned.isEmpty()) {
             launch()
@@ -593,7 +597,8 @@ class SetRunner(private val d: SetRunnerDeps) {
         }
 
         val mode = d.selector.current()
-        val launcher: SplitLauncher? = when (mode) {
+        val direct = d.direct?.takeIf { d.selector.directUsable() }
+        val launcher: SplitLauncher? = if (direct != null) d.vendor else when (mode) {
             SplitMode.Vendor -> d.vendor
             SplitMode.AppPair -> d.appPair
             SplitMode.LeftOnly -> null
@@ -607,7 +612,7 @@ class SetRunner(private val d: SetRunnerDeps) {
             return
         }
 
-        if (mode == SplitMode.Vendor) {
+        if (direct != null || mode == SplitMode.Vendor) {
             val id = operationGeneration
             fun requestSplit() {
                 if (id != operationGeneration || _opening.value == null) return
@@ -628,22 +633,46 @@ class SetRunner(private val d: SetRunnerDeps) {
                     useCurtain, appPkg, redirects, coldMapsRedirect, vendor = true,
                     initialRequest = { launcher.open(left, right, set.ratio) })
             }
-            if (d.stockLauncherWarmup.needsWarmup()) {
-                preparing = true
-                if (useCurtain) d.curtain.showPreparing(target)
-                if (id != operationGeneration || _opening.value == null) return
-                warmupTimer = if (useCurtain) {
-                    d.stockLauncherWarmup.start(coverDelayMs = 200L, onFinished = ::requestSplit)
+            fun startVendor() {
+                if (d.stockLauncherWarmup.needsWarmup()) {
+                    preparing = true
+                    if (useCurtain) d.curtain.showPreparing(target)
+                    if (id != operationGeneration || _opening.value == null) return
+                    warmupTimer = if (useCurtain) {
+                        d.stockLauncherWarmup.start(coverDelayMs = 200L, onFinished = ::requestSplit)
+                    } else {
+                        d.stockLauncherWarmup.start(
+                            coverDelayMs = 0L,
+                            settleMs = StockLauncherWarmup.BOOT_SETTLE_MS,
+                            limitMs = StockLauncherWarmup.BOOT_LIMIT_MS,
+                            onFinished = ::requestSplit,
+                        )
+                    }
                 } else {
-                    d.stockLauncherWarmup.start(
-                        coverDelayMs = 0L,
-                        settleMs = StockLauncherWarmup.BOOT_SETTLE_MS,
-                        limitMs = StockLauncherWarmup.BOOT_LIMIT_MS,
-                        onFinished = ::requestSplit,
-                    )
+                    requestSplit()
                 }
+            }
+            if (direct != null) {
+                // 結果(ok)が届くまで幕を外さない。幕の安全タイマー(4 秒)を避けるため準備中の幕にする。暖機はしない。
+                preparing = true
+                d.curtain.showPreparing(target, DirectSplitScript.DIRECT_CURTAIN_SAFETY_MS)
+                if (id != operationGeneration || _opening.value == null) return
+                waitBoth(left, right, panelSide, set, set.ratio, launcher, d.clock.nowMs(),
+                    useCurtain, appPkg, redirects, coldMapsRedirect,
+                    directStart = { onOk, onFail ->
+                        val handle = direct.run(left, right, set.ratio) { outcome ->
+                            if (id != operationGeneration || _opening.value == null) return@run
+                            DiagLog.d("SetRunner", "direct outcome=$outcome")
+                            when (outcome) {
+                                DirectOutcome.Ok -> onOk()
+                                DirectOutcome.Fail -> onFail()
+                                DirectOutcome.NotRun -> startVendor()
+                            }
+                        }
+                        activeTimers.add(handle)
+                    })
             } else {
-                requestSplit()
+                startVendor()
             }
             return
         }
@@ -724,6 +753,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         coldMapsRedirect: SplitRedirect?,
         vendor: Boolean = false,
         initialRequest: (() -> LaunchResult)? = null,
+        directStart: ((onOk: () -> Unit, onFail: () -> Unit) -> Unit)? = null,
     ) {
         val id = operationGeneration
         val sinceMs = startMs
@@ -794,26 +824,41 @@ class SetRunner(private val d: SetRunnerDeps) {
             }
         }
 
+        val onBothReady = {
+            DiagLog.d("SetRunner", "waitBoth ready left=$left right=$right")
+            val readyAtMs = d.clock.nowMs()
+            lastReadyAtMs = readyAtMs
+            waitKind = WaitKind.None
+            cancelTimers()
+            readyCount++
+            d.selector.onSuccess()
+            d.warm.markForeground(left)
+            d.warm.markForeground(right)
+            if (panelSide != null) {
+                panelSessionReady = true
+                onSetReady(set, appPkg)
+            }
+            redirectWhenReady(readyAtMs, "redirect")
+            if (useCurtain) d.curtain.ready() else finishWithoutCurtain()
+        }
+
+        if (directStart != null) {
+            // 直接分割: 前面の監視ではなく、結果の ok で完了とする。fail と期限切れは次の方式を動かさず失敗の扱い。
+            directStart(
+                { if (id == operationGeneration && _opening.value != null) onBothReady() },
+                {
+                    if (id == operationGeneration && _opening.value != null) {
+                        handleLaunchFailure(FailReason.NotReady, originalAppPkg, appPkg, useCurtain)
+                    }
+                },
+            )
+            return
+        }
+
         if (monitoringAvailable) {
             pollUntilBothReady(left, right, panelSide, sinceMs, canPoll = {
                 !stopMonitoringIfUnavailable(startMs, useCurtain)
-            }) {
-                DiagLog.d("SetRunner", "waitBoth ready left=$left right=$right")
-                val readyAtMs = d.clock.nowMs()
-                lastReadyAtMs = readyAtMs
-                waitKind = WaitKind.None
-                cancelTimers()
-                readyCount++
-                d.selector.onSuccess()
-                d.warm.markForeground(left)
-                d.warm.markForeground(right)
-                if (panelSide != null) {
-                    panelSessionReady = true
-                    onSetReady(set, appPkg)
-                }
-                redirectWhenReady(readyAtMs, "redirect")
-                if (useCurtain) d.curtain.ready() else finishWithoutCurtain()
-            }
+            }) { onBothReady() }
         }
 
         val retryTimer = d.scheduler.schedule(if (vendor) (startMs + RETRY_AT_MS - d.clock.nowMs()).coerceAtLeast(0L) else RETRY_AT_MS) {

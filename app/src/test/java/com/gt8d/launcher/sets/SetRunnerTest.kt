@@ -24,6 +24,11 @@ import com.gt8d.launcher.foreground.ForegroundWatcher
 import com.gt8d.launcher.foreground.ResumeEvent
 import com.gt8d.launcher.foreground.WarmTracker
 import com.gt8d.launcher.split.ActivityLauncher
+import com.gt8d.launcher.split.DirectSplitClient
+import com.gt8d.launcher.split.DirectSplitOutcome
+import com.gt8d.launcher.split.DirectSplitPending
+import com.gt8d.launcher.split.DirectSplitResult
+import com.gt8d.launcher.split.DirectSplitRunner
 import com.gt8d.launcher.split.FailReason
 import com.gt8d.launcher.split.LaunchResult
 import com.gt8d.launcher.split.LaunchSpec
@@ -2342,6 +2347,13 @@ class SetRunnerTest {
         override var retryWarmupBootId: String? = null
     }
 
+    private class FakeDirectClient(private val available: () -> Boolean) : DirectSplitClient {
+        val scripts = mutableListOf<String>()
+        override fun isAvailable() = available()
+        override fun send(script: String): Boolean { scripts.add(script); return true }
+        fun lastId() = Regex("--es id (\\S+)").find(scripts.last())!!.groupValues[1]
+    }
+
     private class TestEnv(
         initialLastSetIndex: Int = 0,
         watcherAvailable: Boolean = true,
@@ -2367,7 +2379,9 @@ class SetRunnerTest {
         val lastIndex = MemoryLastIndexStore(initialLastSetIndex)
         val store = MemorySplitModeStore()
         var dReady = false
-        val selector = SplitModeSelector(store) { dReady }
+        var directAvailable = false
+        val directClient = FakeDirectClient { directAvailable }
+        val selector = SplitModeSelector(store) { dReady }.also { it.directAvailable = { directAvailable } }
         val vendor = FakeSplitLauncher()
         val appPair = FakeSplitLauncher()
         val apps = FakeActivityLauncher()
@@ -2404,6 +2418,7 @@ class SetRunnerTest {
                 apps = apps,
                 redirects = SplitRedirects { redirects.forPackage(it) },
                 pip = pip,
+                direct = DirectSplitRunner(directClient, scheduler, { "$it/.Main" }, { true }),
                 watcher = watcher,
                 warm = warm,
                 stockLauncherWarmup = createWarmup(),
@@ -2421,6 +2436,90 @@ class SetRunnerTest {
             ),
         )
         val runner = createRunner()
+    }
+
+    private fun TestEnv.reply(outcome: DirectSplitOutcome) =
+        DirectSplitPending.deliver(directClient.lastId(), DirectSplitResult(outcome, "x", 960))
+
+    @Test fun direct_holdsCurtainUntilOk_withoutVendorOrWarmup() {
+        val e = TestEnv().apply { directAvailable = true; stockState.warmedBootId = null }
+        e.runner.open(2)
+        assertEquals(1, e.directClient.scripts.size)
+        assertTrue(e.directClient.scripts[0].contains("RecentsActivity"))
+        assertTrue(e.vendor.calls.isEmpty())
+        assertEquals(0, e.stockStarts)
+        e.scheduler.advanceBy(5000)
+        assertTrue(e.curtain.isShowing)
+        assertTrue(e.curtainView.hiddenReasons.isEmpty())
+        e.reply(DirectSplitOutcome.Ok)
+        assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+        assertNull(e.runner.opening.value)
+        assertNotNull(e.runner.lastReadyAtMs)
+        assertEquals(0, e.selector.state.consecutiveFailures)
+        assertTrue(e.vendor.calls.isEmpty())
+    }
+
+    @Test fun direct_curtainSurvivesPast5500msUntilOk() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(2)
+        e.scheduler.advanceBy(11_000)
+        assertTrue(e.curtain.isShowing)
+        assertTrue(e.curtainView.hiddenReasons.isEmpty())
+        e.reply(DirectSplitOutcome.Ok)
+        assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+    }
+
+    @Test fun direct_bootPathAlsoUsesCurtain() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.openForBoot(2)
+        assertEquals(1, e.curtainView.shownTargets.size)
+        e.reply(DirectSplitOutcome.Ok)
+        assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+        assertNull(e.runner.opening.value)
+    }
+
+    @Test fun direct_notRunTwice_fallsBackToVendorOnce() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(2)
+        e.reply(DirectSplitOutcome.NotRun)
+        assertEquals(2, e.directClient.scripts.size)
+        assertTrue(e.vendor.calls.isEmpty())
+        e.reply(DirectSplitOutcome.NotRun)
+        assertEquals(2, e.directClient.scripts.size)
+        assertEquals(1, e.vendor.calls.size)
+        assertTrue(e.curtain.isShowing)
+    }
+
+    @Test fun direct_fail_opensFullscreenWithoutVendorOrNextMethod() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(2)
+        e.reply(DirectSplitOutcome.Fail)
+        assertEquals(1, e.directClient.scripts.size)
+        assertTrue(e.vendor.calls.isEmpty())
+        assertEquals(listOf(HideReason.Failed), e.curtainView.hiddenReasons)
+        assertEquals(1, e.selector.state.consecutiveFailures)
+        assertTrue(e.messenger.notices.any { it is Notice.SplitFailed })
+        e.scheduler.advanceBy(60_000)
+        assertEquals(1, e.directClient.scripts.size)
+        assertTrue(e.vendor.calls.isEmpty())
+    }
+
+    @Test fun direct_cancelOpening_ignoresLateResult() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(2)
+        val id = e.directClient.lastId()
+        e.runner.cancelOpening()
+        assertFalse(DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960)))
+        assertEquals(listOf(HideReason.Cancelled), e.curtainView.hiddenReasons)
+        assertTrue(e.vendor.calls.isEmpty())
+        assertNull(e.runner.lastReadyAtMs)
+    }
+
+    @Test fun direct_panelSet_usesSwapMethodNotRecents() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(1)
+        assertEquals(1, e.directClient.scripts.size)
+        assertTrue(e.directClient.scripts[0].contains("switchSplitPosition"))
     }
 
     @Test

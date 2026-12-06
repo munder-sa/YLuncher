@@ -13,3 +13,5 @@ create app/src/main/java/com/gt8d/launcher/split/DirectSplitRunner.kt
 create app/src/test/java/com/gt8d/launcher/split/DirectSplitRunnerTest.kt
 command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.split.*' --tests 'com.gt8d.launcher.sets.*' --tests 'com.gt8d.launcher.boot.*' --tests 'com.gt8d.launcher.link.*'
 command /home/munde/tools/gradle-run.sh :app:assembleDebug
+write app/src/main/java/com/gt8d/launcher/curtain/CurtainController.kt
+write app/src/test/java/com/gt8d/launcher/curtain/CurtainControllerTest.kt

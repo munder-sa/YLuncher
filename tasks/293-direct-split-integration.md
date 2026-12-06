@@ -58,3 +58,10 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 
 ## 報告
 変えたファイルの一覧、決めたこと(上の決まりに書いていない判断)、テストとビルドの結果(件数・失敗)、残したこと。
+
+## 追加(2026-12-07、司令塔): 幕の安全タイマー
+実装の報告で、準備中の幕の安全タイマー(5.5 秒)が Direct の結果より先に切れることが分かった。
+- `CurtainController.showPreparing` に安全タイマーの長さを渡せる引数を足す(既定は今の 5500、既存の呼び出しは変えない)。
+- Direct のときは `DirectSplitScript.RECENTS_DEADLINE_MS + SWAP_DEADLINE_MS + 1000` を渡す(R の期限と S の期限の合計に余裕。名前付き定数にする)。
+- テスト: CurtainController(長さを渡すとその時刻まで外れない)、SetRunner(Direct で 5.5 秒を過ぎても ok まで幕が外れない)。
+- 更新してよいファイルに `CurtainController.kt` と `CurtainControllerTest.kt` を足した(allow も同じ)。

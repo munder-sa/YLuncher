@@ -42,6 +42,7 @@ class CurtainController(
     companion object {
         const val SAFETY_MS = 4000L
         const val PROGRESS_AFTER_MS = 800L
+        const val PREPARING_SAFETY_MS = 5500L
     }
 
     var isShowing: Boolean = false
@@ -55,8 +56,8 @@ class CurtainController(
     private var generation = 0L
     private var safetyTimer: Cancellable? = null
 
-    fun showPreparing(target: CurtainTarget) {
-        showStage(target, 0L, true, true)
+    fun showPreparing(target: CurtainTarget, safetyMs: Long = PREPARING_SAFETY_MS) {
+        showStage(target, 0L, true, true, safetyMs)
     }
 
     fun beginWaiting(expectedMs: Long, watcherAvailable: Boolean) {
@@ -82,7 +83,7 @@ class CurtainController(
         }
     }
 
-    private fun showStage(target: CurtainTarget, expectedMs: Long, watcherAvailable: Boolean, preparation: Boolean) {
+    private fun showStage(target: CurtainTarget, expectedMs: Long, watcherAvailable: Boolean, preparation: Boolean, safetyMs: Long = PREPARING_SAFETY_MS) {
         if (isShowing) {
             update(target)
             return
@@ -98,7 +99,7 @@ class CurtainController(
         }
         if (id != generation || !isShowing) return
         if (preparation) {
-            safetyTimer = scheduler.schedule(5500L) {
+            safetyTimer = scheduler.schedule(safetyMs) {
                 if (id == generation && preparing) hide(HideReason.Safety)
             }.also { timers.add(it) }
         } else scheduleWaiting(expectedMs, watcherAvailable)

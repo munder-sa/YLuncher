@@ -44,6 +44,12 @@ class SplitModeSelector(
     var state: SplitModeState = store.load()
         private set
 
+    /** 直接分割(R→S)が使える端末か。使えるときは current() の前に試し、not_run のときだけ current() の方式へ回す。 */
+    fun directUsable(): Boolean = directAvailable()
+
+    /** 本番で差し込む。コンストラクタの末尾引数にしないのは、dReady の末尾ラムダ呼び出しを壊さないため。 */
+    var directAvailable: () -> Boolean = { false }
+
     fun current(): SplitMode = when {
         state.vendorUsable -> SplitMode.Vendor
         dReady() -> SplitMode.AppPair

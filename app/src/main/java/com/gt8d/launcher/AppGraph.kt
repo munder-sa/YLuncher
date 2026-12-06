@@ -60,6 +60,9 @@ import com.gt8d.launcher.sets.SetRunner
 import com.gt8d.launcher.sets.SetRunnerDeps
 import com.gt8d.launcher.split.AndroidActivityLauncher
 import com.gt8d.launcher.split.FileSplitModeStore
+import com.gt8d.launcher.split.BroadcastDirectSplitClient
+import com.gt8d.launcher.split.DirectSplitClient
+import com.gt8d.launcher.split.DirectSplitRunner
 import com.gt8d.launcher.split.SplitModeSelector
 import com.gt8d.launcher.split.VendorBridge
 import com.gt8d.launcher.split.VendorSplitLauncher
@@ -242,11 +245,13 @@ object AppGraph {
         VendorBridge(AndroidActivityLauncher(app))
     }
 
+    private val directSplitClient: DirectSplitClient by lazy { BroadcastDirectSplitClient(app) }
+
     val selector: SplitModeSelector by lazy {
         SplitModeSelector(
             store = FileSplitModeStore(File(app.filesDir, "split_mode.json")),
             dReady = { false },
-        )
+        ).also { it.directAvailable = { directSplitClient.isAvailable() } }
     }
 
     val watcher: ForegroundWatcher by lazy {
@@ -292,6 +297,11 @@ object AppGraph {
                     app.packageManager::hasLauncherActivity,
                 ),
                 pip = AndroidPipDetector,
+                direct = DirectSplitRunner(
+                    directSplitClient, scheduler,
+                    launchComponent = { app.packageManager.getLaunchIntentForPackage(it)?.component?.flattenToString() },
+                    isInstalled = apps::isInstalled,
+                ),
                 watcher = watcher,
                 warm = warm,
                 stockLauncherWarmup = StockLauncherWarmup(

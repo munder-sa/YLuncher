@@ -1,0 +1,129 @@
+package com.gt8d.launcher.split
+
+import com.gt8d.launcher.config.SplitRatio
+import com.gt8d.launcher.time.FakeScheduler
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DirectSplitRunnerTest {
+    private class FakeClient(var sendOk: Boolean = true) : DirectSplitClient {
+        val scripts = mutableListOf<String>()
+        override fun isAvailable() = true
+        override fun send(script: String): Boolean { scripts.add(script); return sendOk }
+        fun lastId() = Regex("--es id (\\S+)").find(scripts.last())!!.groupValues[1]
+    }
+
+    private val sched = FakeScheduler()
+    private val client = FakeClient()
+    private val done = mutableListOf<DirectOutcome>()
+    private var installed = setOf(DirectSplitScript.LAUNCHER3_PKG)
+    private var components: (String) -> String? = { "$it/.Main" }
+
+    private fun runner() = DirectSplitRunner(client, sched, { components(it) }, { it in installed })
+    private fun start(left: String = "com.a", right: String = "com.b") =
+        runner().run(left, right, SplitRatio.R5_5) { done.add(it) }
+
+    private fun reply(outcome: DirectSplitOutcome) =
+        DirectSplitPending.deliver(client.lastId(), DirectSplitResult(outcome, "x", 960))
+
+    private fun isRecents(script: String) = script.contains("RecentsActivity")
+
+    @Test fun r_ok_is_success_and_runs_once() {
+        start()
+        assertEquals(1, client.scripts.size)
+        assertTrue(isRecents(client.scripts[0]))
+        reply(DirectSplitOutcome.Ok)
+        assertEquals(listOf(DirectOutcome.Ok), done)
+        sched.advanceBy(60_000)
+        assertEquals(1, client.scripts.size)
+    }
+
+    @Test fun r_not_run_goes_to_s_then_vendor() {
+        start()
+        reply(DirectSplitOutcome.NotRun)
+        assertEquals(2, client.scripts.size)
+        assertTrue(!isRecents(client.scripts[1]) && client.scripts[1].contains("switchSplitPosition"))
+        assertTrue(done.isEmpty())
+        reply(DirectSplitOutcome.NotRun)
+        assertEquals(listOf(DirectOutcome.NotRun), done)
+        assertEquals(2, client.scripts.size)
+    }
+
+    @Test fun s_ok_after_r_not_run_is_success() {
+        start()
+        reply(DirectSplitOutcome.NotRun)
+        reply(DirectSplitOutcome.Ok)
+        assertEquals(listOf(DirectOutcome.Ok), done)
+    }
+
+    @Test fun fail_never_starts_another_method() {
+        start()
+        reply(DirectSplitOutcome.Fail)
+        assertEquals(listOf(DirectOutcome.Fail), done)
+        assertEquals(1, client.scripts.size)
+        sched.advanceBy(60_000)
+        assertEquals(1, client.scripts.size)
+        assertEquals(1, done.size)
+    }
+
+    @Test fun s_fail_does_not_go_to_vendor() {
+        start()
+        reply(DirectSplitOutcome.NotRun)
+        reply(DirectSplitOutcome.Fail)
+        assertEquals(listOf(DirectOutcome.Fail), done)
+    }
+
+    @Test fun r_deadline_12s_is_fail_and_late_result_ignored() {
+        start()
+        val id = client.lastId()
+        sched.advanceBy(11_999)
+        assertTrue(done.isEmpty())
+        sched.advanceBy(1)
+        assertEquals(listOf(DirectOutcome.Fail), done)
+        assertEquals(false, DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960)))
+        assertEquals(1, client.scripts.size)
+    }
+
+    @Test fun s_deadline_is_15s_from_its_own_send() {
+        start()
+        sched.advanceBy(5_000)
+        reply(DirectSplitOutcome.NotRun)
+        sched.advanceBy(14_999)
+        assertTrue(done.isEmpty())
+        sched.advanceBy(1)
+        assertEquals(listOf(DirectOutcome.Fail), done)
+    }
+
+    @Test fun cancel_drops_result_and_timer() {
+        val handle = start()
+        val id = client.lastId()
+        handle.cancel()
+        assertEquals(false, DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960)))
+        sched.advanceBy(60_000)
+        assertTrue(done.isEmpty())
+    }
+
+    @Test fun no_launcher_component_is_not_run_without_sending() {
+        components = { if (it == "com.a") null else "$it/.Main" }
+        start()
+        assertEquals(0, client.scripts.size)
+        assertEquals(listOf(DirectOutcome.NotRun), done)
+    }
+
+    @Test fun own_package_and_missing_launcher3_use_s() {
+        start(left = "com.gt8d.launcher.panel")
+        assertTrue(!isRecents(client.scripts.last()))
+        client.scripts.clear()
+        installed = emptySet()
+        start()
+        assertTrue(!isRecents(client.scripts.last()))
+    }
+
+    @Test fun send_failure_is_not_run() {
+        client.sendOk = false
+        start()
+        assertEquals(2, client.scripts.size)
+        assertEquals(listOf(DirectOutcome.NotRun), done)
+    }
+}

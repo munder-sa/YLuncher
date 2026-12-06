@@ -14,6 +14,21 @@ object DirectSplitScript {
     const val DIVIDER_FRAME_OFFSET = 28  // 実測: 仕切りの窓の frame 左端 = 左の幅 - 28
     const val RESULT_RECEIVER = "com.gt8d.launcher/.split.DirectSplitResultReceiver"
 
+    // 純正 RecentsActivity 経路(R)。値はすべて実機(GT8D)で確認したもの。
+    const val LAUNCHER3_PKG = "com.android.launcher3"                                              // 純正ランチャー
+    const val RECENTS_COMPONENT = "$LAUNCHER3_PKG/com.android.quickstep.RecentsActivity"           // R の入口(非 exported・uid 1000 から起動可)
+    const val RECENTS_FLAGS = "0x10008000"                                                         // NEW_TASK|CLEAR_TASK。無いと前回の依頼が再実行される
+    const val RECENTS_EXTRA_LEFT = "setting_key_split_screen_l"
+    const val RECENTS_EXTRA_RIGHT = "setting_key_split_screen_r"
+    const val RECENTS_WAIT_TICKS = 80                                                              // 0.1 秒 × 80 = 8 秒。冷えた Chrome で 4.2 秒
+    const val RECENTS_DEADLINE_MS = 12_000L                                                        // Kotlin 側の期限(R)。8 秒 + 待ち状態のおさまり
+    const val SWAP_DEADLINE_MS = 15_000L                                                           // Kotlin 側の期限(S)。1回あたり約 6 秒の 2 倍強
+
+    // 幕の安全タイマー(Direct 用): R の期限 + S の期限 + 余裕 1 秒
+    const val DIRECT_CURTAIN_SAFETY_MS = RECENTS_DEADLINE_MS + SWAP_DEADLINE_MS + 1000L
+
+    private val SAFE_PKG = Regex("[A-Za-z0-9._]+")
+
     private val SAFE_COMPONENT = Regex("[A-Za-z0-9._\$/]+")
     private val SAFE_ID = Regex("[A-Za-z0-9-]+")
 
@@ -61,7 +76,27 @@ object DirectSplitScript {
             .trim()
     }
 
-    private val TEMPLATE = """
+    /** R: 純正の RecentsActivity に左右のパッケージを渡す。パッケージ名だけ(Activity なし)。許可外の文字があれば null。 */
+    fun buildRecents(leftPkg: String, rightPkg: String, ratio: SplitRatio, requestId: String): String? {
+        if (!SAFE_ID.matches(requestId)) return null
+        if (!SAFE_PKG.matches(leftPkg) || !SAFE_PKG.matches(rightPkg)) return null
+        val t = targetLeftWidth(ratio)
+        return (HELPERS + RECENTS_BODY)
+            .replace("{RECV}", RESULT_RECEIVER)
+            .replace("{ID}", requestId)
+            .replace("{LP}", leftPkg).replace("{RP}", rightPkg)
+            .replace("{FULL}", "\\[0,0\\]\\[$SCREEN_W,$SCREEN_H\\]")
+            .replace("{T}", t.toString())
+            .replace("{D}", (t - DIVIDER_FRAME_OFFSET).toString())
+            .replace("{ORIG}", ratio.vendorValue)
+            .replace("{RECENTS}", RECENTS_COMPONENT).replace("{FLAGS}", RECENTS_FLAGS)
+            .replace("{XL}", RECENTS_EXTRA_LEFT).replace("{XR}", RECENTS_EXTRA_RIGHT)
+            .replace("{TICKS}", RECENTS_WAIT_TICKS.toString())
+            .replace('§', '$')
+            .trim()
+    }
+
+    private val HELPERS = """
 ws(){ dumpsys activity service com.android.systemui/.SystemUIService WMShell "§@"; }
 rep(){ setprop persist.splitscreen.percent "{ORIG}"; am broadcast -n {RECV} --es id {ID} --es result "§1" --es reason "§2" --ei left "§3" >/dev/null 2>&1; }
 row(){ am stack list | grep -E "taskId=[0-9]+: §1/" | head -1; }
@@ -72,6 +107,9 @@ lw(){ am stack list | grep -E "taskId=.*visible=true" | grep -E "bounds=\[0,0\]"
 lpk(){ am stack list | grep -E "taskId=.*visible=true" | grep -E "bounds=\[0,0\]" | grep -vE "1920,954\]" | head -1 | sed -E 's/.*: ([^/]+)\/.*/\1/'; }
 idle(){ id_d=§(ws | grep -A1 -E "Pending Transitions:|Ready-during-sync Transitions:|Track #"); [ "§(echo "§id_d" | grep -c ' none§')" -ge 2 ] || return 1; echo "§id_d" | grep "active=" | grep -vq "active=null" && return 1; [ "§(dumpsys SurfaceFlinger --list | grep -c ScreenshotUtils)" = "0" ]; }
 waitidle(){ wi_n=0; wi_ok=0; while [ §wi_n -lt 60 ]; do if idle; then wi_ok=§((wi_ok+1)); [ §wi_ok -ge 2 ] && return 0; else wi_ok=0; fi; sleep 0.1; wi_n=§((wi_n+1)); done; return 1; }
+"""
+
+    private val TEMPLATE = HELPERS + """
 P0=§(pidof com.android.systemui)
 for ex_t in §(am stack list | grep -E "taskId=.*visible=true" | grep -v "{FULL}" | sed -E 's/.*taskId=([0-9]+).*/\1/' | head -1); do ws splitscreen exitSplitScreen §ex_t >/dev/null 2>&1; waitidle || { rep not_run exit_not_idle 0; exit 0; }; sleep 0.5; done
 setprop persist.splitscreen.percent "{RVP}"
@@ -98,6 +136,22 @@ w=§(lw)
 [ "§w" = "{T}" ] || { rep fail left_width_mismatch "§{w:-0}"; exit 0; }
 [ "§(dv)" = "{D}" ] || { rep fail divider_mismatch "§w"; exit 0; }
 [ "§(lpk)" = "{LP}" ] || { rep fail left_package_mismatch "§w"; exit 0; }
+rep ok done "§w"
+"""
+
+    // 分割中でも解除しない(純正が組み替える)。比率は純正と同じ vendorValue(逆向きにしない)。
+    private val RECENTS_BODY = """
+P0=§(pidof com.android.systemui)
+setprop persist.splitscreen.percent "{ORIG}"
+out=§(am start -f {FLAGS} -n {RECENTS} --es {XL} {LP} --es {XR} {RP} 2>&1); case "§out" in *Error*|*Exception*) rep not_run recents_start_error 0; exit 0;; esac
+rc_ok=0; rc_n=0
+while [ §rc_n -lt {TICKS} ]; do if row {LP} | grep -q "bounds=\[0,0\]\[{T}," && row {RP} | grep -q "visible=true"; then rc_ok=1; break; fi; sleep 0.1; rc_n=§((rc_n+1)); done
+[ §rc_ok = 1 ] || { rep fail recents_timeout "§(lw)"; exit 0; }
+waitidle || { rep fail idle_timeout_recents "§(lw)"; exit 0; }
+w=§(lw)
+[ "§(pidof com.android.systemui)" = "§P0" ] || { rep fail sysui_restarted "§{w:-0}"; exit 0; }
+[ "§w" = "{T}" ] || { rep fail left_width_mismatch "§{w:-0}"; exit 0; }
+[ "§(dv)" = "{D}" ] || { rep fail divider_mismatch "§w"; exit 0; }
 rep ok done "§w"
 """
 }

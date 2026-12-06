@@ -18,6 +18,11 @@ class CurtainControllerTest {
         c.showPreparing(sampleTarget()); s.advanceBy(5499); assertTrue(c.isShowing)
         s.advanceBy(1); assertEquals(listOf(HideReason.Safety), v.hiddenReasons)
     }
+    @Test fun preparing_customSafetyMs_holdsUntilThatTime() {
+        val s = FakeScheduler(); val v = FakeCurtainView(); val c = CurtainController(s, v)
+        c.showPreparing(sampleTarget(), 28_000L); s.advanceBy(27_999); assertTrue(c.isShowing)
+        s.advanceBy(1); assertEquals(listOf(HideReason.Safety), v.hiddenReasons)
+    }
     @Test fun beginWaiting_startsSafetyFromTransition() {
         val s = FakeScheduler(); val v = FakeCurtainView(); val c = CurtainController(s, v)
         c.showPreparing(sampleTarget()); s.advanceBy(1500); c.beginWaiting(800, true)

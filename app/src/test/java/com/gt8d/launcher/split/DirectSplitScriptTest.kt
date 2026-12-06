@@ -84,4 +84,42 @@ class DirectSplitScriptTest {
     @Test fun dollar_in_class_is_allowed() {
         assertTrue(DirectSplitScript.build("com.a/com.a.Main\$Inner", r, SplitRatio.R5_5, "id") != null)
     }
+
+    @Test fun recents_values_per_ratio_and_restore_before_report() {
+        for ((ratio, t) in listOf(SplitRatio.R4_6 to 768, SplitRatio.R6_4 to 1152, SplitRatio.R5_5 to 960, SplitRatio.R3_7 to 576, SplitRatio.R7_3 to 1344)) {
+            val s = DirectSplitScript.buildRecents("com.a", "com.b", ratio, "id-1")!!
+            // R は逆向きにしない: 比率は vendorValue のまま
+            assertTrue(s.contains("setprop persist.splitscreen.percent \"${ratio.vendorValue}\""))
+            assertTrue(!s.contains("\"${DirectSplitScript.reversePercent(ratio)}\""))
+            assertTrue(s.contains("bounds=\\[0,0\\]\\[$t,"))
+            assertTrue(s.contains("\"\$w\" = \"$t\""))
+            assertTrue(s.contains("\"\$(dv)\" = \"${t - 28}\""))
+        }
+    }
+
+    @Test fun recents_command_flags_extras_and_no_unsplit() {
+        val s = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
+        assertTrue(s.contains(
+            "am start -f 0x10008000 -n com.android.launcher3/com.android.quickstep.RecentsActivity " +
+                "--es setting_key_split_screen_l com.a --es setting_key_split_screen_r com.b",
+        ))
+        assertTrue(!s.contains("exitSplitScreen") && !s.contains("switchSplitPosition") && !s.contains("moveToSideStage"))
+        assertTrue(s.contains("rep not_run recents_start_error 0"))
+        assertTrue(s.contains("rep fail recents_timeout") && s.contains("rep fail idle_timeout_recents"))
+        assertTrue(s.contains("-lt 80 ]"))
+        assertTrue(s.contains("am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id id-1"))
+        // 報告(rep)は prop を戻してから送る
+        val repDef = s.indexOf("rep(){ setprop persist.splitscreen.percent \"2:3\"; am broadcast")
+        assertTrue(repDef >= 0)
+        assertTrue(s.indexOf("rep ok done") > s.indexOf("waitidle ||"))
+        assertEquals(0, s.count { it == '§' })
+    }
+
+    @Test fun recents_invalid_names_return_null() {
+        for (bad in listOf("com.a;reboot", "com.a b", "com.a/.Main", "\$(id)", "")) {
+            assertNull(bad, DirectSplitScript.buildRecents(bad, "com.b", SplitRatio.R5_5, "id"))
+            assertNull(bad, DirectSplitScript.buildRecents("com.a", bad, SplitRatio.R5_5, "id"))
+        }
+        assertNull(DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R5_5, "id;x"))
+    }
 }

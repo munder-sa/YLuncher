@@ -1,0 +1,70 @@
+package com.gt8d.launcher.split
+
+import com.gt8d.launcher.apps.OwnPackages
+import com.gt8d.launcher.config.SplitRatio
+import com.gt8d.launcher.time.Cancellable
+import com.gt8d.launcher.time.Scheduler
+
+/** NotRun は「何も動かさなかった」= 次の方式(Vendor)へ回してよい。Fail(期限切れを含む)は回さない(分割の二重実行を防ぐ)。 */
+enum class DirectOutcome { Ok, Fail, NotRun }
+
+/** 直接分割を R → S の順に試す。not_run のときだけ次へ進み、fail と期限切れでは止まる。 */
+class DirectSplitRunner(
+    private val client: DirectSplitClient,
+    private val scheduler: Scheduler,
+    private val launchComponent: (String) -> String?,   // "パッケージ/クラス"(LAUNCHER の Activity)
+    private val isInstalled: (String) -> Boolean,
+) {
+    /** onDone は1回だけ(同期で呼ぶこともある)。戻り値の cancel() 後は呼ばれず、遅れて届く結果も捨てる。 */
+    fun run(left: String, right: String, ratio: SplitRatio, onDone: (DirectOutcome) -> Unit): Cancellable {
+        val lc = launchComponent(left)
+        val rc = launchComponent(right)
+        // R は LAUNCHER の入口が無い組と、専用 Activity で開く自前パネルを渡すと純正ランチャーが落ちる/開けない
+        val recentsOk = lc != null && rc != null && !OwnPackages.isOwn(left) && !OwnPackages.isOwn(right) &&
+            isInstalled(DirectSplitScript.LAUNCHER3_PKG)
+        var done = false
+        var timer: Cancellable? = null
+        var pendingId: String? = null
+
+        fun finish(o: DirectOutcome) {
+            if (done) return
+            done = true
+            timer?.cancel()
+            pendingId?.let(DirectSplitPending::cancel)
+            onDone(o)
+        }
+
+        fun attempt(recents: Boolean) {
+            fun next() { if (recents) attempt(false) else finish(DirectOutcome.NotRun) }
+            val id = DirectSplitPending.register { r ->
+                if (done) return@register
+                timer?.cancel()
+                when (r.outcome) {
+                    DirectSplitOutcome.Ok -> finish(DirectOutcome.Ok)
+                    DirectSplitOutcome.Fail -> finish(DirectOutcome.Fail)
+                    DirectSplitOutcome.NotRun -> next()
+                }
+            }
+            pendingId = id
+            val script = if (recents) DirectSplitScript.buildRecents(left, right, ratio, id)
+            else if (lc != null && rc != null) DirectSplitScript.build(lc, rc, ratio, id) else null
+            if (script == null || !client.send(script)) {
+                DirectSplitPending.cancel(id)
+                next()
+                return
+            }
+            timer = scheduler.schedule(if (recents) DirectSplitScript.RECENTS_DEADLINE_MS else DirectSplitScript.SWAP_DEADLINE_MS) {
+                finish(DirectOutcome.Fail)
+            }
+        }
+
+        attempt(recentsOk)
+        return Cancellable {
+            if (!done) {
+                done = true
+                timer?.cancel()
+                pendingId?.let(DirectSplitPending::cancel)
+            }
+        }
+    }
+}
