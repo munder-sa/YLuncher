@@ -30,7 +30,7 @@ adb.exe devices
 
 - 出力: 本体 `app/build/outputs/apk/release/app-release.apk`、中継 `panelhost/build/outputs/apk/release/panelhost-release.apk`。
 - 署名: `keystore.properties`(Git に含めない)が無い場合は debug の署名鍵で署名される。本体と中継は**同じ鍵**で署名する。鍵が変わると上書きできない。
-- 版: 本体と中継の `versionCode` / `versionName` は常にそろえる(`app/build.gradle.kts`、`panelhost/build.gradle.kts`)。実機確認用は `<次の版>-betaN` とする。
+- 版: 本体と中継の `versionCode` / `versionName` は、ルートの `gradle.properties` の `ylVersionCode` / `ylVersionName` の1か所で決まる(両方に効く)。実機確認用は `<次の版>-betaN` とする。
 - 場面テスト(§8)には debug 版(`~/tools/gradle-run.sh assembleDebug`)が要る。
 
 ## 3. インストール・更新

@@ -12,12 +12,13 @@
 ## 今の状態(2026-12-06 時点)
 
 - **担当: Claude**(2026-11-06 に Codex 暫定司令塔から受領。記録の「Claude が司令塔を受領」)。Codex は実装・相談担当。
-- **正式版: v2.3.12(版87、2026-12-02)**。main に push、GitHub Release を公開、GT8D に導入済み(base.apk の SHA-256 が公開物と一致)。リリースのコミットは `2ee43b8`。
+- **正式版: v2.3.12(版87、2026-12-02)**。2026-12-06 にリファクタ第1弾(Task 289・290)を main に取り込み(未 push)、**2.3.13-beta1(版88)を GT8D に導入、実機確認待ち**。main に push、GitHub Release を公開、GT8D に導入済み(base.apk の SHA-256 が公開物と一致)。リリースのコミットは `2ee43b8`。
 - **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは接続のたびに IP・ポートが変わるので、その都度確かめる(2026-12-02 は 192.168.137.200:37091)。
 - **自宅の回線**: PC のホットスポット経由では一部の宛先がつながらないことがある(2026-11-29 の天気の節)。通信の失敗は、先にスマホのテザリング(5G)で再現するか確かめる。
 
 ### 未解決と次の一手(2026-12-06 時点)
 
+0. 2.3.13-beta1 の実機確認(ユーザー): セットを開く→再起動→3秒後に同じセットが自動で開くか、開く途中の取消でホームに留まるか、設定のリンク・パネル/ドックのボタン。新しい adb ポートで logcat の `Boot` を確認。通れば正式版 v2.3.13。リファクタ第2弾の候補は下の記録の節。
 1. 次の実車確認(2026-12-02 に決めた2つ): ① v2.3.11 のドックが「アプリ一覧」まで収まるか・端の帯の縦なぞりで車側へ切り替わるか・天気が 5G で出るか ② C: Drive Mode Launcher の分割とフリードライブ。詳細は「実車確認の結果 (2026-11-28)」の節。
 2. 雨のときの新しい雨予報の文言を実機で見る(雨の日に)。
 3. aameta の常駐化(watch から FIFO で指示を流す)。実車確認の後。
@@ -32,6 +33,14 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## リファクタ第1弾 2.3.13-beta1 (2026-12-06、**main に取り込み・未 push・実機確認待ち**)
+- Codex に3観点(構造/重複/テスト・性能)で相談(`codex-ask`)。全面作り直しはせず、挙動を変えない小さな整理を順に。やらない: SetRunner の一括書き換え、app と panelhost の統合、HTTP/キャッシュの共通基盤、spike の一括削除、forkEvery の解除。
+- Task 289(`4b599b4`): `positionAt(SessionSnapshot)` を `toNowPlaying().positionAt` に一本化 / 版を `gradle.properties` の `ylVersionCode`・`ylVersionName` に集約 / OkHttp 3依存をバージョンカタログへ / SetRunner の `lastSetIndex` 保存を `currentIndex` の setter に集約(5か所削除) / `DailyButton` 削除 / リンク設定のブラウザ照会を1回に。対象パッケージのテスト 796 件成功。
+- Task 290(`f9017fc`、worktree): `BootSequence.goHome` が `timedOut` を受け取り、`AppGraph` の `"boot_timeout"` 文字列判定を廃止。boot テスト 23 件成功(1件追加)。
+- 全テスト: 4,673 件中 1 件失敗(`PanelVisibilityTest.panelPositionAndMediaCollection_stopThenSyncLatestWhileOnlyStarted`、既知のタイミング依存)。同クラス `--rerun` で成功。`assembleRelease` 両方成功。
+- 実機: ワイヤレス adb 192.168.137.200:43257 で両 APK を導入、2.3.13-beta1 / 88。ユーザー補助・通知アクセスは導入前と同じ。ホームの表示とクラッシュなしを確認。起動の自動オープンは再起動が要るのでユーザー確認待ち。
+- 第2弾の候補(Codex 案・未検証): SetRunner の取消後ホーム復帰監視の分離、EdgeStripService の帯ごとの状態、PanelEnvironment の無線監視の分離、AppCatalog の一覧取得の一本化、ListsScreen の不要な無線監視とアイコン取得、LyricWindowTest の 14 件を JUnit へ、PanelVisibilityTest の切り分け。
 
 ## 雨予報の文言 v2.3.12 (2026-12-02、**正式版(版87)・main に push・GitHub Release**)
 - ユーザー指定の文言に変更(Task 288、`5d6115c`): `N分後に雨がふります` / `あとN分で雨がやみます` / `1時間以上ふり続けます`。「雨の予報なし」は据え置き。
