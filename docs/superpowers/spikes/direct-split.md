@@ -53,3 +53,13 @@
 - まとめたバイナリを `cat` で書く: 移動の間隔が1コマより短いと、2つの移動がまとめられてドラッグにならない。間隔 40ms で 2/3、25ms で 1/3。不安定。
 - 短い `input swipe 960→760`(60ms・120ms): ドラッグにならない(0/4)。
 - 残る案: 幕(YLuncher の覆い)の裏で直す、または常駐の補助プロセス(app_process)でイベントを正確な間隔で送る。
+
+### 生成シェル(Task 292)の実機試験と、SystemUI が落ちた件(2026-12-07 0:25〜0:33)
+- 幅が目標になった直後のタッチは効かない。0.3 秒待つと直る(2:3、3:2)。つまみの位置は `dumpsys input` の `Embedded{StageCoordinatorSplitDivider}`(displayId=0)の `frame` 左端で読める(= 位置 − 28)。1:1 の実際の幅は 960。
+- 位置を指定するシェル命令はない(`WMShell help`: splitscreen は5命令だけ)。
+- **3:7(576)へタッチで動かして離すと、分割が閉じた**(`flingDividePosition from=576 to=-15` → `onSnappedToDismiss`)。端の比率は、動かせる範囲の境目にあるらしい。
+- **SystemUI が落ちた(3回)**:
+  - `DividerView.onTouch` の NullPointerException(`VelocityTracker.addMovement` が null)。分割が閉じた後の後始末の途中で、タッチを送ったとき。
+  - `StageCoordinator.startPendingAnimation` → `SplitScreenTransitions.onFinish` の中。分割を作った 0.3 秒後に `switchSplitPosition` を送ったとき(enter の途中)。
+- 端の比率で内側に動かすと、幅もつまみも正しい位置に出ることがあった。ただし、タップとして扱われてドラッグの起点が直っていない可能性がある(未確認)。
+- 結論: タッチでも入れ替えでも、**SystemUI の遷移やドラッグが終わっていないときに次の操作を送ると落ちる**。安全な条件(遷移が終わったことの判定、動かせる範囲)を調べてから、方式を決める。

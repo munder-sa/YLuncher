@@ -134,6 +134,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- 送り手は system uid のシェル(メーカーの ACTION_EXECUTE_SH 経由)。要求 ID の一致で守る -->
+        <receiver
+            android:name=".split.DirectSplitResultReceiver"
+            android:exported="true" />
+
     </application>
 
 </manifest>
