@@ -136,3 +136,12 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 実機: 冷えたパネルの組を開いて 1 秒後にホームボタン → R の待ちが 8 秒で切れて `rep fail recents_timeout "$(lw)"` に進んだが、ホームが前なので `lw` が空になり、`am broadcast ... --ei left ""` が数値でないため失敗して結果が届かず、Kotlin は 25 秒の期限まで待った。
 - `rep` の中で左の幅を `"${3:-0}"`(シェルでは § の書き方で)にする(空なら 0)。どの呼び出しから来ても数値になるように1か所で。
 - DirectSplitScriptTest に、rep が空の幅を 0 にすることの確認を足す(文字列の確認でよい)。
+
+## 追加10(2026-12-08、司令塔): 一番下が別のパッケージになったタスクを、R の前に消す
+Codex の調査(純正 launcher3 の dexdump): `SplitScreenManager` は `getTasks(20,false)` を走査し、**`baseActivity`(タスクの一番下の Activity)のパッケージ**が左右の指定と一致する最初のタスクを使う。見つからない側は `getLaunchIntentForPackage` で起動し(1.8 秒刻み)、HOME を送ってから再検索、片方でも無ければ `---launchTasks one task is null` で諦める。
+実機: パネル中継(`com.gt8d.launcher.panel`)が強制停止される(更新のインストールを含む)と、パネルのタスクの一番下の `PanelHostActivity` だけが消え、一番下が本体の `com.gt8d.launcher/.ui.panel.PanelActivity` になる(`dumpsys activity activities` の `Hist  #0`)。その後は launcher3 がパネルを起動しても同じ壊れたタスクが前に出るだけで見つからず、R が毎回 `recents_timeout` になる。壊れたタスクを `am stack remove <taskId>` で消すと、次から ok(冷えた YouTube でも 5〜7 秒)。
+- R のスクリプト(`RECENTS_BODY`)で、ロックを取った後・`waitidle` の前に、左右それぞれのパッケージについて: `am stack list` でそのパッケージの行(`taskId=N: <pkg>/`)のタスクを全部拾い、`dumpsys activity activities` でそのタスク(`t<N>}`)の `Hist  #0` の Activity のパッケージを読み、指定のパッケージと違えば `am stack remove <N>`(1つでも消したら、その後の `waitidle` はそのまま使う)。`DiagLog` は不要(スクリプト側)。
+- `dumpsys activity activities` は1回だけ取ってシェル変数に入れて使う(重い)。
+- 文字列への埋め込みは既存の安全な値(パッケージ名)だけ。
+- DirectSplitScriptTest に、R のスクリプトに上の処理(`Hist  #0`・`am stack remove`)が入ることの確認を足す。
+- S と Kotlin 側は変えない。版は司令塔が管理(触らない)。
