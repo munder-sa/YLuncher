@@ -81,3 +81,15 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 - 分割中かどうかは `ws | grep -q "isSplitActive=true"` で見る(WMShell の dump に出る。実機で確認)。分割中なら、`am stack list` の全タスク(visible を問わない)から `bounds=[0,0][1920,954]` でも `[0,0][0,0]` でもない最初の taskId を選んで `exitSplitScreen` → `waitidle` → もう一度 `isSplitActive=false` を確かめる(まだ真なら `not_run split_still_active`)。
 - 両方が全画面で揃ったあと、`moveToSideStage` の前に `waitidle`(だめなら `not_run idle_timeout_before_split`)。
 - テストを合わせる。
+
+## 追加4(2026-12-07、司令塔): SystemUI を落とさない守り(ユーザー合意)
+1. **S: 命令の直前に、WMShell がそのタスクを知っているか確かめる。** `moveToSideStage <R>` の直前(waitidle の後)に `ws | grep -qE "task=<R> listener="`(WMShell の dump の ShellTaskOrganizer の行。例 `#8 task=4936 listener=...`。数字の後ろが空白であることを確かめ、4933 が 49330 に当たらないように)。無ければ `not_run task_unknown_to_shell`。
+2. **R・S とも、同時に1本だけ走らせる(ロック)。**
+   - ロックは `mkdir /data/system/yl_split.lock`(定数。uid 1000 が書ける場所。mkdir は原子的)。中に自分の pid を書く(`echo §§ > .../pid`)。終わるときは必ず消す(`trap` で EXIT・INT・TERM。`rep` の後も)。
+   - 取れなかったら: 中の pid のプロセスが生きていれば `kill` して(取り消された古い依頼の残り。Kotlin 側は同時に1つしか依頼しないので、残っているのは古いものだけ)、最大 1 秒待って消えたらロックを取り直す。pid が死んでいる・読めないなら古いロックとして消して取り直す。取り直せなければ `fail busy`(not_run にしない。次の方式が重なって走らないように)。
+   - ロックを取った後、前の依頼が途中で止まったかもしれないので、S は今の流れどおり分割中なら解除から始める(追加3)。R は `waitidle` を1回してから始める(だめなら `not_run idle_timeout_start`)。
+3. **SystemUI が落ちたら、その方式を自動で止める。**
+   - スクリプト: `rep` の中で、結果が ok 以外かつ SystemUI の pid が P0 と違えば、結果を `fail`・理由を `sysui_restarted` に置き換える(どの失敗の道でも、落ちたことが分かるように)。P0 はスクリプトの最初に記録する(R・S とも)。
+   - Kotlin: 理由が `sysui_restarted` の結果を受けたら、その方式(R か S)を、YLuncher のプロセスが生きている間は使わない(メモリ上の印でよい。保存しない)。R が止まれば最初から S、S も止まれば Direct を使わず既存の Vendor の流れ。`DiagLog` に1行出す。
+4. **パネルホストは R を使う。** `DirectSplitRunner` の R の条件から、`OwnPackages.PANEL_HOST` を外す(パネルホストには LAUNCHER の Activity `PanelHostActivity` が1つだけある)。YLuncher 本体(`OwnPackages.MAIN`)は今までどおり R に渡さない。
+- テスト: 1〜3 のスクリプト文字列(task の確認・ロック・trap・rep の置き換え)、3 の Kotlin(sysui_restarted で R が止まり次から S、S も止まれば Vendor)、4(パネルホストの組が R になる)。

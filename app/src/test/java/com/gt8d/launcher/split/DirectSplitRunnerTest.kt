@@ -111,13 +111,43 @@ class DirectSplitRunnerTest {
         assertEquals(listOf(DirectOutcome.NotRun), done)
     }
 
-    @Test fun own_package_and_missing_launcher3_use_s() {
-        start(left = "com.gt8d.launcher.panel")
+    @Test fun main_package_and_missing_launcher3_use_s_but_panel_host_uses_r() {
+        start(left = "com.gt8d.launcher")
         assertTrue(!isRecents(client.scripts.last()))
+        client.scripts.clear()
+        start(left = "com.gt8d.launcher.panel")
+        assertTrue(isRecents(client.scripts.last()))
         client.scripts.clear()
         installed = emptySet()
         start()
         assertTrue(!isRecents(client.scripts.last()))
+    }
+
+    private fun failSysui() = DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.Fail, "sysui_restarted", 0))
+
+    @Test fun sysui_restarted_stops_r_then_s_then_not_run() {
+        val r = runner()
+        r.run("com.a", "com.b", SplitRatio.R5_5) { done.add(it) }
+        assertTrue(isRecents(client.scripts.last()))
+        failSysui()
+        assertEquals(listOf(DirectOutcome.Fail), done)
+        // 次の依頼は R を飛ばして S から
+        r.run("com.a", "com.b", SplitRatio.R5_5) { done.add(it) }
+        assertEquals(2, client.scripts.size)
+        assertTrue(!isRecents(client.scripts.last()))
+        failSysui()
+        // R も S も止まった: 何も送らず NotRun(Vendor へ)
+        r.run("com.a", "com.b", SplitRatio.R5_5) { done.add(it) }
+        assertEquals(2, client.scripts.size)
+        assertEquals(listOf(DirectOutcome.Fail, DirectOutcome.Fail, DirectOutcome.NotRun), done)
+    }
+
+    @Test fun other_fail_reason_does_not_stop_method() {
+        val r = runner()
+        r.run("com.a", "com.b", SplitRatio.R5_5) { done.add(it) }
+        DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.Fail, "recents_timeout", 0))
+        r.run("com.a", "com.b", SplitRatio.R5_5) { done.add(it) }
+        assertTrue(isRecents(client.scripts.last()))
     }
 
     @Test fun send_failure_is_not_run() {

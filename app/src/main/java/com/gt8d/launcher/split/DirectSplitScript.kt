@@ -27,6 +27,9 @@ object DirectSplitScript {
     // 幕の安全タイマー(Direct 用): R の期限 + S の期限 + 余裕 1 秒
     const val DIRECT_CURTAIN_SAFETY_MS = RECENTS_DEADLINE_MS + SWAP_DEADLINE_MS + 1000L
 
+    // 同時に1本だけ走らせるロック。mkdir は原子的、uid 1000 が書ける場所
+    const val LOCK_DIR = "/data/system/yl_split.lock"
+
     private val SAFE_PKG = Regex("[A-Za-z0-9._]+")
 
     private val SAFE_COMPONENT = Regex("[A-Za-z0-9._\$/]+")
@@ -62,7 +65,7 @@ object DirectSplitScript {
         val t = targetLeftWidth(ratio)
         // シェルの '$' は '§' で書いて最後に戻す(Kotlin の文字列補間とぶつけないため)
         return TEMPLATE
-            .replace("{RECV}", RESULT_RECEIVER)
+            .replace("{RECV}", RESULT_RECEIVER).replace("{LOCK}", LOCK_DIR)
             .replace("{ID}", requestId)
             .replace("{LC}", left).replace("{RC}", right)
             .replace("{LP}", left.substringBefore('/')).replace("{RP}", right.substringBefore('/'))
@@ -82,7 +85,7 @@ object DirectSplitScript {
         if (!SAFE_PKG.matches(leftPkg) || !SAFE_PKG.matches(rightPkg)) return null
         val t = targetLeftWidth(ratio)
         return (HELPERS + RECENTS_BODY)
-            .replace("{RECV}", RESULT_RECEIVER)
+            .replace("{RECV}", RESULT_RECEIVER).replace("{LOCK}", LOCK_DIR)
             .replace("{ID}", requestId)
             .replace("{LP}", leftPkg).replace("{RP}", rightPkg)
             .replace("{FULL}", "\\[0,0\\]\\[$SCREEN_W,$SCREEN_H\\]")
@@ -98,7 +101,12 @@ object DirectSplitScript {
 
     private val HELPERS = """
 ws(){ dumpsys activity service com.android.systemui/.SystemUIService WMShell "§@"; }
-rep(){ setprop persist.splitscreen.percent "{ORIG}"; am broadcast -n {RECV} --es id {ID} --es result "§1" --es reason "§2" --ei left "§3" >/dev/null 2>&1; }
+rep(){ setprop persist.splitscreen.percent "{ORIG}"; rp_r="§1"; rp_w="§2"; if [ "§rp_r" != ok ] && [ "§(pidof com.android.systemui)" != "§P0" ]; then rp_r=fail; rp_w=sysui_restarted; fi; am broadcast -n {RECV} --es id {ID} --es result "§rp_r" --es reason "§rp_w" --ei left "§3" >/dev/null 2>&1; unlock; }
+LK={LOCK}; HAVE=0
+unlock(){ if [ "§HAVE" = 1 ]; then rm -f "§LK/pid"; rmdir "§LK" 2>/dev/null; HAVE=0; fi; }
+trap 'unlock; exit 1' INT TERM
+trap unlock EXIT
+getlock(){ gl_n=0; gl_k=0; while [ §gl_n -lt 15 ]; do if mkdir "§LK" 2>/dev/null; then echo §§ > "§LK/pid"; HAVE=1; return 0; fi; gl_p=§(cat "§LK/pid" 2>/dev/null); if [ -n "§gl_p" ] && kill -0 "§gl_p" 2>/dev/null; then if [ §gl_k = 0 ]; then kill "§gl_p" 2>/dev/null; gl_k=1; fi; elif [ -n "§gl_p" ] || [ §gl_n -ge 3 ]; then rm -f "§LK/pid"; rmdir "§LK" 2>/dev/null; fi; sleep 0.1; gl_n=§((gl_n+1)); done; return 1; }
 row(){ am stack list | grep -E "taskId=[0-9]+: §1/" | head -1; }
 tid(){ row "§1" | sed -E 's/.*taskId=([0-9]+).*/\1/'; }
 full(){ row "§1" | grep -q "bounds={FULL}"; }
@@ -111,6 +119,7 @@ waitidle(){ wi_n=0; wi_ok=0; while [ §wi_n -lt 60 ]; do if idle; then wi_ok=§(
 
     private val TEMPLATE = HELPERS + """
 P0=§(pidof com.android.systemui)
+getlock || { rep fail busy 0; exit 0; }
 if ws | grep -q "isSplitActive=true"; then
   ex_t=§(am stack list | grep -E "taskId=[0-9]+" | grep -v "{FULL}" | grep -v "\[0,0\]\[0,0\]" | sed -E 's/.*taskId=([0-9]+).*/\1/' | head -1)
   [ -n "§ex_t" ] && ws splitscreen exitSplitScreen §ex_t >/dev/null 2>&1
@@ -125,6 +134,7 @@ R=""; fl_n=0
 while [ §fl_n -lt 40 ]; do R=§(tid {RP}); if [ -n "§R" ] && full {RP} && full {LP}; then break; fi; R=""; sleep 0.1; fl_n=§((fl_n+1)); done
 [ -z "§R" ] && { rep not_run targets_not_fullscreen 0; exit 0; }
 waitidle || { rep not_run idle_timeout_before_split 0; exit 0; }
+ws | grep -qE "task=§R listener=" || { rep not_run task_unknown_to_shell 0; exit 0; }
 ws splitscreen moveToSideStage §R 0 >/dev/null 2>&1
 w=""; lw_n=0
 while [ §lw_n -lt 40 ]; do w=§(lw); [ "§w" = "{RV}" ] && break; sleep 0.1; lw_n=§((lw_n+1)); done
@@ -150,6 +160,8 @@ rep ok done "§w"
     private val RECENTS_BODY = """
 vrow(){ am stack list | grep -E "taskId=[0-9]+: §1/" | grep "visible=true" | head -1; }
 P0=§(pidof com.android.systemui)
+getlock || { rep fail busy 0; exit 0; }
+waitidle || { rep not_run idle_timeout_start 0; exit 0; }
 setprop persist.splitscreen.percent "{ORIG}"
 out=§(am start -f {FLAGS} -n {RECENTS} --es {XL} {LP} --es {XR} {RP} 2>&1); case "§out" in *Error*|*Exception*) rep not_run recents_start_error 0; exit 0;; esac
 rc_ok=0; rc_s=§SECONDS

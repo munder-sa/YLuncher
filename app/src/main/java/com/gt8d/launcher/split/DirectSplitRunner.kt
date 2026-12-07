@@ -2,6 +2,7 @@ package com.gt8d.launcher.split
 
 import com.gt8d.launcher.apps.OwnPackages
 import com.gt8d.launcher.config.SplitRatio
+import com.gt8d.launcher.diag.DiagLog
 import com.gt8d.launcher.time.Cancellable
 import com.gt8d.launcher.time.Scheduler
 
@@ -15,13 +16,17 @@ class DirectSplitRunner(
     private val launchComponent: (String) -> String?,   // "パッケージ/クラス"(LAUNCHER の Activity)
     private val isInstalled: (String) -> Boolean,
 ) {
+    // SystemUI を落とした方式は、プロセスが生きている間は使わない(保存しない)
+    private var recentsStopped = false
+    private var swapStopped = false
+
     /** onDone は1回だけ(同期で呼ぶこともある)。戻り値の cancel() 後は呼ばれず、遅れて届く結果も捨てる。 */
     fun run(left: String, right: String, ratio: SplitRatio, onDone: (DirectOutcome) -> Unit): Cancellable {
         val lc = launchComponent(left)
         val rc = launchComponent(right)
-        // R は LAUNCHER の入口が無い組と、専用 Activity で開く自前パネルを渡すと純正ランチャーが落ちる/開けない
-        val recentsOk = lc != null && rc != null && !OwnPackages.isOwn(left) && !OwnPackages.isOwn(right) &&
-            isInstalled(DirectSplitScript.LAUNCHER3_PKG)
+        // R は LAUNCHER の入口が無い組を渡すと純正ランチャーが落ちる。本体(MAIN)は専用 Activity で開くので S。パネルホストは LAUNCHER の Activity が1つなので R
+        val recentsOk = lc != null && rc != null && left != OwnPackages.MAIN && right != OwnPackages.MAIN &&
+            isInstalled(DirectSplitScript.LAUNCHER3_PKG) && !recentsStopped
         var done = false
         var timer: Cancellable? = null
         var pendingId: String? = null
@@ -36,9 +41,14 @@ class DirectSplitRunner(
 
         fun attempt(recents: Boolean) {
             fun next() { if (recents) attempt(false) else finish(DirectOutcome.NotRun) }
+            if (!recents && swapStopped) { finish(DirectOutcome.NotRun); return }
             val id = DirectSplitPending.register { r ->
                 if (done) return@register
                 timer?.cancel()
+                if (r.outcome == DirectSplitOutcome.Fail && r.reason.startsWith("sysui_restarted")) {
+                    if (recents) recentsStopped = true else swapStopped = true
+                    DiagLog.d("DirectSplit", "stopped method=${if (recents) "R" else "S"} reason=${r.reason}")
+                }
                 when (r.outcome) {
                     DirectSplitOutcome.Ok -> finish(DirectOutcome.Ok)
                     DirectSplitOutcome.Fail -> finish(DirectOutcome.Fail)

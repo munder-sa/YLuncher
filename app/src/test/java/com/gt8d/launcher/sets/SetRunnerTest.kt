@@ -2515,11 +2515,11 @@ class SetRunnerTest {
         assertNull(e.runner.lastReadyAtMs)
     }
 
-    @Test fun direct_panelSet_usesSwapMethodNotRecents() {
+    @Test fun direct_panelSet_usesRecents() {
         val e = TestEnv().apply { directAvailable = true }
         e.runner.open(1)
         assertEquals(1, e.directClient.scripts.size)
-        assertTrue(e.directClient.scripts[0].contains("switchSplitPosition"))
+        assertTrue(e.directClient.scripts[0].contains("RecentsActivity"))
     }
 
     @Test

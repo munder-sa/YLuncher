@@ -112,7 +112,7 @@ class DirectSplitScriptTest {
         assertTrue(s.contains("\$((SECONDS-rc_s)) -lt 8 ]") && s.contains("vrow(){") && s.contains("grep \"visible=true\""))
         assertTrue(s.contains("am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id id-1"))
         // 報告(rep)は prop を戻してから送る
-        val repDef = s.indexOf("rep(){ setprop persist.splitscreen.percent \"2:3\"; am broadcast")
+        val repDef = s.indexOf("rep(){ setprop persist.splitscreen.percent \"2:3\"; rp_r=")
         assertTrue(repDef >= 0)
         assertTrue(s.indexOf("rep ok done") > s.indexOf("waitidle ||"))
         assertEquals(0, s.count { it == '§' })
@@ -124,5 +124,24 @@ class DirectSplitScriptTest {
             assertNull(bad, DirectSplitScript.buildRecents("com.a", bad, SplitRatio.R5_5, "id"))
         }
         assertNull(DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R5_5, "id;x"))
+    }
+
+    @Test fun guards_lock_trap_task_check_and_sysui_replacement() {
+        val sh = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
+        val rc = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
+        for (s in listOf(sh, rc)) {
+            assertTrue(s.contains("LK=/data/system/yl_split.lock"))
+            assertTrue(s.contains("mkdir \"\$LK\"") && s.contains("echo \$\$ > \"\$LK/pid\""))
+            assertTrue(s.contains("trap 'unlock; exit 1' INT TERM") && s.contains("trap unlock EXIT"))
+            assertTrue(s.contains("kill \"\$gl_p\""))
+            assertTrue(s.contains("getlock || { rep fail busy 0; exit 0; }"))
+            // rep: ok 以外で pid が P0 と違えば fail/sysui_restarted に置き換え、最後にロックを消す
+            assertTrue(s.contains("rp_r=fail; rp_w=sysui_restarted"))
+            assertTrue(s.contains("--es result \"\$rp_r\" --es reason \"\$rp_w\""))
+            assertTrue(s.indexOf("P0=") < s.indexOf("getlock ||"))
+        }
+        assertTrue(sh.contains("grep -qE \"task=\$R listener=\""))
+        assertTrue(sh.indexOf("task_unknown_to_shell") in sh.indexOf("idle_timeout_before_split") until sh.indexOf("moveToSideStage"))
+        assertTrue(rc.indexOf("idle_timeout_start") > rc.indexOf("getlock ||") && rc.indexOf("idle_timeout_start") < rc.indexOf("am start -f"))
     }
 }
