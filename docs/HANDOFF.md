@@ -15,13 +15,18 @@
 - **正式版: v2.3.12(版87、2026-12-02)**。2026-12-06 にリファクタ第1弾(Task 289・290)を **v2.3.13(版89)** として公開。main に push、GitHub Release を公開、GT8D に導入済み(base.apk の SHA-256 が公開物と一致)。リリースのコミットは `2ee43b8`。
 - **作業中: v3.0.0 直接分割(ブランチ `feat/direct-split`、main には未取り込み)**。分割を R(純正 RecentsActivity 経路)→ S(逆向きに作って入れ替え1回、Task 292 済み)→ Vendor(今の方式)の3段にする。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、実験は `docs/superpowers/spikes/direct-split.md`。Task 293(統合、`tasks/293-direct-split-integration.md`)を 2026-12-07 に Sonnet のサブエージェントへ委譲(Codex が system シェルを使う実装を断ったため。AGENTS.md に規則を追加)。
 - **実機の版(2026-12-07 時点)**: 2.3.14-beta1(版90、Task 291 の起動直後の暖機の確認用。main には未取り込み)。
-- **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは接続のたびに IP・ポートが変わるので、その都度確かめる(2026-12-02 は 192.168.137.200:37091)。
+- **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは 2026-12-07 からルーター経由で IP が 192.168.1.13 に固定。ポートは再起動ごとに変わるので、その都度確かめる。
 - **自宅の回線**: PC のホットスポット経由では一部の宛先がつながらないことがある(2026-11-29 の天気の節)。通信の失敗は、先にスマホのテザリング(5G)で再現するか確かめる。
 
 ### 未解決と次の一手(2026-12-07 時点)
 
-- **2026-12-07 08:55 時点の実機(3.0.0-beta1、版91)**: 場面テスト済み(セット1〜6・取消・連打で ok、SystemUI 再起動 0。直し `893a0a3`)。**メーカーの起動時ペアを試験中**: `persist.startup.split.switch=1`、`persist.primary.package.name=com.apple.android.music`、`persist.secondary.package.name=com.google.android.apps.maps` にして再起動した(ユーザー了承)。読むのは純正ランチャーのホームの `BaseMainViews`(classes15.dex、ログのタグ `bootSplit2Screen`)なので、YLuncher がホームだと動かない見込み。**確認後は必ず `setprop persist.startup.split.switch 0` に戻す**(左右の prop も空に)。ユーザーが夜に起動結果と新しい adb ポートを知らせる。起動時は YLuncher の直接分割も同時に動くので、二重の分割と SystemUI の落ちをログで見る。Codex の UI 経路調査はスクラッチの a-ui.md(普段の分割は RecentsActivity 経路のままが妥当)。
-- **2026-12-07 昼の追加(`03959ee`、実機未導入)**: SystemUI を落とさない守り(S は WMShell が知るタスクか確認、`/data/system/yl_split.lock` で同時1本、`sysui_restarted` で方式を止める)とパネルホストも R。夜に導入して、ロックの書き込み・trap・kill -0 が mksh で動くか、パネルの組が R で正しく分割されるかを確かめる。版は 3.0.0-beta1 のまま(上書き導入)。
+- **2026-12-07 22:20〜22:35 の実機確認(3.0.0-beta1、版91、`03959ee` を上書き導入)**:
+  - 起動時: メーカーの起動時ペアは動かなかった(`bootSplit2Screen` のログ 0。YLuncher がホームなので純正のホーム画面が出ないため、見込みどおり)。YLuncher の自動オープンも動かなかったが、これは最後の状態がホーム(`last_set_index.txt`=0)だったための正しい動き。**起動直後の Direct の確認は未了**。起動時ペアの prop は `persist.startup.split.switch=0`、左右とも空に戻した。
+  - セット1〜6: すべて ok(幅と仕切りが正しい。3:2 は 1152/dv1124、2:3 は 768/dv740)。SystemUI(pid 2806)と launcher3(pid 3510)の再起動 0。再起動直後の冷えた状態で 3.2〜9.1 秒、温まると 2.6〜2.9 秒。パネルの組(1・3・4・6)も R を通る(ログに RecentsActivity、moveToSideStage 0。S のときは 4.8〜7.7 秒)。
+  - 守り: ロック `/data/system/yl_split.lock` は書けて、終わると消える。ロックを握るダミーのプロセス(uid 1000 の `sleep 40`)を置いてセット5を押すと、そのプロセスを止めてから 2.8 秒で ok(`kill -0`・trap が mksh で動く)。幕の「ホームへ戻る」で取消すると、ホームに残る(cancel guard が働く)。
+  - **未解決(ユーザーに相談)**: 分割の最終確認の最中にホームキーが押されると、スクリプトは `fail left_width_mismatch` を返し、YLuncher が左のアプリを全画面で開き直して「分割で開けませんでした」と出す。ホームキーを取消とみなすかどうか。取消の直後(0.5 秒)のセットのタップは受け付けられない(軽微)。
+  - 端末の試験ファイル(`/data/local/tmp/ds`・`dt*.sh`・`split.sh`・`h.png`・`c.png`)は削除済み。
+  - 回線: 2026-12-07 にルーターを導入。GT8D は 192.168.1.13(MAC アドレスで固定)。ワイヤレス adb のポートは再起動ごとに変わる(22:18 時点は 40231)。
 - **v3 の次の一手**: Task 293 の差分を検証してコミット → 3.0.0-beta1(版91)を実機に入れ、場面テスト(起動直後の重い状態・パネル左右・取消と連打・リンク・Maps・PiP・分割中の組み替えの繰り返し・SystemUI と launcher3 の再起動 0)→ ユーザーに見た目を確かめてもらう。常駐の補助プロセス(案2)は必要になってから。
 0. (2026-12-07: v3 の直接分割が起動直後の問題もまとめて解くので、①②の修正は保留)起動直後の自動オープンが10秒で boot_timeout になる(以前から)。2026-12-06 の調査(Codex＋Claude がログで確認): 純正分割 `SplitActivity` が 22:01:58.433 に `ACTION_OPEN_SPLIT_TWO_SCREEN` を送ったが、launcher3 の Activity の `onCreate registerReceiver` は 59.386・`onResume` は 59.492 で、**受信側の準備前に送って合図が失われた**のが有力。成功時(11-02 のログ)は直後に `Launcher onReceive action:…split.two.screen` → `toggleSplit2Screen` が出るが、今回は0件。暖機は UsageEvents の launcher3 の再開(57.128)で準備完了とみなしており早すぎる。さらに `retry skipped: progress` が launcher3 の再開を進捗とみなし再要求しない。10秒は3秒のカウントダウン込み。直し方の候補: ①起動時だけ暖機の完了を遅らせる/実際の準備を待つ ②launcher3・ホームしか見えていないときは起動時だけ1回再要求。期限延長だけは不可(内側の `BOOT_CLEAR_MS` も10秒)。ログ `build/device-logs/boot-20261206-2201.txt`。ユーザーの判断待ち。リファクタ第2弾の候補は記録の「リファクタ第1弾」の節。
 1. 次の実車確認(2026-12-02 に決めた2つ): ① v2.3.11 のドックが「アプリ一覧」まで収まるか・端の帯の縦なぞりで車側へ切り替わるか・天気が 5G で出るか ② C: Drive Mode Launcher の分割とフリードライブ。詳細は「実車確認の結果 (2026-11-28)」の節。
