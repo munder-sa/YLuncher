@@ -103,3 +103,13 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 - 版: `gradle.properties` を `ylVersionCode=92`、`ylVersionName=3.0.0-beta2`(panelhost も同じ値を読む)。
 - テスト(SetRunnerTest): 開いている途中の HOME で取消になる(幕が Cancelled、ホームに留まり、遅着の ok/fail で全画面の開き直しをしない)/自分の startHome の直後の HOME は取消にしない/開いていないときの HOME は何もしない。HomeActivity のテストは足さなくてよい。
 - 更新してよいファイルに `app/src/main/java/com/gt8d/launcher/ui/home/HomeActivity.kt` を足した(allow も同じ)。
+
+## 追加6(2026-12-07、司令塔): Direct の取消の後、分割が遅れて完成するのを見逃す
+実機(3.0.0-beta2): セット1(冷えた YouTube Morphe|パネル、R)を開いて 1 秒後にホームボタン → `home intent -> cancel` → cancel guard が 1 回ホームへ戻した(+1.8 秒)。その後 cancel guard の期限(`CANCEL_GUARD_MS`=5 秒)が切れ、+6.7 秒にスクリプトの結果 `ok`(`matched=false`)が届いたときには分割が前に出たままだった。R は `am start` の時点で純正ランチャーに分割を渡しているので、スクリプトを止めても分割は遅れて完成する。幕の「ホームへ戻る」の取消も同じ。
+- Direct の依頼中に取消したときは、cancel guard を **その依頼の結果が届くまで、または Direct の期限まで**続ける(5 秒で切らない)。
+- 取り消した依頼の結果(遅着。今は `matched=false` で捨てている)が届いたら、ホームが前でなければ 1 回 `startHomeSelf()` してから guard を終える(guard の戻し回数の上限とは別枠)。結果が届かず期限が来たら、今の guard の終わり方と同じ。
+- 取消後に別のセットを開いたら、今までどおり guard を止める(新しい依頼を邪魔しない)。遅着の結果は新しい依頼の id と一致しないので、新しい依頼の扱いは変えない。
+- Vendor の取消は今のまま。
+- `DiagLog` に1行(例 `cancel guard direct result=<result> home=<true/false>`)。
+- テスト(SetRunnerTest、必要なら DirectSplitRunnerTest): 取消の 6 秒後に遅着の ok が届くとホームへ戻す/取消後に別のセットを開くと遅着の結果で何もしない/結果が来ずに期限が来たら終わる。
+- 版は 3.0.0-beta2 のまま。
