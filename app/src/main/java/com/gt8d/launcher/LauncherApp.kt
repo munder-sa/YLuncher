@@ -14,6 +14,7 @@ class LauncherApp : Application() {
         super.onCreate()
         SafetyGuard.recordStart(this)
         AppGraph.init(this)
+        AppGraph.startSelfCare()
         Handler(Looper.getMainLooper()).postDelayed({ SafetyGuard.markStable(this) }, 10_000L)
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->

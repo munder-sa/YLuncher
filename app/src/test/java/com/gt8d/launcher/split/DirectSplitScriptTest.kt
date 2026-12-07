@@ -118,6 +118,15 @@ class DirectSplitScriptTest {
         assertEquals(0, s.count { it == '§' })
     }
 
+    @Test fun recents_timeout_becomes_launcher_stuck_without_toggle_log() {
+        val s = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
+        assertTrue(s.indexOf("rc_ts=\$(date ") in 0 until s.indexOf("am start -f"))
+        assertTrue(s.contains(
+            "if logcat -d -T \"\$rc_ts\" -s RecentsActivity:D | grep -q toggleSplitScreen; " +
+                "then rep fail recents_timeout \"\$(lw)\"; else rep fail launcher_stuck \"\$(lw)\"; fi",
+        ))
+    }
+
     @Test fun rep_turns_empty_left_width_into_zero() {
         val sh = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
         val rc = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!

@@ -3,6 +3,7 @@ package com.gt8d.launcher.split
 import com.gt8d.launcher.apps.OwnPackages
 import com.gt8d.launcher.config.SplitRatio
 import com.gt8d.launcher.diag.DiagLog
+import com.gt8d.launcher.selfcare.DiagCapture
 import com.gt8d.launcher.time.Cancellable
 import com.gt8d.launcher.time.Scheduler
 
@@ -15,6 +16,7 @@ class DirectSplitRunner(
     private val scheduler: Scheduler,
     private val launchComponent: (String) -> String?,   // "パッケージ/クラス"(LAUNCHER の Activity)
     private val isInstalled: (String) -> Boolean,
+    private val diag: DiagCapture? = null,
 ) {
     // SystemUI を落とした方式は、プロセスが生きている間は使わない(保存しない)
     private var recentsStopped = false
@@ -55,7 +57,11 @@ class DirectSplitRunner(
                 }
                 when (r.outcome) {
                     DirectSplitOutcome.Ok -> finish(DirectOutcome.Ok)
-                    DirectSplitOutcome.Fail -> finish(DirectOutcome.Fail)
+                    DirectSplitOutcome.Fail -> {
+                        // 記録(と launcher3 の回復)は裏のシェルに任せ、分割の流れは待たせない
+                        diag?.capture(r.reason, recoverLauncher = r.reason == "launcher_stuck")
+                        finish(DirectOutcome.Fail)
+                    }
                     DirectSplitOutcome.NotRun -> next()
                 }
             }
@@ -68,6 +74,7 @@ class DirectSplitRunner(
                 return
             }
             timer = scheduler.schedule(if (recents) DirectSplitScript.RECENTS_DEADLINE_MS else DirectSplitScript.SWAP_DEADLINE_MS) {
+                if (!done) diag?.capture("deadline")
                 finish(DirectOutcome.Fail)
             }
         }

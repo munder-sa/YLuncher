@@ -25,6 +25,7 @@ import com.gt8d.launcher.foreground.ForegroundWatcher
 import com.gt8d.launcher.foreground.ForegroundPoll
 import com.gt8d.launcher.foreground.WarmTracker
 import com.gt8d.launcher.split.ActivityLauncher
+import com.gt8d.launcher.selfcare.DiagCapture
 import com.gt8d.launcher.split.DirectOutcome
 import com.gt8d.launcher.split.DirectSplitResult
 import com.gt8d.launcher.split.DirectSplitRunner
@@ -83,6 +84,7 @@ data class SetRunnerDeps(
     val foregroundPoll: ForegroundPoll? = null,
     val pip: PipDetector = PipDetector { false },
     val direct: DirectSplitRunner? = null,
+    val diag: DiagCapture? = null,
 )
 
 class SetRunner(private val d: SetRunnerDeps) {
@@ -766,6 +768,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         waitKind = WaitKind.None
         cancelTimers()
         d.selector.onFailure(reason, countable = true)
+        d.diag?.capture("launch_failure")
         DiagLog.d("SetRunner", "launch failure original=$original wait=$waitPkg")
         fullscreen(original, waitPkg, Notice.SplitFailed(appLabel(original)), null, useCurtain)
         notifyLinkNotSplit()

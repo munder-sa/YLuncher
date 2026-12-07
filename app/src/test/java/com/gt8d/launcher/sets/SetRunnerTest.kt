@@ -2453,6 +2453,7 @@ class SetRunnerTest {
         var dReady = false
         var directAvailable = false
         val directClient = FakeDirectClient { directAvailable }
+        val diagClient = FakeDirectClient { true }
         val selector = SplitModeSelector(store) { dReady }.also { it.directAvailable = { directAvailable } }
         val vendor = FakeSplitLauncher()
         val appPair = FakeSplitLauncher()
@@ -2491,6 +2492,7 @@ class SetRunnerTest {
                 redirects = SplitRedirects { redirects.forPackage(it) },
                 pip = pip,
                 direct = DirectSplitRunner(directClient, scheduler, { "$it/.Main" }, { true }),
+                diag = com.gt8d.launcher.selfcare.DiagCapture(diagClient, scheduler),
                 watcher = watcher,
                 warm = warm,
                 stockLauncherWarmup = createWarmup(),
@@ -2571,6 +2573,9 @@ class SetRunnerTest {
         assertEquals(listOf(HideReason.Failed), e.curtainView.hiddenReasons)
         assertEquals(1, e.selector.state.consecutiveFailures)
         assertTrue(e.messenger.notices.any { it is Notice.SplitFailed })
+        // 失敗の記録は1回だけ(直接分割の失敗と launch failure が60秒内で重ならない)
+        assertEquals(1, e.diagClient.scripts.size)
+        assertTrue(e.diagClient.scripts[0].contains("screencap -p"))
         e.scheduler.advanceBy(60_000)
         assertEquals(1, e.directClient.scripts.size)
         assertTrue(e.vendor.calls.isEmpty())

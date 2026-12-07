@@ -165,10 +165,11 @@ getlock || { rep fail busy 0; exit 0; }
 AD=§(dumpsys activity activities); fixbase {LP}; fixbase {RP}
 waitidle || { rep not_run idle_timeout_start 0; exit 0; }
 setprop persist.splitscreen.percent "{ORIG}"
+rc_ts=§(date '+%m-%d %H:%M:%S.000')
 out=§(am start -f {FLAGS} -n {RECENTS} --es {XL} {LP} --es {XR} {RP} 2>&1); case "§out" in *Error*|*Exception*) rep not_run recents_start_error 0; exit 0;; esac
 rc_ok=0; rc_s=§SECONDS
 while [ §((SECONDS-rc_s)) -lt {WAITSEC} ]; do if vrow {LP} | grep -q "bounds=\[0,0\]\[{T}," && [ -n "§(vrow {RP})" ]; then rc_ok=1; break; fi; sleep 0.1; done
-[ §rc_ok = 1 ] || { rep fail recents_timeout "§(lw)"; exit 0; }
+[ §rc_ok = 1 ] || { if logcat -d -T "§rc_ts" -s RecentsActivity:D | grep -q toggleSplitScreen; then rep fail recents_timeout "§(lw)"; else rep fail launcher_stuck "§(lw)"; fi; exit 0; }
 waitidle || { rep fail idle_timeout_recents "§(lw)"; exit 0; }
 w=§(lw)
 [ "§(pidof com.android.systemui)" = "§P0" ] || { rep fail sysui_restarted "§{w:-0}"; exit 0; }

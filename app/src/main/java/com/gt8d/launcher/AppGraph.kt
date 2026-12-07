@@ -60,6 +60,11 @@ import com.gt8d.launcher.sets.SetRunner
 import com.gt8d.launcher.sets.SetRunnerDeps
 import com.gt8d.launcher.split.AndroidActivityLauncher
 import com.gt8d.launcher.split.FileSplitModeStore
+import com.gt8d.launcher.selfcare.DiagCapture
+import com.gt8d.launcher.selfcare.AndroidSecureListStore
+import com.gt8d.launcher.selfcare.PermissionRestorer
+import com.gt8d.launcher.selfcare.PrefsRestoreMemory
+import com.gt8d.launcher.settings.AndroidPermissionChecker
 import com.gt8d.launcher.split.BroadcastDirectSplitClient
 import com.gt8d.launcher.split.DirectSplitClient
 import com.gt8d.launcher.split.DirectSplitRunner
@@ -246,6 +251,12 @@ object AppGraph {
     }
 
     private val directSplitClient: DirectSplitClient by lazy { BroadcastDirectSplitClient(app) }
+    private val diagCapture: DiagCapture by lazy { DiagCapture(directSplitClient, ElapsedClock) }
+
+    /** 起動の数秒後に、見たことのある権限が外れていれば system シェルで戻す(LauncherApp から1回)。 */
+    fun startSelfCare() {
+        PermissionRestorer(directSplitClient, AndroidPermissionChecker(app), PrefsRestoreMemory(app), MainThreadScheduler(), AndroidSecureListStore(app)).start()
+    }
 
     val selector: SplitModeSelector by lazy {
         SplitModeSelector(
@@ -301,7 +312,9 @@ object AppGraph {
                     directSplitClient, scheduler,
                     launchComponent = { app.packageManager.getLaunchIntentForPackage(it)?.component?.flattenToString() },
                     isInstalled = apps::isInstalled,
+                    diag = diagCapture,
                 ),
+                diag = diagCapture,
                 watcher = watcher,
                 warm = warm,
                 stockLauncherWarmup = StockLauncherWarmup(

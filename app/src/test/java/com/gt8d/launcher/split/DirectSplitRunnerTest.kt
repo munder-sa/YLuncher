@@ -16,11 +16,13 @@ class DirectSplitRunnerTest {
 
     private val sched = FakeScheduler()
     private val client = FakeClient()
+    private val diagClient = FakeClient()
+    private val diag = com.gt8d.launcher.selfcare.DiagCapture(diagClient, sched)
     private val done = mutableListOf<DirectOutcome>()
     private var installed = setOf(DirectSplitScript.LAUNCHER3_PKG)
     private var components: (String) -> String? = { "$it/.Main" }
 
-    private fun runner() = DirectSplitRunner(client, sched, { components(it) }, { it in installed })
+    private fun runner() = DirectSplitRunner(client, sched, { components(it) }, { it in installed }, diag)
     private fun start(left: String = "com.a", right: String = "com.b") =
         runner().run(left, right, SplitRatio.R5_5) { done.add(it) }
 
@@ -148,6 +150,31 @@ class DirectSplitRunnerTest {
         DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.Fail, "recents_timeout", 0))
         r.run("com.a", "com.b", SplitRatio.R5_5) { done.add(it) }
         assertTrue(isRecents(client.scripts.last()))
+    }
+
+    @Test fun fail_records_diag_with_reason_and_launcher_stuck_also_kills() {
+        start()
+        DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.Fail, "recents_timeout", 0))
+        assertEquals(1, diagClient.scripts.size)
+        assertTrue(diagClient.scripts[0].contains("-recents_timeout") && !diagClient.scripts[0].contains("kill"))
+        sched.advanceBy(60_000)
+        start()
+        DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.Fail, "launcher_stuck", 0))
+        assertEquals(2, diagClient.scripts.size)
+        assertTrue(diagClient.scripts[1].contains("-launcher_stuck") && diagClient.scripts[1].contains("kill \$(pidof com.android.launcher3)"))
+        assertEquals(listOf(DirectOutcome.Fail, DirectOutcome.Fail), done)
+    }
+
+    @Test fun deadline_records_diag_and_ok_or_not_run_do_not() {
+        start()
+        sched.advanceBy(25_000)
+        assertEquals(listOf(DirectOutcome.Fail), done)
+        assertEquals(1, diagClient.scripts.size)
+        assertTrue(diagClient.scripts[0].contains("-deadline"))
+        sched.advanceBy(60_000)
+        start(); reply(DirectSplitOutcome.Ok)
+        start(); reply(DirectSplitOutcome.NotRun); reply(DirectSplitOutcome.NotRun)
+        assertEquals(1, diagClient.scripts.size)
     }
 
     @Test fun send_failure_is_not_run() {
