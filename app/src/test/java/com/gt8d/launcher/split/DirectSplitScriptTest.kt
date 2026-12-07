@@ -124,6 +124,17 @@ class DirectSplitScriptTest {
         for (s in listOf(sh, rc)) assertTrue(s.contains("--ei left \"\${3:-0}\""))
     }
 
+    @Test fun recents_removes_tasks_whose_base_package_differs() {
+        val rc = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
+        assertTrue(rc.contains("Hist +#0: ActivityRecord"))
+        assertTrue(rc.contains("am stack remove \$fx_t"))
+        assertTrue(rc.contains("t\$fx_t\\}"))
+        assertTrue(rc.contains("AD=\$(dumpsys activity activities); fixbase com.a; fixbase com.b"))
+        assertTrue(rc.indexOf("fixbase com.a;") < rc.indexOf("waitidle || { rep not_run idle_timeout_start"))
+        assertTrue(rc.indexOf("getlock ||") < rc.indexOf("fixbase com.a;"))
+        assertEquals(0, rc.count { it == '§' })
+    }
+
     @Test fun recents_invalid_names_return_null() {
         for (bad in listOf("com.a;reboot", "com.a b", "com.a/.Main", "\$(id)", "")) {
             assertNull(bad, DirectSplitScript.buildRecents(bad, "com.b", SplitRatio.R5_5, "id"))

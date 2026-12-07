@@ -159,8 +159,10 @@ rep ok done "§w"
     // 分割中でも解除しない(純正が組み替える)。比率は純正と同じ vendorValue(逆向きにしない)。
     private val RECENTS_BODY = """
 vrow(){ am stack list | grep -E "taskId=[0-9]+: §1/" | grep "visible=true" | head -1; }
+fixbase(){ for fx_t in §(am stack list | grep -E "taskId=[0-9]+: §1/" | sed -E 's/.*taskId=([0-9]+):.*/\1/'); do fx_p=§(echo "§AD" | grep -E "Hist +#0: ActivityRecord\{[^ ]+ u[0-9]+ [^ ]+ t§fx_t\}" | head -1 | sed -E 's/.*ActivityRecord\{[^ ]+ u[0-9]+ ([^\/ ]+)\/.*/\1/'); if [ -n "§fx_p" ] && [ "§fx_p" != "§1" ]; then am stack remove §fx_t >/dev/null 2>&1; fi; done; }
 P0=§(pidof com.android.systemui)
 getlock || { rep fail busy 0; exit 0; }
+AD=§(dumpsys activity activities); fixbase {LP}; fixbase {RP}
 waitidle || { rep not_run idle_timeout_start 0; exit 0; }
 setprop persist.splitscreen.percent "{ORIG}"
 out=§(am start -f {FLAGS} -n {RECENTS} --es {XL} {LP} --es {XR} {RP} 2>&1); case "§out" in *Error*|*Exception*) rep not_run recents_start_error 0; exit 0;; esac
