@@ -57,3 +57,12 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 
 ## 報告
 日本語で: 変えたファイル、決めたこと(上に書いていない判断)、テストとビルドの結果(件数・失敗)、残したこと。
+
+## 追加1(2026-12-08、司令塔): `settings put` は uid 1000 のシェルで失敗する
+実機: シェルの `settings put secure enabled_accessibility_services ...` は `NullPointerException`(`SettingsProvider.mutateSecureSetting` → `getCallingPackage`、uid 1000 にパッケージが決まらない)で rc=255。`settings get` と `appops set` は動く(使用状況の許可は実機で戻った)。
+直し方:
+- `app/src/main/AndroidManifest.xml` に `<uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />` を足す(tools の名前空間が無ければ足す)。
+- A のシェル文字列から、Notification と Accessibility の `settings put` の部分を除き、代わりに `pm grant com.gt8d.launcher android.permission.WRITE_SECURE_SETTINGS` を入れる(Notification か Accessibility が外れているときだけ)。
+- シェルを送った後(既存の確認の前、例えば 2 秒後)、アプリの中で `checkSelfPermission(WRITE_SECURE_SETTINGS)` が許可なら、`Settings.Secure` の `enabled_notification_listeners` / `enabled_accessibility_services` を読み、自分の ComponentName(flattenToString)が無ければ `:` でつないで `putString`(他のアプリの値を消さない、空なら単独)。Accessibility のときは `accessibility_enabled` を `1` に。許可が無ければ何もしない(ログ)。
+- 書く部分は小さな関数に分け、値のつなぎ方をテストする(既存の値あり・空・null・既に入っている)。
+- 更新してよいファイルに `app/src/main/AndroidManifest.xml` を足した(allow も同じ)。
