@@ -120,3 +120,14 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 - 確認のため、`onNewIntent` で HOME の intent を受けたら `DiagLog` に1行(extras のキーの一覧と FROM_HOME_KEY の値)を出す。
 - 版: `gradle.properties` は司令塔が 3.0.0-beta3(版93)にした。触らない。
 - テストは足さなくてよい(HomeActivity の変更だけ)。SetRunner は変えない。
+
+## 追加8(2026-12-07、司令塔): ホームボタンは「記録」にする(追加5を改める。ユーザー合意 案1)
+実機: 冷えたアプリの組では、純正ランチャー(launcher3)自身が分割の途中で本物のホームキーを送る(ログ `split: sendKeyCode KEYCODE_HOME`、`SplitScreenManager` の右→左の起動の後)。YLuncher に届く HOME の intent は、利用者のホームボタンと区別できない(`FROM_HOME_KEY`=true も同じ)。追加5の「HOME=取消」では、押していないのに取消になる。
+決定(案1):
+- `SetRunner.onHomeIntent()` は取消をしない。開いている途中(今と同じ条件、自分の startHome の後 1.5 秒は今までどおり無視)なら、その開き方に「ホームが押された」印を付けて `DiagLog`(`home intent noted`)に出すだけ。印は新しいセットを開くたびに消す。
+- 分割ができた(ok/Ready)ときは、印があっても今までどおり(分割を出す)。
+- 分割できなかったとき(Direct の Fail・期限切れ、Vendor の失敗・幕の Safety など、全画面の開き直しや「分割で開けませんでした」の通知に進むすべての道): 印があり、かつ `d.homeVisible()` が真なら、全画面の開き直し・通知・失敗の数えをせず、取消と同じ扱い(ホームに留まる。既存の取消の後処理を使ってよい)にする。`DiagLog` に1行(`failure after home -> stay home`)。印がない、またはホームが前でなければ今までどおり。
+- `HomeActivity.onNewIntent`: 追加7の `FROM_HOME_KEY` での絞り込みはやめ(区別に使えないため)、HOME の intent なら `onHomeIntent()` を呼ぶ。ログの1行は残す(extras はキーの一覧が読める形で、例 `keySet().joinToString()`)。
+- 追加6(Direct の取消後に結果が届くまで見張る)は、幕の「ホームへ戻る」の取消のために残す。
+- テスト(SetRunnerTest): 追加5のテストを新しい決まりに直す(弱めるのではなく仕様の変更。コメントで理由を書く)。途中の HOME の後に ok → 分割が完了扱い/途中の HOME の後に Fail でホームが前 → 開き直さず通知も出さない/途中の HOME の後に Fail でホームが前でない → 今までどおり開き直す/HOME なしの Fail → 今までどおり。
+- 版は司令塔が管理(gradle.properties は 3.0.0-beta3 のまま。触らない)。
