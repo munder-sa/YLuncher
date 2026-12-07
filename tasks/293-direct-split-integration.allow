@@ -15,3 +15,4 @@ command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d
 command /home/munde/tools/gradle-run.sh :app:assembleDebug
 write app/src/main/java/com/gt8d/launcher/curtain/CurtainController.kt
 write app/src/test/java/com/gt8d/launcher/curtain/CurtainControllerTest.kt
+write app/src/main/java/com/gt8d/launcher/ui/home/HomeActivity.kt

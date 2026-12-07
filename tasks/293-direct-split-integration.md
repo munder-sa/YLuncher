@@ -93,3 +93,13 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
    - Kotlin: 理由が `sysui_restarted` の結果を受けたら、その方式(R か S)を、YLuncher のプロセスが生きている間は使わない(メモリ上の印でよい。保存しない)。R が止まれば最初から S、S も止まれば Direct を使わず既存の Vendor の流れ。`DiagLog` に1行出す。
 4. **パネルホストは R を使う。** `DirectSplitRunner` の R の条件から、`OwnPackages.PANEL_HOST` を外す(パネルホストには LAUNCHER の Activity `PanelHostActivity` が1つだけある)。YLuncher 本体(`OwnPackages.MAIN`)は今までどおり R に渡さない。
 - テスト: 1〜3 のスクリプト文字列(task の確認・ロック・trap・rep の置き換え)、3 の Kotlin(sysui_restarted で R が止まり次から S、S も止まれば Vendor)、4(パネルホストの組が R になる)。
+
+## 追加5(2026-12-07、司令塔): ホームボタンも取消にする(ユーザー合意 A)
+実機: 分割の最終確認の最中にホームボタンを押すと、スクリプトが `fail left_width_mismatch` を返し、左のアプリが全画面で開き直されて「分割で開けませんでした」と出た。ユーザーの決定: **幕が出ている間(セットを開いている途中)にホームボタンが押されたら、幕の「ホームへ戻る」と同じ取消として扱い、ホームに留まる。** 方式(Direct・Vendor)は問わない。
+- `HomeActivity`(singleTask)に `onNewIntent` を足す。ACTION_MAIN かつ CATEGORY_HOME の intent が来たら `AppGraph.runner` の新しい入口(例 `onHomeIntent()`)を呼ぶ。開いている途中でなければ何もしない(今の動きを変えない)。
+- `SetRunner` の入口は、開いている途中(幕が出ている、または `_opening.value != null`)なら `cancelOpening()` と同じ流れにする(既存の取消の後処理 = `startHome` と cancel guard をそのまま使う。取消の後に遅れて届いた Direct の結果は、今の取消と同じく無視される)。
+- **YLuncher 自身が出す HOME と区別する**: `SetRunner` は開いている途中に自分で `d.startHome()` を呼ぶことがある(`fallbackHome` など)。自分で `startHome` を呼んだ時刻を覚え、その後 1.5 秒以内の HOME の intent は取消にしない(名前付き定数)。起動直後(BootSequence)の最初のホーム表示は onCreate なので対象外だが、起動の流れの中で `startHome` を呼ぶ道も同じ規則で守られることを確かめる。
+- `DiagLog` に1行(例 `home intent -> cancel` / `home intent ignored self`)。
+- 版: `gradle.properties` を `ylVersionCode=92`、`ylVersionName=3.0.0-beta2`(panelhost も同じ値を読む)。
+- テスト(SetRunnerTest): 開いている途中の HOME で取消になる(幕が Cancelled、ホームに留まり、遅着の ok/fail で全画面の開き直しをしない)/自分の startHome の直後の HOME は取消にしない/開いていないときの HOME は何もしない。HomeActivity のテストは足さなくてよい。
+- 更新してよいファイルに `app/src/main/java/com/gt8d/launcher/ui/home/HomeActivity.kt` を足した(allow も同じ)。
