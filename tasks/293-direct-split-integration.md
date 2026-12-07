@@ -113,3 +113,10 @@ git のコミット・リセット・ブランチ操作はしない。adb は使
 - `DiagLog` に1行(例 `cancel guard direct result=<result> home=<true/false>`)。
 - テスト(SetRunnerTest、必要なら DirectSplitRunnerTest): 取消の 6 秒後に遅着の ok が届くとホームへ戻す/取消後に別のセットを開くと遅着の結果で何もしない/結果が来ずに期限が来たら終わる。
 - 版は 3.0.0-beta2 のまま。
+
+## 追加7(2026-12-07、司令塔): システムが出すホームの起動を、ホームボタンと取り違えない
+実機(3.0.0 の候補): 冷えたパネルの組(セット1)を開くと、タップの 4.6 秒後に、誰も押していないのにシステムからホームの起動(`START u0 {act=MAIN cat=[HOME] flg=0x10000100 ... (has extras)}`)が届き、`home intent -> cancel` で取消になった(純正の RecentsActivity が閉じるときなど)。
+- Android はホームキーからの起動に `android.intent.extra.FROM_HOME_KEY`=true を付ける(WindowManagerPolicy.EXTRA_FROM_HOME_KEY。この端末の services.jar にも文字列がある)。`HomeActivity.onNewIntent` は、この extra が true のときだけ `AppGraph.runner.onHomeIntent()` を呼ぶ(文字列は名前付き定数)。
+- 確認のため、`onNewIntent` で HOME の intent を受けたら `DiagLog` に1行(extras のキーの一覧と FROM_HOME_KEY の値)を出す。
+- 版: `gradle.properties` は司令塔が 3.0.0-beta3(版93)にした。触らない。
+- テストは足さなくてよい(HomeActivity の変更だけ)。SetRunner は変えない。
