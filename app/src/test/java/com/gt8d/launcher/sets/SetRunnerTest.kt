@@ -924,6 +924,43 @@ class SetRunnerTest {
             assertTrue(e.apps.redirectCalls.isEmpty())
         }
     }
+    @Test fun homeIntent_whileOpening_cancelsAndStaysHomeEvenWithLateResult() {
+        val e = TestEnv()
+        e.runner.open(2)
+        val homes = e.startHomeCount
+        e.runner.onHomeIntent()
+        assertEquals(listOf(HideReason.Cancelled), e.curtainView.hiddenReasons)
+        assertNull(e.runner.opening.value)
+        assertEquals(SetNavigator.HOME, e.runner.currentIndex)
+        assertEquals(homes + 1, e.startHomeCount)
+        val calls = e.vendor.calls.size
+        e.scheduler.advanceBy(10000)
+        assertEquals(calls, e.vendor.calls.size)
+        assertEquals(homes + 1, e.startHomeCount)
+    }
+
+    @Test fun homeIntent_rightAfterOwnStartHome_isIgnoredUntilWindowPasses() {
+        val e = TestEnv()
+        e.runner.open(2)
+        e.runner.cancelOpening() // own startHome
+        e.runner.open(3)
+        e.scheduler.advanceBy(SetRunner.SELF_HOME_IGNORE_MS - 100)
+        val reasons = e.curtainView.hiddenReasons.size
+        e.runner.onHomeIntent()
+        assertEquals(reasons, e.curtainView.hiddenReasons.size)
+        assertNotNull(e.runner.opening.value)
+        e.scheduler.advanceBy(200)
+        e.runner.onHomeIntent()
+        assertNull(e.runner.opening.value)
+    }
+
+    @Test fun homeIntent_whenNotOpening_doesNothing() {
+        val e = TestEnv()
+        e.runner.onHomeIntent()
+        assertEquals(0, e.startHomeCount)
+        assertTrue(e.curtainView.hiddenReasons.isEmpty())
+    }
+
     @Test fun cancelOpening_clearsStatePendingAndRetry_withoutFailureOrNotice() {
         val e = TestEnv()
         e.runner.open(2)
@@ -2509,10 +2546,52 @@ class SetRunnerTest {
         e.runner.open(2)
         val id = e.directClient.lastId()
         e.runner.cancelOpening()
-        assertFalse(DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960)))
+        // 追加6: 取消後の遅着の結果は cancel guard へ回る(ホームへ戻すだけで、完了扱いや Vendor はしない)
+        assertTrue(DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960)))
         assertEquals(listOf(HideReason.Cancelled), e.curtainView.hiddenReasons)
         assertTrue(e.vendor.calls.isEmpty())
         assertNull(e.runner.lastReadyAtMs)
+    }
+
+    private fun late(e: TestEnv, id: String) =
+        DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960))
+
+    @Test fun direct_cancelThenLateOk_returnsHomeOnce() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(2)
+        val id = e.directClient.lastId()
+        e.scheduler.advanceBy(1000)
+        e.runner.cancelOpening()
+        e.scheduler.advanceBy(6000)
+        val homes = e.startHomeCount
+        assertTrue(late(e, id))
+        assertEquals(homes + 1, e.startHomeCount)
+        assertFalse(late(e, id))
+        assertEquals(homes + 1, e.startHomeCount)
+        assertTrue(e.vendor.calls.isEmpty())
+    }
+
+    @Test fun direct_cancelThenOpenOther_lateResultDoesNothing() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(2)
+        val id = e.directClient.lastId()
+        e.runner.cancelOpening()
+        e.runner.open(3)
+        val homes = e.startHomeCount
+        late(e, id)
+        assertEquals(homes, e.startHomeCount)
+        assertNotNull(e.runner.opening.value)
+    }
+
+    @Test fun direct_cancelThenNoResult_guardEndsAtDeadline() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(2)
+        val id = e.directClient.lastId()
+        e.runner.cancelOpening()
+        e.scheduler.advanceBy(41_000)
+        val homes = e.startHomeCount
+        late(e, id)
+        assertEquals(homes, e.startHomeCount)
     }
 
     @Test fun direct_panelSet_usesRecents() {

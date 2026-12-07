@@ -26,6 +26,7 @@ import com.gt8d.launcher.foreground.ForegroundPoll
 import com.gt8d.launcher.foreground.WarmTracker
 import com.gt8d.launcher.split.ActivityLauncher
 import com.gt8d.launcher.split.DirectOutcome
+import com.gt8d.launcher.split.DirectSplitResult
 import com.gt8d.launcher.split.DirectSplitRunner
 import com.gt8d.launcher.split.DirectSplitScript
 import com.gt8d.launcher.split.FailReason
@@ -156,6 +157,8 @@ class SetRunner(private val d: SetRunnerDeps) {
     private var guardSince = 0L
     private var guardWatchesPanel = false
     private var guardLastPanelHomeMs: Long? = null
+    private var directOpId: Long? = null      // Direct の依頼中の操作 id(結果が届くまで)
+    private var guardDirectId: Long? = null   // 取消した Direct の依頼。結果が届くか期限まで guard を続ける
     private var warmupTimer: Cancellable? = null
     private var preparing = false
     private var waitingBeforeLaunch: ScreenSet? = null
@@ -175,13 +178,15 @@ class SetRunner(private val d: SetRunnerDeps) {
         guardSince = 0L
         guardWatchesPanel = false
         guardLastPanelHomeMs = null
+        guardDirectId = null
     }
 
-    private fun startCancelGuard(opening: Opening?, cancelledAtMs: Long) {
+    private fun startCancelGuard(opening: Opening?, cancelledAtMs: Long, directId: Long? = null) {
         stopCancelGuard()
         if (opening == null || !d.watcher.available()) return
         val packages = setOf(opening.left, opening.right, VendorBridge.VENDOR_PKG, STOCK_LAUNCHER_PKG)
-        guardDeadlineMs = cancelledAtMs + CANCEL_GUARD_MS
+        guardDirectId = directId
+        guardDeadlineMs = cancelledAtMs + if (directId != null) DirectSplitScript.RECENTS_DEADLINE_MS + DirectSplitScript.SWAP_DEADLINE_MS else CANCEL_GUARD_MS
         guardSince = cancelledAtMs
         guardWatchesPanel = opening.left == d.panelHostPkg || opening.right == d.panelHostPkg
         fun poll() {
@@ -201,7 +206,7 @@ class SetRunner(private val d: SetRunnerDeps) {
                 }
                 if (pkg in packages) {
                     DiagLog.d("SetRunner", "cancel guard home pkg=$pkg")
-                    d.startHome()
+                    startHomeSelf()
                     guardSince = d.clock.nowMs() + 1L
                     guardReturns++
                 }
@@ -209,6 +214,33 @@ class SetRunner(private val d: SetRunnerDeps) {
             }
         }
         poll()
+    }
+
+    private fun onDirectLateResult(id: Long, r: DirectSplitResult) {
+        if (guardDirectId != id) return
+        val homeVisible = d.homeVisible()
+        DiagLog.d("SetRunner", "cancel guard direct result=${r.outcome.wire} home=$homeVisible")
+        if (!homeVisible) startHomeSelf()
+        stopCancelGuard()
+    }
+
+    private var lastSelfHomeMs: Long? = null
+
+    private fun startHomeSelf() {
+        lastSelfHomeMs = d.clock.nowMs()
+        d.startHome()
+    }
+
+    /** HOME intent reached HomeActivity: while opening a set, treat it as the curtain's cancel. */
+    fun onHomeIntent() {
+        if (!d.curtain.isShowing && _opening.value == null) return
+        val self = lastSelfHomeMs
+        if (self != null && d.clock.nowMs() - self <= SELF_HOME_IGNORE_MS) {
+            DiagLog.d("SetRunner", "home intent ignored self")
+            return
+        }
+        DiagLog.d("SetRunner", "home intent -> cancel")
+        cancelOpening()
     }
 
     fun cancelOpening() {
@@ -266,7 +298,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         } else {
             _opening.value = null
         }
-        d.startHome()
+        startHomeSelf()
         if (useCurtain) d.curtain.ready()
     }
 
@@ -320,7 +352,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         lastOpenedAtMs = null
         lastReadyAtMs = null
         _opening.value = null
-        d.startHome()
+        startHomeSelf()
     }
 
     fun ownScreenResumed() {
@@ -345,7 +377,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         val lastHome = guardLastPanelHomeMs
         if (lastHome != null && now - lastHome < CANCEL_GUARD_PANEL_DEBOUNCE_MS) return
         DiagLog.d("SetRunner", "cancel guard home panel")
-        d.startHome()
+        startHomeSelf()
         guardReturns++
         guardSince = now + 1L
         guardLastPanelHomeMs = now
@@ -482,6 +514,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         }
 
         val id = ++operationGeneration
+        directOpId = null
         val startedAt = d.clock.nowMs()
         waitingBeforeLaunch = set
         openingForBoot = !useCurtain
@@ -660,7 +693,9 @@ class SetRunner(private val d: SetRunnerDeps) {
                 waitBoth(left, right, panelSide, set, set.ratio, launcher, d.clock.nowMs(),
                     useCurtain, appPkg, redirects, coldMapsRedirect,
                     directStart = { onOk, onFail ->
-                        val handle = direct.run(left, right, set.ratio) { outcome ->
+                        directOpId = id
+                        val handle = direct.run(left, right, set.ratio, onLate = { onDirectLateResult(id, it) }) { outcome ->
+                            directOpId = null
                             if (id != operationGeneration || _opening.value == null) return@run
                             DiagLog.d("SetRunner", "direct outcome=$outcome")
                             when (outcome) {
@@ -705,7 +740,7 @@ class SetRunner(private val d: SetRunnerDeps) {
 
     private fun fallbackHome(startMs: Long, useCurtain: Boolean) {
         val homeVisible = d.homeVisible()
-        d.startHome()
+        startHomeSelf()
         if (homeVisible) {
             if (useCurtain) d.curtain.ready() else finishWithoutCurtain()
         } else {
@@ -1074,6 +1109,8 @@ class SetRunner(private val d: SetRunnerDeps) {
     }
 
     private fun onCurtainHidden(reason: HideReason) {
+        val directId = directOpId
+        directOpId = null
         val hiddenAtMs = d.clock.nowMs()
         val progressed = if (monitoringAvailable && reason == HideReason.Safety && waitKind == WaitKind.Both) {
             bothProgress?.invoke() == true
@@ -1103,8 +1140,8 @@ class SetRunner(private val d: SetRunnerDeps) {
                 lastOpenedPair = null
                 lastOpenedAtMs = null
                 lastReadyAtMs = null
-                d.startHome()
-                startCancelGuard(cancelledOpening, cancelledAtMs)
+                startHomeSelf()
+                startCancelGuard(cancelledOpening, cancelledAtMs, directId)
                 return
             }
             HideReason.Ready, HideReason.Timed -> ready?.invoke()
@@ -1219,6 +1256,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         private const val LATE_REDIRECT_MS = 10_000L
         const val RETRY_AT_MS = 3000L
         const val BOOT_CLEAR_MS = 10000L
+        const val SELF_HOME_IGNORE_MS = 1500L
         const val CANCEL_GUARD_MS = 5000L
         const val CANCEL_GUARD_PANEL_DEBOUNCE_MS = 500L
     }

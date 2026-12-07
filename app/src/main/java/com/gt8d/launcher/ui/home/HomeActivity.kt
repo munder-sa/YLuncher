@@ -171,6 +171,13 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_MAIN && Intent.CATEGORY_HOME in (intent.categories ?: emptySet())) {
+            AppGraph.runner.onHomeIntent()
+        }
+    }
+
     override fun onResume() {
         com.gt8d.launcher.foreground.OwnResumeClock.mark(javaClass.name)
         super.onResume()

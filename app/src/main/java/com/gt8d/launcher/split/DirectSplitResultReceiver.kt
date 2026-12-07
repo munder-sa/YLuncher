@@ -20,6 +20,9 @@ object DirectSplitPending {
 
     fun cancel(id: String) { pending.remove(id) }
 
+    /** 保留中の ID の受け取り先を差し替える(取消後の遅着の結果を別の受け取り先へ回す)。 */
+    fun replace(id: String, onResult: (DirectSplitResult) -> Unit) { pending.computeIfPresent(id) { _, _ -> onResult } }
+
     /** 保留中の ID と一致したときだけ、1回だけ渡す。 */
     fun deliver(id: String, result: DirectSplitResult): Boolean {
         val cb = pending.remove(id) ?: return false

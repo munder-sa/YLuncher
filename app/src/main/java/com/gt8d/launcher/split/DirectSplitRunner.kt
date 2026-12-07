@@ -21,7 +21,11 @@ class DirectSplitRunner(
     private var swapStopped = false
 
     /** onDone は1回だけ(同期で呼ぶこともある)。戻り値の cancel() 後は呼ばれず、遅れて届く結果も捨てる。 */
-    fun run(left: String, right: String, ratio: SplitRatio, onDone: (DirectOutcome) -> Unit): Cancellable {
+    fun run(
+        left: String, right: String, ratio: SplitRatio,
+        onLate: ((DirectSplitResult) -> Unit)? = null,   // cancel() の後に届いた結果(あれば)をここへ回す。期限は呼び出し側で持つ
+        onDone: (DirectOutcome) -> Unit,
+    ): Cancellable {
         val lc = launchComponent(left)
         val rc = launchComponent(right)
         // R は LAUNCHER の入口が無い組を渡すと純正ランチャーが落ちる。本体(MAIN)は専用 Activity で開くので S。パネルホストは LAUNCHER の Activity が1つなので R
@@ -73,7 +77,7 @@ class DirectSplitRunner(
             if (!done) {
                 done = true
                 timer?.cancel()
-                pendingId?.let(DirectSplitPending::cancel)
+                pendingId?.let { if (onLate != null) DirectSplitPending.replace(it, onLate) else DirectSplitPending.cancel(it) }
             }
         }
     }
