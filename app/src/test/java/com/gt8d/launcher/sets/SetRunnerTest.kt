@@ -29,6 +29,7 @@ import com.gt8d.launcher.split.DirectSplitOutcome
 import com.gt8d.launcher.split.DirectSplitPending
 import com.gt8d.launcher.split.DirectSplitResult
 import com.gt8d.launcher.split.DirectSplitRunner
+import com.gt8d.launcher.split.DirectSplitScript
 import com.gt8d.launcher.split.FailReason
 import com.gt8d.launcher.split.LaunchResult
 import com.gt8d.launcher.split.LaunchSpec
@@ -924,34 +925,68 @@ class SetRunnerTest {
             assertTrue(e.apps.redirectCalls.isEmpty())
         }
     }
-    @Test fun homeIntent_whileOpening_cancelsAndStaysHomeEvenWithLateResult() {
-        val e = TestEnv()
+    // 追加8: 純正ランチャー自身も HOME を送るため、途中の HOME は取消ではなく「印」にする(追加5の仕様変更)。
+    private fun directEnv(homeVisible: Boolean) = TestEnv(homeVisible = { homeVisible }).apply { directAvailable = true }
+
+    @Test fun homeIntent_whileOpening_onlyNotes_thenOkCompletesSplit() {
+        val e = directEnv(true)
         e.runner.open(2)
-        val homes = e.startHomeCount
         e.runner.onHomeIntent()
-        assertEquals(listOf(HideReason.Cancelled), e.curtainView.hiddenReasons)
-        assertNull(e.runner.opening.value)
-        assertEquals(SetNavigator.HOME, e.runner.currentIndex)
-        assertEquals(homes + 1, e.startHomeCount)
-        val calls = e.vendor.calls.size
-        e.scheduler.advanceBy(10000)
-        assertEquals(calls, e.vendor.calls.size)
-        assertEquals(homes + 1, e.startHomeCount)
+        assertNotNull(e.runner.opening.value)
+        assertTrue(e.curtainView.hiddenReasons.isEmpty())
+        e.reply(DirectSplitOutcome.Ok)
+        assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+        assertNotNull(e.runner.lastReadyAtMs)
+    }
+
+    @Test fun homeIntent_thenFailWithHomeVisible_staysHomeWithoutReopenOrNotice() {
+        for (deadline in listOf(false, true)) {
+            val e = directEnv(true)
+            e.runner.open(2)
+            e.runner.onHomeIntent()
+            val homes = e.startHomeCount
+            if (deadline) e.scheduler.advanceBy(DirectSplitScript.RECENTS_DEADLINE_MS) else e.reply(DirectSplitOutcome.Fail)
+            assertEquals(listOf(HideReason.Cancelled), e.curtainView.hiddenReasons)
+            assertNull(e.runner.opening.value)
+            assertEquals(SetNavigator.HOME, e.runner.currentIndex)
+            assertEquals(homes + 1, e.startHomeCount)
+            assertTrue(e.messenger.notices.isEmpty())
+            assertEquals(0, e.selector.state.consecutiveFailures)
+            assertTrue(e.vendor.calls.isEmpty())
+        }
+    }
+
+    @Test fun homeIntent_thenFailWithHomeNotVisible_reopensAsBefore() {
+        val e = directEnv(false)
+        e.runner.open(2)
+        e.runner.onHomeIntent()
+        e.reply(DirectSplitOutcome.Fail)
+        assertEquals(listOf(HideReason.Failed), e.curtainView.hiddenReasons)
+        assertEquals(1, e.selector.state.consecutiveFailures)
+        assertTrue(e.messenger.notices.any { it is Notice.SplitFailed })
+    }
+
+    @Test fun failWithoutHomeIntent_reopensAsBefore() {
+        val e = directEnv(true)
+        e.runner.open(2)
+        e.reply(DirectSplitOutcome.Fail)
+        assertEquals(listOf(HideReason.Failed), e.curtainView.hiddenReasons)
+        assertEquals(1, e.selector.state.consecutiveFailures)
+        assertTrue(e.messenger.notices.any { it is Notice.SplitFailed })
     }
 
     @Test fun homeIntent_rightAfterOwnStartHome_isIgnoredUntilWindowPasses() {
-        val e = TestEnv()
-        e.runner.open(2)
-        e.runner.cancelOpening() // own startHome
-        e.runner.open(3)
-        e.scheduler.advanceBy(SetRunner.SELF_HOME_IGNORE_MS - 100)
-        val reasons = e.curtainView.hiddenReasons.size
-        e.runner.onHomeIntent()
-        assertEquals(reasons, e.curtainView.hiddenReasons.size)
-        assertNotNull(e.runner.opening.value)
-        e.scheduler.advanceBy(200)
-        e.runner.onHomeIntent()
-        assertNull(e.runner.opening.value)
+        for (afterWindow in listOf(false, true)) {
+            val e = directEnv(true)
+            e.runner.open(2)
+            e.runner.cancelOpening() // own startHome
+            e.runner.open(3)
+            e.scheduler.advanceBy(SetRunner.SELF_HOME_IGNORE_MS - 100 + if (afterWindow) 200 else 0)
+            e.runner.onHomeIntent()
+            e.reply(DirectSplitOutcome.Fail)
+            // 窓の内側の HOME は印にならず、失敗は今までどおり開き直す
+            assertEquals(if (afterWindow) HideReason.Cancelled else HideReason.Failed, e.curtainView.hiddenReasons.last())
+        }
     }
 
     @Test fun homeIntent_whenNotOpening_doesNothing() {

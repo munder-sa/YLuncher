@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 class HomeActivity : ComponentActivity() {
     companion object {
         const val BOOT_WINDOW_MS = 180_000L
+        private const val EXTRA_FROM_HOME_KEY = "android.intent.extra.FROM_HOME_KEY"
     }
 
     private val activityLauncher by lazy { AndroidActivityLauncher(this) }
@@ -174,6 +175,7 @@ class HomeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && Intent.CATEGORY_HOME in (intent.categories ?: emptySet())) {
+            DiagLog.d("HomeActivity", "home intent extras=${intent.extras?.keySet()?.joinToString()} fromHomeKey=${intent.getBooleanExtra(EXTRA_FROM_HOME_KEY, false)}")
             AppGraph.runner.onHomeIntent()
         }
     }

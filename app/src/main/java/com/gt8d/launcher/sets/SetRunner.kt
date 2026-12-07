@@ -231,7 +231,17 @@ class SetRunner(private val d: SetRunnerDeps) {
         d.startHome()
     }
 
-    /** HOME intent reached HomeActivity: while opening a set, treat it as the curtain's cancel. */
+    private var homeNoted = false   // 開いている途中に(自前以外の)HOME が来た。新しいセットを開くたびに消す
+
+    /** 分割できなかった道(全画面の開き直し・通知・失敗の数え)の入口で1か所だけ判定する。真なら取消と同じ扱いにして呼び出し側は何もしない。 */
+    private fun failureAfterHomeStaysHome(): Boolean {
+        if (!homeNoted || !d.homeVisible()) return false
+        DiagLog.d("SetRunner", "failure after home -> stay home")
+        cancelOpening()
+        return true
+    }
+
+    /** HOME intent reached HomeActivity: 純正ランチャー自身も HOME を送るため取消にはせず、開いている途中なら印だけ付ける。 */
     fun onHomeIntent() {
         if (!d.curtain.isShowing && _opening.value == null) return
         val self = lastSelfHomeMs
@@ -239,8 +249,8 @@ class SetRunner(private val d: SetRunnerDeps) {
             DiagLog.d("SetRunner", "home intent ignored self")
             return
         }
-        DiagLog.d("SetRunner", "home intent -> cancel")
-        cancelOpening()
+        DiagLog.d("SetRunner", "home intent noted")
+        homeNoted = true
     }
 
     fun cancelOpening() {
@@ -515,6 +525,7 @@ class SetRunner(private val d: SetRunnerDeps) {
 
         val id = ++operationGeneration
         directOpId = null
+        homeNoted = false
         val startedAt = d.clock.nowMs()
         waitingBeforeLaunch = set
         openingForBoot = !useCurtain
@@ -749,6 +760,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     }
 
     private fun handleLaunchFailure(reason: FailReason, original: String, waitPkg: String, useCurtain: Boolean) {
+        if (failureAfterHomeStaysHome()) return
         panelSessionReady = false
         onSetEnded("launch failure")
         waitKind = WaitKind.None
@@ -1147,7 +1159,9 @@ class SetRunner(private val d: SetRunnerDeps) {
             HideReason.Ready, HideReason.Timed -> ready?.invoke()
             HideReason.Failed, HideReason.Safety -> fallback?.invoke()
         }
-        if (monitoringAvailable && reason == HideReason.Safety && kind == WaitKind.Both) {
+        if (monitoringAvailable && reason == HideReason.Safety && kind == WaitKind.Both && homeNoted && d.homeVisible()) {
+            DiagLog.d("SetRunner", "failure after home -> stay home")   // 幕は既に外れているので、失敗の数えと通知だけやめる
+        } else if (monitoringAvailable && reason == HideReason.Safety && kind == WaitKind.Both) {
             if (progressed == true) {
                 DiagLog.d("SetRunner", "timeout not counted: progress")
             } else {

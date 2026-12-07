@@ -101,7 +101,7 @@ object DirectSplitScript {
 
     private val HELPERS = """
 ws(){ dumpsys activity service com.android.systemui/.SystemUIService WMShell "§@"; }
-rep(){ setprop persist.splitscreen.percent "{ORIG}"; rp_r="§1"; rp_w="§2"; if [ "§rp_r" != ok ] && [ "§(pidof com.android.systemui)" != "§P0" ]; then rp_r=fail; rp_w=sysui_restarted; fi; am broadcast -n {RECV} --es id {ID} --es result "§rp_r" --es reason "§rp_w" --ei left "§3" >/dev/null 2>&1; unlock; }
+rep(){ setprop persist.splitscreen.percent "{ORIG}"; rp_r="§1"; rp_w="§2"; if [ "§rp_r" != ok ] && [ "§(pidof com.android.systemui)" != "§P0" ]; then rp_r=fail; rp_w=sysui_restarted; fi; am broadcast -n {RECV} --es id {ID} --es result "§rp_r" --es reason "§rp_w" --ei left "§{3:-0}" >/dev/null 2>&1; unlock; }
 LK={LOCK}; HAVE=0
 unlock(){ if [ "§HAVE" = 1 ]; then rm -f "§LK/pid"; rmdir "§LK" 2>/dev/null; HAVE=0; fi; }
 trap 'unlock; exit 1' INT TERM

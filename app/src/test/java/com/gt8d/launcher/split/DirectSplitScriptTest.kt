@@ -118,6 +118,12 @@ class DirectSplitScriptTest {
         assertEquals(0, s.count { it == '§' })
     }
 
+    @Test fun rep_turns_empty_left_width_into_zero() {
+        val sh = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
+        val rc = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
+        for (s in listOf(sh, rc)) assertTrue(s.contains("--ei left \"\${3:-0}\""))
+    }
+
     @Test fun recents_invalid_names_return_null() {
         for (bad in listOf("com.a;reboot", "com.a b", "com.a/.Main", "\$(id)", "")) {
             assertNull(bad, DirectSplitScript.buildRecents(bad, "com.b", SplitRatio.R5_5, "id"))
