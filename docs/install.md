@@ -1,6 +1,6 @@
 # YLuncher 導入手順(GT8D)
 
-現在の版(v2.3 系)を入れる・更新する・元に戻すための手順です。版ごとの変更点は [更新履歴](CHANGELOG.md)、v1.x 当時の手順は [docs/archive/](archive/) にあります。
+現在の版(v3.1 系)を入れる・更新する・元に戻すための手順です。版ごとの変更点は [更新履歴](CHANGELOG.md)、v1.x 当時の手順は [docs/archive/](archive/) にあります。
 
 YLuncher は2つのアプリでできています。
 
@@ -11,9 +11,9 @@ YLuncher は2つのアプリでできています。
 
 ## 1. 前提と接続
 
-- 端末: GT8D(Android 15 / API 35、1920×1080)。メーカーの分割入口 `com.sd.factoryconfig/.SplitActivity` を使う。
+- 端末: GT8D(Android 15 / API 35、画面 1920×954)。分割はメーカーの system シェル(carsyso `com.carsyso.main` の `com.suding.main.ACTION_EXECUTE_SH`)から頼む。carsyso が無いときは、メーカーの分割入口 `com.sd.factoryconfig/.SplitActivity` を使う。
 - PC: Windows + WSL。WSL に JDK 17・Android SDK(compileSdk 35)・`~/tools/gradle-run.sh`。adb は Windows の `adb.exe` を使う。コマンドはリポジトリ直下の WSL シェルから実行する。
-- GT8D の設定でワイヤレスデバッグを有効にし、表示された IP・ポートへ接続する。**端末を再起動するたびに有効にし直す**(ポートも変わる)。
+- GT8D の設定でワイヤレスデバッグを有効にし、表示された IP・ポートへ接続する。**端末を再起動するたびに有効にし直す**(ポートも変わる。IP はルーターで MAC アドレスに固定しておくと変わらない)。
 
 ```sh
 adb.exe connect <IP>:<ポート>
@@ -23,6 +23,8 @@ adb.exe devices
 以下のコマンドでは `-s <IP>:<ポート>` を省略している。複数の端末をつないでいるときは付ける。
 
 ## 2. ビルド
+
+正式版の APK は [GitHub Releases](https://github.com/munder-sa/YLuncher/releases/latest) にもある(`YLuncher-<版>.apk` が本体、`YLuncher-panel-<版>.apk` が中継。`SHA256SUMS.txt` で照合できる)。自分でビルドするときは次のとおり。
 
 ```sh
 ~/tools/gradle-run.sh :app:assembleRelease :panelhost:assembleRelease
@@ -46,7 +48,7 @@ adb.exe install -r "$(wslpath -w "$PWD/panelhost/build/outputs/apk/release/panel
 
 ### 更新した後に確かめること
 
-上書きすると、次の2つが外れることがある(実機で確認済み)。
+上書きすると、次の2つが外れることがある(実機で確認済み)。v3.1.0 から、一度付いていた許可(通知へのアクセス・他のアプリの上に表示・使用状況へのアクセス・ユーザー補助・Bluetooth)は、YLuncher の起動の数秒後に自動で戻す(carsyso がある場合)。戻らないときだけ、次の手順で直す。
 
 1. **通知へのアクセス**: 外れていたら許可し直す。
 
@@ -152,7 +154,7 @@ GPT Live のソースは `F:\ChatGPT-Live-GT8D-source`。ビルドは PowerShell
 - **分割が全部全画面で開く**: 分割の失敗が続くと全画面に切り替わる。設定 →「許可のチェック」の分割の方式が「全画面」なら、「メーカー方式に戻す」で戻す。
 - **起動直後に設定画面が黒い**: HOME に戻って設定を開き直す(原因は未特定)。
 - **adb がつながらない**: ワイヤレスデバッグを有効にし直し、IP・ポートを確かめる。WSL の adb ではなく `adb.exe` を使う。
-- **更新直後の最初のセットが1回だけ失敗する**: 古い中継のタスクが残っているとき。2回目からは開く。
+- **分割の失敗を調べたい**: 分割に失敗したときの記録(ログ・タスクの一覧・分割の状態・画面)が、端末の `/data/system/yl_diag/<日時>-<理由>/` に最大10件残る。`adb.exe pull /data/system/yl_diag` で取り出す。
 
 ## 8. 場面テスト(開発用)
 
@@ -176,7 +178,7 @@ ADB='adb.exe -s <IP>:<ポート>' bash scripts/device-scenarios.sh   # 接続先
   adb.exe shell cmd role add-role-holder android.app.role.HOME com.android.launcher3 0
   ```
 
-- **前の版に戻す**: 同じ署名の旧版 APK を、本体 → 中継の順に `install -r -d` で上書きする(`-d` は版を下げる指定)。v2.x の間は設定の形式(版3)が同じなので、設定の移し替えは要らない。v1.0 まで戻す場合は [archive/install-v1.0.md §9](archive/install-v1.0.md#9-v15-から-v10-に戻す) に従う。
+- **前の版に戻す**: 同じ署名の旧版 APK を、本体 → 中継の順に `install -r -d` で上書きする(`-d` は版を下げる指定)。v2.x〜v3.x の間は設定の形式(版3)が同じなので、設定の移し替えは要らない。v1.0 まで戻す場合は [archive/install-v1.0.md §9](archive/install-v1.0.md#9-v15-から-v10-に戻す) に従う。
 - **削除する**: **中継 → 本体**の順にアンインストールする。アプリ内の設定も消える。
 
   ```sh
