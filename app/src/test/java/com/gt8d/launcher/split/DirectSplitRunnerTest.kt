@@ -106,6 +106,52 @@ class DirectSplitRunnerTest {
         assertTrue(done.isEmpty())
     }
 
+    @Test fun cancel_withLateReceiver_expiresPendingIdAt40Seconds() {
+        val handle = runner().run("com.a", "com.b", SplitRatio.R5_5,
+            onLate = { throw AssertionError("expired result") }) { done.add(it) }
+        val id = client.lastId()
+        sched.advanceBy(5000)
+        handle.cancel()
+        sched.advanceBy(40_000)
+        assertEquals(false, DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960)))
+        assertTrue(done.isEmpty())
+        assertTrue(diagClient.scripts.isEmpty())
+    }
+
+    @Test fun lateSysuiRestart_stopsOnlyCancelledMethodBeforeCallingOnLate() {
+        val failure = DirectSplitResult(DirectSplitOutcome.Fail, "sysui_restarted_after_cancel", 0)
+        for (cancelRecents in listOf(true, false)) {
+            val r = runner()
+            val late = mutableListOf<DirectSplitResult>()
+            val next = mutableListOf<DirectOutcome>()
+            val handle = r.run("com.a", "com.b", SplitRatio.R5_5, onLate = {
+                late.add(it)
+                r.run("com.a", "com.b", SplitRatio.R5_5) { outcome -> next.add(outcome) }
+            }) { done.add(it) }
+            if (!cancelRecents) reply(DirectSplitOutcome.NotRun)
+            assertEquals(cancelRecents, isRecents(client.scripts.last()))
+            val id = client.lastId()
+            val sent = client.scripts.size
+            sched.advanceBy(1000)
+            handle.cancel()
+            sched.advanceBy(39_999)
+            assertTrue(DirectSplitPending.deliver(id, failure))
+            assertEquals(false, DirectSplitPending.deliver(id, failure))
+            assertEquals(listOf(failure), late)
+            assertEquals(sent + 1, client.scripts.size)
+            assertEquals(!cancelRecents, isRecents(client.scripts.last()))
+            if (cancelRecents) {
+                reply(DirectSplitOutcome.Ok)
+                assertEquals(listOf(DirectOutcome.Ok), next)
+            } else {
+                reply(DirectSplitOutcome.NotRun)
+                assertEquals(listOf(DirectOutcome.NotRun), next)
+            }
+            assertTrue(done.isEmpty())
+            assertTrue(diagClient.scripts.isEmpty())
+        }
+    }
+
     @Test fun no_launcher_component_is_not_run_without_sending() {
         components = { if (it == "com.a") null else "$it/.Main" }
         start()

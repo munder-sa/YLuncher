@@ -143,7 +143,60 @@ class BootRunnerIntegrationTest {
         e.assertHome(BootPhase.StayedHome)
     }
 
-    private class Env {
+    @Test fun directAtBootDeadline_cancelsOnceAndReturnsHomeOnLateOk() {
+        for (stayHome in listOf(false, true)) {
+            val e = Env(directAvailable = true)
+            e.boot.start()
+            e.scheduler.advanceBy(3000)
+            if (stayHome) e.boot.stayHome()
+            e.scheduler.advanceBy(9999)
+            assertTrue(e.curtain.isShowing)
+            assertTrue(e.homes.isEmpty())
+            e.scheduler.advanceBy(1)
+            assertEquals(listOf(13000L), e.homes)
+            assertEquals(if (stayHome) BootPhase.StayedHome else BootPhase.Done, e.boot.phase.value)
+            assertEquals(listOf(if (stayHome) "boot_cancel" else "boot_timeout"), e.records)
+            assertFalse(e.curtain.isShowing)
+            assertNull(e.runner.opening.value)
+            assertEquals(0, e.runner.currentIndex)
+            assertEquals(0, e.lastIndex.lastSetIndex)
+
+            e.scheduler.advanceBy(6000)
+            assertTrue(e.replyOk(e.directId))
+            assertEquals(listOf(13000L, 19000L), e.homes)
+            assertEquals(0, e.runner.readyCount)
+            assertNull(e.runner.lastReadyAtMs)
+            assertTrue(e.splitCalls.isEmpty())
+        }
+    }
+
+    @Test fun cancelledDirectBoot_oldDeadlineAndLateOkLeaveManualSetOpen() {
+        for (readyBeforeDeadline in listOf(false, true)) {
+            val e = Env(directAvailable = true)
+            e.boot.start()
+            e.scheduler.advanceBy(3000)
+            val oldId = e.directId
+            e.boot.stayHome()
+            e.runner.cancelOpening()
+            e.scheduler.advanceBy(9999)
+            e.runner.open(2)
+            if (readyBeforeDeadline) assertTrue(e.replyOk(e.directId))
+            e.scheduler.advanceBy(1)
+            assertEquals(BootPhase.StayedHome, e.boot.phase.value)
+            assertTrue(e.replyOk(oldId))
+            if (!readyBeforeDeadline) {
+                assertTrue(e.curtain.isShowing)
+                assertTrue(e.replyOk(e.directId))
+            }
+            assertEquals(listOf(3000L), e.homes)
+            assertEquals(2, e.runner.currentIndex)
+            assertEquals(2, e.lastIndex.lastSetIndex)
+            assertEquals("second" to "right", e.runner.lastOpenedPair)
+            assertEquals(1, e.runner.readyCount)
+        }
+    }
+
+    private class Env(directAvailable: Boolean = false) {
         val scheduler = FakeScheduler()
         var available = true
         var queryFails = false
@@ -168,7 +221,7 @@ class BootRunnerIntegrationTest {
         val selector = SplitModeSelector(object : SplitModeStore {
             override fun load() = SplitModeState()
             override fun save(state: SplitModeState) {}
-        }) { false }
+        }) { false }.also { selector -> selector.directAvailable = { directAvailable } }
         val lastIndex = object : LastIndexStore { override var lastSetIndex = 1 }
         val homes = mutableListOf<Long>()
         val records = mutableListOf<String>()
@@ -187,6 +240,9 @@ class BootRunnerIntegrationTest {
             },
             homeApps = emptyList(), panelApps = emptyList(), dockApps = emptyList(), idleApp = "right",
         )
+        lateinit var directId: String
+        fun replyOk(id: String) = DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.Ok, "x", 960))
+
         val runner = SetRunner(SetRunnerDeps(
             config = { cfg }, installed = { setOf("left", "right", "second", "third", "own") },
             lastIndex = lastIndex, selector = selector,
@@ -197,6 +253,13 @@ class BootRunnerIntegrationTest {
                     return LaunchResult.Started
                 }
             }, appPair = null,
+            direct = DirectSplitRunner(object : DirectSplitClient {
+                override fun isAvailable() = directAvailable
+                override fun send(script: String): Boolean {
+                    directId = Regex("--es id (\\S+)").find(script)!!.groupValues[1]
+                    return true
+                }
+            }, scheduler, { "$it/.Main" }, { true }),
             apps = object : ActivityLauncher {
                 override fun canResolve(pkg: String, cls: String) = true
                 override fun start(spec: LaunchSpec) {}

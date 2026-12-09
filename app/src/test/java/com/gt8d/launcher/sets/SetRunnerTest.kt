@@ -2464,6 +2464,7 @@ class SetRunnerTest {
         private val scope: CoroutineScope? = null,
         private val homeVisible: () -> Boolean = { false },
         private val pip: PipDetector = PipDetector { false },
+        private val directScheduler: FakeScheduler? = null,
     ) {
         val ownPkg = "com.gt8d.launcher"
         var config = LauncherConfig(
@@ -2521,7 +2522,7 @@ class SetRunnerTest {
                 apps = apps,
                 redirects = SplitRedirects { redirects.forPackage(it) },
                 pip = pip,
-                direct = DirectSplitRunner(directClient, scheduler, { "$it/.Main" }, { true }),
+                direct = DirectSplitRunner(directClient, directScheduler ?: scheduler, { "$it/.Main" }, { true }),
                 diag = com.gt8d.launcher.selfcare.DiagCapture(diagClient, scheduler),
                 watcher = watcher,
                 warm = warm,
@@ -2662,6 +2663,24 @@ class SetRunnerTest {
         val homes = e.startHomeCount
         late(e, id)
         assertEquals(homes, e.startHomeCount)
+    }
+
+    @Test fun direct_afterTwoGuardReturns_ignoresLateOkAtAndAfterDeadline() {
+        for (arrivalMs in listOf(40_000L, 41_000L)) {
+            // 保留登録の削除を遅らせ、SetRunner 自身の期限を確かめる。
+            val e = TestEnv(directScheduler = FakeScheduler()).apply { directAvailable = true }
+            e.runner.open(2)
+            val id = e.directClient.lastId()
+            e.scheduler.schedule(arrivalMs) { assertTrue(late(e, id)) }
+            e.runner.cancelOpening()
+            e.events.events.add(ResumeEvent("youtube", 100))
+            e.events.events.add(ResumeEvent("applemusic", 300))
+            e.scheduler.advanceBy(400)
+            assertEquals(3, e.startHomeCount)
+            e.scheduler.advanceBy(arrivalMs - 400)
+            assertEquals(3, e.startHomeCount)
+            assertEquals(0, e.runner.readyCount)
+        }
     }
 
     @Test fun direct_panelSet_usesRecents() {

@@ -18,14 +18,18 @@ class DirectSplitRunner(
     private val isInstalled: (String) -> Boolean,
     private val diag: DiagCapture? = null,
 ) {
+    companion object {
+        const val LATE_RESULT_WINDOW_MS = DirectSplitScript.RECENTS_DEADLINE_MS + DirectSplitScript.SWAP_DEADLINE_MS
+    }
+
     // SystemUI を落とした方式は、プロセスが生きている間は使わない(保存しない)
     private var recentsStopped = false
     private var swapStopped = false
 
-    /** onDone は1回だけ(同期で呼ぶこともある)。戻り値の cancel() 後は呼ばれず、遅れて届く結果も捨てる。 */
+    /** onDone は1回だけ(同期で呼ぶこともある)。取消後、期限内に届いた結果は onLate に渡す。 */
     fun run(
         left: String, right: String, ratio: SplitRatio,
-        onLate: ((DirectSplitResult) -> Unit)? = null,   // cancel() の後に届いた結果(あれば)をここへ回す。期限は呼び出し側で持つ
+        onLate: ((DirectSplitResult) -> Unit)? = null,
         onDone: (DirectOutcome) -> Unit,
     ): Cancellable {
         val lc = launchComponent(left)
@@ -36,6 +40,7 @@ class DirectSplitRunner(
         var done = false
         var timer: Cancellable? = null
         var pendingId: String? = null
+        var pendingRecents = recentsOk
 
         fun finish(o: DirectOutcome) {
             if (done) return
@@ -48,13 +53,11 @@ class DirectSplitRunner(
         fun attempt(recents: Boolean) {
             fun next() { if (recents) attempt(false) else finish(DirectOutcome.NotRun) }
             if (!recents && swapStopped) { finish(DirectOutcome.NotRun); return }
+            pendingRecents = recents
             val id = DirectSplitPending.register { r ->
                 if (done) return@register
                 timer?.cancel()
-                if (r.outcome == DirectSplitOutcome.Fail && r.reason.startsWith("sysui_restarted")) {
-                    if (recents) recentsStopped = true else swapStopped = true
-                    DiagLog.d("DirectSplit", "stopped method=${if (recents) "R" else "S"} reason=${r.reason}")
-                }
+                stopIfSysuiRestarted(recents, r)
                 when (r.outcome) {
                     DirectSplitOutcome.Ok -> finish(DirectOutcome.Ok)
                     DirectSplitOutcome.Fail -> {
@@ -84,8 +87,25 @@ class DirectSplitRunner(
             if (!done) {
                 done = true
                 timer?.cancel()
-                pendingId?.let { if (onLate != null) DirectSplitPending.replace(it, onLate) else DirectSplitPending.cancel(it) }
+                pendingId?.let { id ->
+                    if (onLate == null) {
+                        DirectSplitPending.cancel(id)
+                    } else {
+                        DirectSplitPending.replace(id) { r ->
+                            stopIfSysuiRestarted(pendingRecents, r)
+                            onLate(r)
+                        }
+                        scheduler.schedule(LATE_RESULT_WINDOW_MS) { DirectSplitPending.cancel(id) }
+                    }
+                }
             }
+        }
+    }
+
+    private fun stopIfSysuiRestarted(recents: Boolean, r: DirectSplitResult) {
+        if (r.outcome == DirectSplitOutcome.Fail && r.reason.startsWith("sysui_restarted")) {
+            if (recents) recentsStopped = true else swapStopped = true
+            DiagLog.d("DirectSplit", "stopped method=${if (recents) "R" else "S"} reason=${r.reason}")
         }
     }
 }

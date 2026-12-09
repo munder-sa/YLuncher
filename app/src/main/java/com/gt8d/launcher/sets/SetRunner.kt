@@ -153,11 +153,12 @@ class SetRunner(private val d: SetRunnerDeps) {
     private var ownScreenSeen: Boolean = false
     private var bothProgress: (() -> Boolean)? = null
     private var startLateRedirect: ((Long) -> Unit)? = null
-    private var openingForBoot = false
+    private var openingForBoot = false // 完了直後にも起動の期限が来るので、次の操作か取消まで起動元を保つ
     private var monitoringAvailable: Boolean = true
     private var expectedDelayMs: Long = WarmTracker.COLD_MS
     private val activeTimers = mutableListOf<Cancellable>()
     private var cancelGuard: Cancellable? = null
+    private var guardExpiryTimer: Cancellable? = null
     private var guardDeadlineMs: Long? = null
     private var guardReturns = 0
     private var guardSince = 0L
@@ -179,6 +180,8 @@ class SetRunner(private val d: SetRunnerDeps) {
     private fun stopCancelGuard() {
         cancelGuard?.cancel()
         cancelGuard = null
+        guardExpiryTimer?.cancel()
+        guardExpiryTimer = null
         guardDeadlineMs = null
         guardReturns = 0
         guardSince = 0L
@@ -192,7 +195,13 @@ class SetRunner(private val d: SetRunnerDeps) {
         if (opening == null || !d.watcher.available()) return
         val packages = setOf(opening.left, opening.right, VendorBridge.VENDOR_PKG, STOCK_LAUNCHER_PKG)
         guardDirectId = directId
-        guardDeadlineMs = cancelledAtMs + if (directId != null) DirectSplitScript.RECENTS_DEADLINE_MS + DirectSplitScript.SWAP_DEADLINE_MS else CANCEL_GUARD_MS
+        val deadline = cancelledAtMs + if (directId != null) DirectSplitRunner.LATE_RESULT_WINDOW_MS else CANCEL_GUARD_MS
+        guardDeadlineMs = deadline
+        if (directId != null) {
+            guardExpiryTimer = d.scheduler.schedule((deadline - d.clock.nowMs()).coerceAtLeast(0L)) {
+                if (guardDirectId == directId) stopCancelGuard()
+            }
+        }
         guardSince = cancelledAtMs
         guardWatchesPanel = opening.left == d.panelHostPkg || opening.right == d.panelHostPkg
         fun poll() {
@@ -224,6 +233,8 @@ class SetRunner(private val d: SetRunnerDeps) {
 
     private fun onDirectLateResult(id: Long, r: DirectSplitResult) {
         if (guardDirectId != id) return
+        val deadline = guardDeadlineMs ?: return
+        if (d.clock.nowMs() >= deadline) return
         val homeVisible = d.homeVisible()
         DiagLog.d("SetRunner", "cancel guard direct result=${r.outcome.wire} home=$homeVisible")
         if (!homeVisible) startHomeSelf()
@@ -353,8 +364,12 @@ class SetRunner(private val d: SetRunnerDeps) {
     }
 
     fun abortBootToHome(timedOut: Boolean = false) {
-        if (_opening.value != null && !openingForBoot) return
+        if (operationGeneration != 0L && !openingForBoot) return
         if (timedOut) requestRewarmOnTimeout()
+        if (_opening.value != null && d.curtain.isShowing) {
+            cancelOpening()
+            return
+        }
         panelSessionReady = false
         onSetEnded("abort boot")
         cancelTimers()
@@ -523,7 +538,8 @@ class SetRunner(private val d: SetRunnerDeps) {
             .distinct().filter(d.pip::isInPip)
         fun launch() {
             waitingBeforeLaunch = null
-            launchSet(set, target, useCurtain || (d.direct != null && d.selector.directUsable()), forLink, leftRedirect, rightRedirect, coldMapsRedirect)
+            launchSet(set, target, useCurtain || (d.direct != null && d.selector.directUsable()),
+                forBoot = !useCurtain, forLink, leftRedirect, rightRedirect, coldMapsRedirect)
         }
         if (pinned.isEmpty()) {
             launch()
@@ -564,7 +580,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     }
 
     private fun launchSet(
-        set: ScreenSet, target: CurtainTarget, useCurtain: Boolean, forLink: Boolean,
+        set: ScreenSet, target: CurtainTarget, useCurtain: Boolean, forBoot: Boolean, forLink: Boolean,
         leftRedirect: SplitRedirect?, rightRedirect: SplitRedirect?, coldMapsRedirect: SplitRedirect?,
     ) {
         val panelSide = set.panelSide
@@ -582,7 +598,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         expectedDelayMs = d.warm.expectedDelayMs(left, right)
         panelResumed = false
         ownScreenSeen = false
-        openingForBoot = !useCurtain
+        openingForBoot = forBoot
         _opening.value = Opening(left, right, startMs)
         lastOpenedPair = left to right
         lastOpenedAtMs = startMs
@@ -1147,11 +1163,11 @@ class SetRunner(private val d: SetRunnerDeps) {
         cancelLinkCallbacks()
         finishOpeningWait()
         lateRedirect?.invoke(hiddenAtMs + LATE_REDIRECT_MS)
-        openingForBoot = false
         val cancelledOpening = _opening.value
         _opening.value = null
         when (reason) {
             HideReason.Cancelled -> {
+                openingForBoot = false
                 val cancelledAtMs = d.clock.nowMs()
                 DiagLog.d("SetRunner", "opening cancelled")
                 pending = null
@@ -1182,7 +1198,6 @@ class SetRunner(private val d: SetRunnerDeps) {
 
     private fun finishWithoutCurtain() {
         finishOpeningWait()
-        openingForBoot = false
         _opening.value = null
         runPendingIfNeeded()
     }
