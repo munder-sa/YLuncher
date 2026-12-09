@@ -75,3 +75,8 @@ v3.1.0 を Codex(相談担当)が読んで挙げた安定化の案のうち、�
 
 ## 報告
 変えたこと(項目ごと)、実行したコマンドと件数・失敗数、**決めたこと**。
+
+## 追加1(2026-12-09、司令塔): ConfigRepositoryTest を Robolectric で走らせる
+- 1回目の実装の後、`ConfigRepositoryTest` の `reset_restoresDefaults_keepsLastSetIndex` と `update_persists` が `Method startWrite in android.util.AtomicFile not mocked` で失敗した(普通の JVM で `android.util.AtomicFile` を通るため)。
+- 直す: `app/src/test/java/com/gt8d/launcher/config/ConfigRepositoryTest.kt` のクラスに `@RunWith(RobolectricTestRunner::class)`(必要なら `@Config(sdk = [35])`。他の Robolectric のテストの書き方に合わせる)を付ける。**期待値・テストの中身は変えない**。本体のコードは変えない(実装済みの差分はそのまま)。
+- 流すのは、上の「使ってよいコマンド」の1つ目(テスト)だけ。ビルドは済んでいるので流さない。
