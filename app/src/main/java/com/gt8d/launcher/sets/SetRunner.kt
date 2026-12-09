@@ -365,6 +365,7 @@ class SetRunner(private val d: SetRunnerDeps) {
 
     fun abortBootToHome(timedOut: Boolean = false) {
         if (operationGeneration != 0L && !openingForBoot) return
+        if (timedOut && directOpId == operationGeneration) return
         if (timedOut) requestRewarmOnTimeout()
         if (_opening.value != null && d.curtain.isShowing) {
             cancelOpening()

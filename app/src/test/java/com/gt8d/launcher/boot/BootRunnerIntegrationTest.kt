@@ -160,31 +160,54 @@ class BootRunnerIntegrationTest {
         assertEquals(1, recreated.lastIndex.lastSetIndex)
     }
 
-    @Test fun directAtBootDeadline_cancelsOnceAndReturnsHomeOnLateOk() {
-        for (stayHome in listOf(false, true)) {
-            val e = Env(directAvailable = true)
-            e.boot.start()
-            e.scheduler.advanceBy(3000)
-            if (stayHome) e.boot.stayHome()
-            e.scheduler.advanceBy(9999)
-            assertTrue(e.curtain.isShowing)
-            assertTrue(e.homes.isEmpty())
-            e.scheduler.advanceBy(1)
-            assertEquals(listOf(13000L), e.homes)
-            assertEquals(if (stayHome) BootPhase.StayedHome else BootPhase.Done, e.boot.phase.value)
-            assertEquals(listOf(if (stayHome) "boot_cancel" else "boot_timeout"), e.records)
-            assertFalse(e.curtain.isShowing)
-            assertNull(e.runner.opening.value)
-            assertEquals(0, e.runner.currentIndex)
-            assertEquals(0, e.lastIndex.lastSetIndex)
+    @Test fun directAtBootTimeout_completesOnLateOkWithoutStartingHome() {
+        val e = Env(directAvailable = true)
+        e.boot.start()
+        e.scheduler.advanceBy(13000)
+        assertEquals(BootPhase.Done, e.boot.phase.value)
+        assertEquals(listOf("boot_timeout"), e.records)
+        assertTrue(e.curtain.isShowing)
+        assertNotNull(e.runner.opening.value)
+        assertEquals(0, e.runner.readyCount)
+        assertNull(e.stockState.retryWarmupBootId)
+        assertTrue(e.homes.isEmpty())
 
-            e.scheduler.advanceBy(6000)
-            assertTrue(e.replyOk(e.directId))
-            assertEquals(listOf(13000L, 19000L), e.homes)
-            assertEquals(0, e.runner.readyCount)
-            assertNull(e.runner.lastReadyAtMs)
-            assertTrue(e.splitCalls.isEmpty())
-        }
+        e.scheduler.advanceBy(6000)
+        assertTrue(e.replyOk(e.directId))
+        assertFalse(e.curtain.isShowing)
+        assertNull(e.runner.opening.value)
+        assertEquals(1, e.runner.currentIndex)
+        assertEquals(1, e.lastIndex.lastSetIndex)
+        assertEquals("left" to "right", e.runner.lastOpenedPair)
+        assertEquals(1, e.runner.readyCount)
+        assertEquals(19000L, e.runner.lastReadyAtMs)
+        assertTrue(e.homes.isEmpty())
+        assertTrue(e.splitCalls.isEmpty())
+    }
+
+    @Test fun directAtBootDeadline_cancelsOnceAndReturnsHomeOnLateOk() {
+        val e = Env(directAvailable = true)
+        e.boot.start()
+        e.scheduler.advanceBy(3000)
+        e.boot.stayHome()
+        e.scheduler.advanceBy(9999)
+        assertTrue(e.curtain.isShowing)
+        assertTrue(e.homes.isEmpty())
+        e.scheduler.advanceBy(1)
+        assertEquals(listOf(13000L), e.homes)
+        assertEquals(BootPhase.StayedHome, e.boot.phase.value)
+        assertEquals(listOf("boot_cancel"), e.records)
+        assertFalse(e.curtain.isShowing)
+        assertNull(e.runner.opening.value)
+        assertEquals(0, e.runner.currentIndex)
+        assertEquals(0, e.lastIndex.lastSetIndex)
+
+        e.scheduler.advanceBy(6000)
+        assertTrue(e.replyOk(e.directId))
+        assertEquals(listOf(13000L, 19000L), e.homes)
+        assertEquals(0, e.runner.readyCount)
+        assertNull(e.runner.lastReadyAtMs)
+        assertTrue(e.splitCalls.isEmpty())
     }
 
     @Test fun cancelledDirectBoot_oldDeadlineAndLateOkLeaveManualSetOpen() {
