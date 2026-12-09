@@ -2,7 +2,9 @@ package com.gt8d.launcher.weather
 
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -43,15 +45,20 @@ private val weatherHttpClient = OkHttpClient.Builder()
     .readTimeout(10, TimeUnit.SECONDS)
     .build()
 
-internal suspend fun fetchWeatherJson(url: HttpUrl): JsonObject? = withContext(Dispatchers.IO) {
+internal suspend fun fetchWeatherJson(url: HttpUrl, client: OkHttpClient = weatherHttpClient): JsonObject? = withContext(Dispatchers.IO) {
     val request = Request.Builder().url(url).header("Cache-Control", "no-cache, no-store").build()
-    try {
-        weatherHttpClient.newCall(request).execute().use { response ->
-            if (response.isSuccessful) Json.parseToJsonElement(response.body.string()) as? JsonObject else null
+    suspendCancellableCoroutine { continuation ->
+        val call = client.newCall(request)
+        continuation.invokeOnCancellation { call.cancel() }
+        val result = try {
+            call.execute().use { response ->
+                if (response.isSuccessful) Json.parseToJsonElement(response.body.string()) as? JsonObject else null
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: SerializationException) {
+            null
         }
-    } catch (_: IOException) {
-        null
-    } catch (_: SerializationException) {
-        null
+        continuation.resume(result)
     }
 }
