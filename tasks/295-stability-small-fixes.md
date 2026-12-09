@@ -45,6 +45,10 @@ v3.1.0 を Codex(相談担当)が読んで挙げた安定化の案のうち、�
 - Kotlin 側: `right_package_mismatch` は他の `fail` の理由と同じ扱いでよい(特別な処理を足さない)。
 - テスト(`DirectSplitScriptTest`): R と S の両方に右の確認の行があること、`vrow` が HELPERS にあり定義が1回だけであること。
 
+## 既存テストの期待値の更新(司令塔の承認済み、2026-12-09)
+- 項目3・4・5・7は仕様の変更。`DirectSplitScriptTest`・`DiagCaptureTest`・`DirectSplitRunnerTest` で**古い仕様そのもの**を固定している期待値(PID だけのロック、比率を戻さない trap、無条件に比率を戻す `rep`、logcat の終了コードを見ないパイプ、記録の後に PID を取り直す kill、回復だけのときのスクリプト全文の一致など)は、新しい仕様を確かめる期待値に書き換えてよい。その場合、元のテストが確かめていた他の点(実行順・回数制限・注入よけなど)は残す。
+- 書き換えたテストは、報告の「決めたこと」にテスト名と旧→新の期待を1行ずつ書く。項目1・2・6のテストと、上に当てはまらない期待値は変えない。これ以上の確認のために止まらない。
+
 ## 版
 `gradle.properties` を `ylVersionCode=97`、`ylVersionName=3.1.1-beta1`(panelhost も同じ値を読む)。
 
