@@ -14,3 +14,4 @@ write app/src/test/java/com/gt8d/launcher/selfcare/DiagCaptureTest.kt
 write app/src/test/java/com/gt8d/launcher/selfcare/PermissionRestorerTest.kt
 command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.sets.*' --tests 'com.gt8d.launcher.split.*' --tests 'com.gt8d.launcher.selfcare.*' --tests 'com.gt8d.launcher.config.*' --tests 'com.gt8d.launcher.safety.*'
 command /home/munde/tools/gradle-run.sh :app:assembleDebug
+write app/src/test/java/com/gt8d/launcher/split/DirectSplitRunnerTest.kt

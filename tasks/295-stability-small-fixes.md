@@ -32,6 +32,7 @@ v3.1.0 を Codex(相談担当)が読んで挙げた安定化の案のうち、�
 - (a) `split/DirectSplitScript.kt` の `RECENTS_BODY` の時間切れの行: 今は `logcat … | grep -q toggleSplitScreen` が偽なら `launcher_stuck`。logcat 自体が失敗しても `launcher_stuck` になる。直す: logcat の出力を変数に取り、**logcat の終了コードが 0 で、かつ** `toggleSplitScreen` を含まないときだけ `launcher_stuck`。logcat が失敗したら `recents_timeout`。
 - (b) `selfcare/DiagCapture.kt` の `script`: 今は記録(数秒かかる)の後に `kill $(pidof com.android.launcher3)` で、その時点の PID を取り直す(記録中に launcher3 が自分で再起動していると、正常な新しいプロセスを止める)。直す: `kill` するときは、裏のシェルの**最初**(記録より前)に `LP=$(pidof com.android.launcher3)` を取り、記録の後に `[ -n "$LP" ] && [ "$(pidof com.android.launcher3)" = "$LP" ] && kill $LP`。`kill` しないときは `LP` を取らない(今の文字列を変えない)。
 - テスト: `DirectSplitScriptTest`(終了コードを見ること)、`DiagCaptureTest`(`LP` を記録より前に取り、一致したときだけ kill する文字列)。
+- `DirectSplitRunnerTest.kt:164` 付近は `kill $(pidof com.android.launcher3)` を期待している。これは仕様の変更なので、新しい形(PID が一致したときだけ `kill $LP`)を確かめる期待値に書き換えてよい(司令塔の承認済み。2026-12-09)。それ以外のテストの期待値は変えない。
 
 ## 6. 重ね表示の権限が戻ったら、端の帯を付け直す(`selfcare/PermissionRestorer.kt`・`AppGraph.kt`)
 - 今: 権限が外れた状態で起動すると端の帯は付かない(`EdgeStripService.ensureStripsAttached` が戻る)。`PermissionRestorer` が数秒後に重ね表示を戻しても、確かめてログに書くだけで、帯は次にサービスが開始されるまで付かない。
@@ -56,7 +57,7 @@ v3.1.0 を Codex(相談担当)が読んで挙げた安定化の案のうち、�
 - `app/src/main/java/com/gt8d/launcher/selfcare/PermissionRestorer.kt`
 - `app/src/main/java/com/gt8d/launcher/AppGraph.kt`
 - `gradle.properties`
-- テスト: `app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt`、`.../config/LastSetIndexStoreTest.kt`、`.../safety/SafetyGuardTest.kt`、`.../split/DirectSplitScriptTest.kt`、`.../selfcare/DiagCaptureTest.kt`、`.../selfcare/PermissionRestorerTest.kt`
+- テスト: `app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt`、`.../config/LastSetIndexStoreTest.kt`、`.../safety/SafetyGuardTest.kt`、`.../split/DirectSplitScriptTest.kt`、`.../selfcare/DiagCaptureTest.kt`、`.../selfcare/PermissionRestorerTest.kt`、`.../split/DirectSplitRunnerTest.kt`(5(b) の期待値だけ)
 
 ## 使ってよいコマンド(書かれたとおりに)
 - `/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.sets.*' --tests 'com.gt8d.launcher.split.*' --tests 'com.gt8d.launcher.selfcare.*' --tests 'com.gt8d.launcher.config.*' --tests 'com.gt8d.launcher.safety.*'`
