@@ -1,0 +1,16 @@
+write app/src/main/java/com/gt8d/launcher/sets/SetRunner.kt
+write app/src/main/java/com/gt8d/launcher/config/LastSetIndexStore.kt
+write app/src/main/java/com/gt8d/launcher/safety/SafetyGuard.kt
+write app/src/main/java/com/gt8d/launcher/split/DirectSplitScript.kt
+write app/src/main/java/com/gt8d/launcher/selfcare/DiagCapture.kt
+write app/src/main/java/com/gt8d/launcher/selfcare/PermissionRestorer.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write gradle.properties
+write app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt
+write app/src/test/java/com/gt8d/launcher/config/LastSetIndexStoreTest.kt
+write app/src/test/java/com/gt8d/launcher/safety/SafetyGuardTest.kt
+write app/src/test/java/com/gt8d/launcher/split/DirectSplitScriptTest.kt
+write app/src/test/java/com/gt8d/launcher/selfcare/DiagCaptureTest.kt
+write app/src/test/java/com/gt8d/launcher/selfcare/PermissionRestorerTest.kt
+command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.sets.*' --tests 'com.gt8d.launcher.split.*' --tests 'com.gt8d.launcher.selfcare.*' --tests 'com.gt8d.launcher.config.*' --tests 'com.gt8d.launcher.safety.*'
+command /home/munde/tools/gradle-run.sh :app:assembleDebug
