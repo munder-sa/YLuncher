@@ -16,6 +16,8 @@ class DiagCaptureTest {
     private var now = 0L
     private val client = FakeClient()
     private val diag = DiagCapture(client, Clock { now })
+    private val savePid = "LP=\$(pidof com.android.launcher3)"
+    private val killSamePid = "[ -n \"\$LP\" ] && [ \"\$(pidof com.android.launcher3)\" = \"\$LP\" ] && kill \$LP"
 
     @Test fun capture_script_has_dir_files_and_keeps_10() {
         val s = DiagCapture.script("recents_timeout", capture = true, kill = false)!!
@@ -26,6 +28,7 @@ class DiagCaptureTest {
         assertTrue(s.contains("screencap -p > \$O/screen.png"))
         assertTrue(s.contains("ls -1 /data/system/yl_diag | sort -r | tail -n +11"))
         assertTrue(s.endsWith("&") && !s.contains("kill") && !s.contains("§"))
+        assertTrue(!s.contains("pidof com.android.launcher3"))
     }
 
     @Test fun reason_is_restricted_to_lowercase_and_underscore() {
@@ -45,19 +48,20 @@ class DiagCaptureTest {
     @Test fun kill_follows_capture_and_is_limited_to_once_per_10min() {
         diag.capture("launcher_stuck", recoverLauncher = true)
         val s = client.scripts[0]
-        assertTrue(s.indexOf("screencap") < s.indexOf("kill \$(pidof com.android.launcher3)"))
+        assertTrue(s.startsWith("(\n$savePid\nD="))
+        assertTrue(s.indexOf("screencap") in 0 until s.indexOf(killSamePid))
         now = 120_000; diag.capture("launcher_stuck", recoverLauncher = true)
         assertTrue(!client.scripts[1].contains("kill") && client.scripts[1].contains("screencap"))
         now = 100_000; diag.capture("launcher_stuck", recoverLauncher = true)   // capture 間隔内・kill 間隔内: 何も送らない
         assertEquals(2, client.scripts.size)
         now = 600_000; diag.capture("launcher_stuck", recoverLauncher = true)
-        assertTrue(client.scripts[2].contains("kill \$(pidof com.android.launcher3)"))
+        assertTrue(client.scripts[2].contains(killSamePid))
     }
 
     @Test fun kill_alone_when_capture_is_rate_limited() {
         diag.capture("a")
         now = 1_000; diag.capture("launcher_stuck", recoverLauncher = true)
-        assertEquals("(\nkill \$(pidof com.android.launcher3)\n) >/dev/null 2>&1 &", client.scripts[1])
+        assertEquals("(\n$savePid\n$killSamePid\n) >/dev/null 2>&1 &", client.scripts[1])
     }
 
     @Test fun unavailable_sends_nothing() {

@@ -1,7 +1,10 @@
 package com.gt8d.launcher.config
 
+import android.util.AtomicFile
 import com.gt8d.launcher.sets.LastIndexStore
 import java.io.File
+import java.io.FileNotFoundException
+import java.nio.file.Files
 
 internal interface LastSetIndexIo {
     /** null means that no persisted value exists; read/parse failures may throw. */
@@ -49,10 +52,22 @@ internal class LastSetIndexStore(private val io: LastSetIndexIo) : LastIndexStor
 }
 
 private class LastSetIndexFile(private val file: File) : LastSetIndexIo {
-    override fun read(): Int? = if (file.exists()) file.readText().trim().toInt() else null
+    private val atomic = AtomicFile(file)
+
+    override fun read(): Int? = try {
+        atomic.readFully().toString(Charsets.UTF_8).trim().toInt()
+    } catch (e: FileNotFoundException) {
+        if (Files.notExists(file.toPath()) && Files.notExists(File(file.path + ".bak").toPath())) null else throw e
+    }
 
     override fun write(value: Int) {
-        file.parentFile?.mkdirs()
-        file.writeText(value.toString())
+        val stream = atomic.startWrite()
+        try {
+            stream.write(value.toString().toByteArray(Charsets.UTF_8))
+            atomic.finishWrite(stream)
+        } catch (e: Exception) {
+            atomic.failWrite(stream)
+            throw e
+        }
     }
 }

@@ -24,7 +24,36 @@ class PermissionRestorerTest {
     private val sched = FakeScheduler()
     private var granted = setOf<PermissionItem>()
     private val checker = object : PermissionChecker { override fun granted(item: PermissionItem) = item in granted }
-    private val restorer = PermissionRestorer(client, checker, mem, sched)
+    private var overlayRestorations = 0
+    private val restorer = PermissionRestorer(client, checker, mem, sched) { overlayRestorations++ }
+
+    @Test fun restoredOverlay_callsBackOnceAfterVerification() {
+        mem.items = setOf("Overlay")
+        restorer.check()
+        granted = setOf(PermissionItem.Overlay)
+        sched.advanceBy(PermissionRestorer.VERIFY_DELAY_MS - 1)
+        assertEquals(0, overlayRestorations)
+        sched.advanceBy(1)
+        assertEquals(1, overlayRestorations)
+        sched.advanceBy(PermissionRestorer.VERIFY_DELAY_MS)
+        assertEquals(1, overlayRestorations)
+    }
+
+    @Test fun stillMissingOverlay_doesNotCallBack() {
+        mem.items = setOf("Overlay")
+        restorer.check()
+        sched.advanceBy(PermissionRestorer.VERIFY_DELAY_MS)
+        assertEquals(0, overlayRestorations)
+    }
+
+    @Test fun overlayAlreadyGranted_doesNotCallBackWhenAnotherPermissionReturns() {
+        mem.items = setOf("Overlay", "Bluetooth")
+        granted = setOf(PermissionItem.Overlay)
+        restorer.check()
+        granted = granted + PermissionItem.Bluetooth
+        sched.advanceBy(PermissionRestorer.VERIFY_DELAY_MS)
+        assertEquals(0, overlayRestorations)
+    }
 
     @Test fun one_line_per_item() {
         assertEquals("appops set com.gt8d.launcher SYSTEM_ALERT_WINDOW allow", PermissionRestorer.script(listOf(PermissionItem.Overlay)))

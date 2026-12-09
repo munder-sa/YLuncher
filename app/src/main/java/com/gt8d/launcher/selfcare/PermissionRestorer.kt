@@ -26,6 +26,7 @@ class PermissionRestorer(
     private val memory: RestoreMemory,
     private val scheduler: Scheduler,
     private val secure: SecureListStore? = null,
+    private val onOverlayRestored: () -> Unit = {},
 ) {
     companion object {
         const val START_DELAY_MS = 5_000L
@@ -78,6 +79,7 @@ class PermissionRestorer(
         scheduler.schedule(VERIFY_DELAY_MS) {
             val after = missing.filter { !checker.granted(it) }
             DiagLog.d("SelfCare", "restore wanted=${wanted.sorted()} missing=$missing after=$after")
+            if (PermissionItem.Overlay in missing && PermissionItem.Overlay !in after) onOverlayRestored()
         }
     }
 

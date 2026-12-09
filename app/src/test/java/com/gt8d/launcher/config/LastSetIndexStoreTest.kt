@@ -1,5 +1,7 @@
 package com.gt8d.launcher.config
 
+import android.app.Application
+import android.util.AtomicFile
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Callable
@@ -15,7 +17,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
 class LastSetIndexStoreTest {
     @get:Rule val tempFolder = TemporaryFolder()
 
@@ -179,6 +186,26 @@ class LastSetIndexStoreTest {
         assertEquals("4", indexFile.readText())
         assertEquals(4, next.lastSetIndex)
         assertEquals(4, ConfigRepository(configFile) { emptySet() }.lastSetIndex)
+    }
+
+    @Test fun interruptedAtomicWrite_newStoreReadsLastCommittedIndex() {
+        val file = File(tempFolder.root, "last_set_index.txt")
+        LastSetIndexStore(file).lastSetIndex = 3
+        assertEquals(3, LastSetIndexStore(file).lastSetIndex)
+        assertThrows(IOException::class.java) {
+            AtomicFile(file).startWrite().use {
+                it.write('4'.code)
+                throw IOException("interrupted before commit")
+            }
+        }
+        assertEquals(3, LastSetIndexStore(file).lastSetIndex)
+    }
+
+    @Test fun backupWithoutBaseFile_recoversLastSetIndex() {
+        val file = File(tempFolder.root, "last_set_index.txt")
+        File(file.path + ".bak").writeText("7")
+        assertEquals(7, LastSetIndexStore(file).lastSetIndex)
+        assertEquals("7", file.readText())
     }
 
     @Test fun failedWrite_propagatesKeepsCacheAndRetriesSameValue() {

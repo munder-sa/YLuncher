@@ -928,6 +928,36 @@ class SetRunnerTest {
     // 追加8: 純正ランチャー自身も HOME を送るため、途中の HOME は取消ではなく「印」にする(追加5の仕様変更)。
     private fun directEnv(homeVisible: Boolean) = TestEnv(homeVisible = { homeVisible }).apply { directAvailable = true }
 
+    @Test fun lastIndexSaveFailure_stillOpensSetOnce() {
+        val e = TestEnv()
+        val writes = mutableListOf<Int>()
+        val runner = e.createRunner(object : LastIndexStore {
+            override var lastSetIndex: Int
+                get() = 0
+                set(value) {
+                    writes.add(value)
+                    throw java.io.IOException("write failed")
+                }
+        })
+        runner.open(2)
+        assertEquals(listOf(2), writes)
+        assertEquals(2, runner.currentIndexFlow.value)
+        assertEquals(listOf(SplitCall("youtube", "applemusic", SplitRatio.R6_4)), e.vendor.calls)
+    }
+
+    @Test fun homeIntent_duringPreviousSet_doesNotCancelNextSplitFailure() {
+        val e = directEnv(true)
+        e.runner.open(2)
+        e.scheduler.advanceBy(SetRunner.SELF_HOME_IGNORE_MS + 1)
+        e.runner.onHomeIntent()
+        e.reply(DirectSplitOutcome.Ok)
+        e.runner.open(3)
+        e.reply(DirectSplitOutcome.Fail)
+        assertEquals(listOf(HideReason.Ready, HideReason.Failed), e.curtainView.hiddenReasons)
+        assertEquals(listOf(StartAppCall("youtube", false)), e.apps.startAppCalls)
+        assertEquals(listOf(Notice.SplitFailed("youtube")), e.messenger.notices)
+    }
+
     @Test fun homeIntent_whileOpening_onlyNotes_thenOkCompletesSplit() {
         val e = directEnv(true)
         e.runner.open(2)
@@ -2480,11 +2510,11 @@ class SetRunnerTest {
 
         init { apps.vendorCallCount = { vendor.calls.size } }
 
-        fun createRunner() = SetRunner(
+        fun createRunner(indexStore: LastIndexStore = lastIndex) = SetRunner(
             SetRunnerDeps(
                 config = { if (loading) null else config },
                 installed = { installed },
-                lastIndex = lastIndex,
+                lastIndex = indexStore,
                 selector = selector,
                 vendor = vendor,
                 appPair = appPair,

@@ -255,7 +255,9 @@ object AppGraph {
 
     /** 起動の数秒後に、見たことのある権限が外れていれば system シェルで戻す(LauncherApp から1回)。 */
     fun startSelfCare() {
-        PermissionRestorer(directSplitClient, AndroidPermissionChecker(app), PrefsRestoreMemory(app), MainThreadScheduler(), AndroidSecureListStore(app)).start()
+        PermissionRestorer(directSplitClient, AndroidPermissionChecker(app), PrefsRestoreMemory(app), MainThreadScheduler(), AndroidSecureListStore(app)) {
+            EdgeStripService.ensureRunning(app)
+        }.start()
     }
 
     val selector: SplitModeSelector by lazy {

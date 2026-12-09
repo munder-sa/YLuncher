@@ -1,5 +1,6 @@
 package com.gt8d.launcher.config
 
+import android.app.Application
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -9,7 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
 class ConfigRepositoryTest {
     @Test fun fixedCurrentJson_loadSaveReload_preservesWholeWireFormat() = runTest {
         val dir = tempFolder.newFolder()

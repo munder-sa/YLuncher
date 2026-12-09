@@ -2,6 +2,7 @@ package com.gt8d.launcher.safety
 
 import android.content.Context
 import android.os.SystemClock
+import android.util.AtomicFile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -86,19 +87,23 @@ object SafetyGuard {
     @Synchronized
     fun isFallbackActive(context: Context): Boolean = load(context).fallback
 
-    private fun file(context: Context): File = File(context.filesDir, FILE_NAME)
+    private fun file(context: Context) = AtomicFile(File(context.filesDir, FILE_NAME))
 
     private fun load(context: Context): SafetyState = runCatching {
-        val f = file(context)
-        if (!f.exists()) return SafetyState()
-        json.decodeFromString(SafetyState.serializer(), f.readText())
+        json.decodeFromString(SafetyState.serializer(), file(context).readFully().toString(Charsets.UTF_8))
     }.getOrDefault(SafetyState())
 
     private fun save(context: Context, state: SafetyState) {
         runCatching {
             val f = file(context)
-            f.parentFile?.mkdirs()
-            f.writeText(json.encodeToString(SafetyState.serializer(), state))
+            val stream = f.startWrite()
+            try {
+                stream.write(json.encodeToString(SafetyState.serializer(), state).toByteArray(Charsets.UTF_8))
+                f.finishWrite(stream)
+            } catch (e: Exception) {
+                f.failWrite(stream)
+                throw e
+            }
         }
     }
 }

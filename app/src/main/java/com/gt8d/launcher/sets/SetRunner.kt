@@ -112,7 +112,11 @@ class SetRunner(private val d: SetRunnerDeps) {
         private set(value) {
             field = value
             _currentIndex.value = value
-            d.lastIndex.lastSetIndex = value
+            try {
+                d.lastIndex.lastSetIndex = value
+            } catch (e: Exception) {
+                DiagLog.d("SetRunner", "last index save failed: ${e.javaClass.simpleName}")
+            }
         }
 
     private val _currentIndex = MutableStateFlow(currentIndex)
@@ -498,6 +502,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     }
 
     private fun openSet(set: ScreenSet, target: CurtainTarget, useCurtain: Boolean) {
+        homeNoted = false
         panelSessionReady = false
         onSetEnded("open ${set.id}")
         val forLink = linkFallback != null
@@ -527,7 +532,6 @@ class SetRunner(private val d: SetRunnerDeps) {
 
         val id = ++operationGeneration
         directOpId = null
-        homeNoted = false
         val startedAt = d.clock.nowMs()
         waitingBeforeLaunch = set
         openingForBoot = !useCurtain

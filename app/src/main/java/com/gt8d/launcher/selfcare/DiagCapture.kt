@@ -15,7 +15,7 @@ class DiagCapture(private val client: DirectSplitClient, private val clock: Cloc
         const val KEEP = 10
         const val CAPTURE_INTERVAL_MS = 60_000L
         const val KILL_INTERVAL_MS = 10 * 60_000L
-        private const val KILL = "kill §(pidof com.android.launcher3)"
+        private const val KILL = """[ -n "§LP" ] && [ "§(pidof com.android.launcher3)" = "§LP" ] && kill §LP"""
 
         /** 理由は [a-z_] だけに直す(シェルへ入れるため)。 */
         fun safeReason(reason: String): String =
@@ -33,6 +33,7 @@ for x in §(ls -1 $DIR | sort -r | tail -n +${KEEP + 1}); do rm -rf $DIR/§x; do
         fun script(reason: String, capture: Boolean, kill: Boolean): String? {
             if (!capture && !kill) return null
             val body = listOfNotNull(
+                if (kill) "LP=§(pidof com.android.launcher3)".replace('§', '$') else null,
                 if (capture) captureScript(reason) else null,
                 if (kill) KILL.replace('§', '$') else null,
             ).joinToString("\n")

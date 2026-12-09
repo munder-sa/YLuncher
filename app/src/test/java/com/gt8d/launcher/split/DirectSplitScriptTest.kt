@@ -112,7 +112,7 @@ class DirectSplitScriptTest {
         assertTrue(s.contains("\$((SECONDS-rc_s)) -lt 8 ]") && s.contains("vrow(){") && s.contains("grep \"visible=true\""))
         assertTrue(s.contains("am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id id-1"))
         // 報告(rep)は prop を戻してから送る
-        val repDef = s.indexOf("rep(){ setprop persist.splitscreen.percent \"2:3\"; rp_r=")
+        val repDef = s.indexOf("rep(){ [ \"\$HAVE\" = 1 ] && setprop persist.splitscreen.percent \"2:3\"; rp_r=")
         assertTrue(repDef >= 0)
         assertTrue(s.indexOf("rep ok done") > s.indexOf("waitidle ||"))
         assertEquals(0, s.count { it == '§' })
@@ -122,9 +122,22 @@ class DirectSplitScriptTest {
         val s = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
         assertTrue(s.indexOf("rc_ts=\$(date ") in 0 until s.indexOf("am start -f"))
         assertTrue(s.contains(
-            "if logcat -d -T \"\$rc_ts\" -s RecentsActivity:D | grep -q toggleSplitScreen; " +
-                "then rep fail recents_timeout \"\$(lw)\"; else rep fail launcher_stuck \"\$(lw)\"; fi",
+            "if rc_log=\$(logcat -d -T \"\$rc_ts\" -s RecentsActivity:D); then\n" +
+                "    case \"\$rc_log\" in *toggleSplitScreen*) ;; *) rep fail launcher_stuck \"\$(lw)\"; exit 0;; esac\n" +
+                "  fi\n  rep fail recents_timeout \"\$(lw)\"; exit 0",
         ))
+    }
+
+    @Test fun bothMethods_requireVisibleRightPackageOnRightBeforeSuccess() {
+        val swap = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
+        val recents = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
+        for (s in listOf(swap, recents)) {
+            assertEquals(1, count(s, "vrow(){"))
+            assertTrue(s.indexOf("vrow(){") in 0 until s.indexOf("getlock ||"))
+            assertTrue(s.contains("vrow(){ am stack list | grep -E \"taskId=[0-9]+: \$1/\" | grep \"visible=true\" | head -1; }"))
+            assertTrue(s.contains("rightok(){ vrow \"\$1\" | grep -F 'bounds=[' | grep -Fvq 'bounds=[0,0]'; }"))
+            assertTrue(s.contains("rightok com.b || { rep fail right_package_mismatch \"\$w\"; exit 0; }\nrep ok done \"\$w\""))
+        }
     }
 
     @Test fun rep_turns_empty_left_width_into_zero() {
@@ -157,9 +170,17 @@ class DirectSplitScriptTest {
         val rc = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
         for (s in listOf(sh, rc)) {
             assertTrue(s.contains("LK=/data/system/yl_split.lock"))
-            assertTrue(s.contains("mkdir \"\$LK\"") && s.contains("echo \$\$ > \"\$LK/pid\""))
-            assertTrue(s.contains("trap 'unlock; exit 1' INT TERM") && s.contains("trap unlock EXIT"))
-            assertTrue(s.contains("kill \"\$gl_p\""))
+            assertTrue(s.indexOf("BID=\$(cat /proc/sys/kernel/random/boot_id)") in 0 until s.indexOf("getlock(){"))
+            assertTrue(s.contains("mkdir \"\$LK\"") && s.contains("echo \"\$\$ \$BID\" > \"\$LK/pid\""))
+            assertTrue(s.contains("read -r gl_p gl_b 2>/dev/null < \"\$LK/pid\""))
+            assertTrue(s.contains("if [ -n \"\$gl_b\" ] && [ \"\$gl_b\" = \"\$BID\" ] && kill -0 \"\$gl_p\" 2>/dev/null; " +
+                "then if [ \$gl_k = 0 ]; then kill \"\$gl_p\" 2>/dev/null; gl_k=1; fi"))
+            assertTrue(s.contains("elif [ -n \"\$gl_p\" ] || [ \$gl_n -ge 3 ]; then rm -f \"\$LK/pid\"; rmdir \"\$LK\""))
+            val restore = "[ \"\$HAVE\" = 1 ] && setprop persist.splitscreen.percent \"2:3\""
+            assertTrue(s.contains("trap '$restore; unlock; exit 1' INT TERM") && s.contains("trap unlock EXIT"))
+            val rep = s.lineSequence().single { it.startsWith("rep(){") }
+            assertTrue(rep.indexOf(restore) in 0 until rep.indexOf("am broadcast"))
+            assertTrue(rep.endsWith("; unlock; }"))
             assertTrue(s.contains("getlock || { rep fail busy 0; exit 0; }"))
             // rep: ok 以外で pid が P0 と違えば fail/sysui_restarted に置き換え、最後にロックを消す
             assertTrue(s.contains("rp_r=fail; rp_w=sysui_restarted"))

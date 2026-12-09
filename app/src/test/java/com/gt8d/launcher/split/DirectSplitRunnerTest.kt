@@ -161,7 +161,8 @@ class DirectSplitRunnerTest {
         start()
         DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.Fail, "launcher_stuck", 0))
         assertEquals(2, diagClient.scripts.size)
-        assertTrue(diagClient.scripts[1].contains("-launcher_stuck") && diagClient.scripts[1].contains("kill \$(pidof com.android.launcher3)"))
+        assertTrue(diagClient.scripts[1].contains("-launcher_stuck") &&
+            diagClient.scripts[1].contains("[ -n \"\$LP\" ] && [ \"\$(pidof com.android.launcher3)\" = \"\$LP\" ] && kill \$LP"))
         assertEquals(listOf(DirectOutcome.Fail, DirectOutcome.Fail), done)
     }
 
