@@ -2,11 +2,19 @@ package com.gt8d.launcher.media.lyrics
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicReference
 import com.gt8d.launcher.diag.DiagLog
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.random.Random
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -15,36 +23,53 @@ import kotlinx.serialization.json.JsonPrimitive
 data class HttpResponse(val code: Int, val body: String, val retryAfterSec: Long?, val tooLarge: Boolean = false)
 
 fun interface HttpTransport {
-    fun get(url: String, headers: Map<String, String>): HttpResponse
+    suspend fun get(url: String, headers: Map<String, String>): HttpResponse
 }
 
-class UrlConnectionTransport : HttpTransport {
-    override fun get(url: String, headers: Map<String, String>): HttpResponse {
-        val connection = URL(url).openConnection() as HttpURLConnection
-        try {
-            connection.connectTimeout = 5000
-            connection.readTimeout = 5000
-            connection.instanceFollowRedirects = false
-            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
-            val code = connection.responseCode
-            val retryAfter = connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
-            val stream = if (code == 200) connection.inputStream else connection.errorStream
-            if (stream == null) return HttpResponse(code, "", retryAfter)
-            stream.use { input ->
-                val output = ByteArrayOutputStream()
-                val limit = 512 * 1024
-                val buffer = ByteArray(8192)
-                while (true) {
-                    // Read at most one byte beyond the limit to detect an oversized response.
-                    val count = input.read(buffer, 0, minOf(buffer.size, limit - output.size() + 1))
-                    if (count == -1) break
-                    if (output.size() + count > limit) return HttpResponse(code, "", retryAfter, true)
-                    output.write(buffer, 0, count)
-                }
-                return HttpResponse(code, output.toString("UTF-8"), retryAfter)
+class UrlConnectionTransport(
+    private val open: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection },
+) : HttpTransport {
+    override suspend fun get(url: String, headers: Map<String, String>): HttpResponse = withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine { continuation ->
+            val connection = open(url)
+            val stream = AtomicReference<InputStream?>()
+            continuation.invokeOnCancellation {
+                try { stream.getAndSet(null)?.close() } catch (_: IOException) { } finally { connection.disconnect() }
             }
-        } finally {
-            connection.disconnect()
+            try {
+                val response = try {
+                    connection.connectTimeout = 5000
+                    connection.readTimeout = 5000
+                    connection.instanceFollowRedirects = false
+                    headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+                    if (!continuation.isActive) return@suspendCancellableCoroutine
+                    val code = connection.responseCode
+                    val retryAfter = connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+                    val input = if (code == 200) connection.inputStream else connection.errorStream
+                    stream.set(input)
+                    if (!continuation.isActive) return@suspendCancellableCoroutine
+                    val empty = HttpResponse(code, "", retryAfter)
+                    if (input == null) empty else readBody(input, empty)
+                } finally {
+                    try { stream.getAndSet(null)?.close() } finally { connection.disconnect() }
+                }
+                continuation.resume(response)
+            } catch (e: Exception) {
+                if (continuation.isActive) continuation.resumeWithException(e)
+            }
+        }
+    }
+
+    private fun readBody(input: InputStream, response: HttpResponse): HttpResponse {
+        val output = ByteArrayOutputStream()
+        val limit = 512 * 1024
+        val buffer = ByteArray(8192)
+        while (true) {
+            // Read at most one byte beyond the limit to detect an oversized response.
+            val count = input.read(buffer, 0, minOf(buffer.size, limit - output.size() + 1))
+            if (count == -1) return response.copy(body = output.toString("UTF-8"))
+            if (output.size() + count > limit) return response.copy(tooLarge = true)
+            output.write(buffer, 0, count)
         }
     }
 }
@@ -54,18 +79,18 @@ data class FetchResult(val state: LyricsState, val retryAfterSec: Long? = null, 
 class LrclibClient(
     private val transport: HttpTransport,
     private val userAgent: String,
-    private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+    private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val jitter: () -> Long = { Random.nextLong(0, 301) },
 ) {
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
-    fun fetch(q: LyricsQuery): FetchResult {
+    suspend fun fetch(q: LyricsQuery): FetchResult {
         val result = fetchResult(q)
         DiagLog.d("Lyrics", "result ${result.state.javaClass.simpleName} cacheable=${result.cacheable}")
         return result
     }
 
-    private fun request(kind: String, url: String): HttpResponse {
+    private suspend fun request(kind: String, url: String): HttpResponse {
         for (attempt in 1..3) {
             val started = System.nanoTime()
             val response = try {
@@ -81,7 +106,7 @@ class LrclibClient(
         error("unreachable")
     }
 
-    private fun fetchResult(q: LyricsQuery): FetchResult {
+    private suspend fun fetchResult(q: LyricsQuery): FetchResult {
         val url = buildString {
             append("https://lrclib.net/api/get?track_name=${encode(q.title)}&artist_name=${encode(q.artist)}")
             q.album?.let { append("&album_name=${encode(it)}") }
@@ -113,7 +138,7 @@ class LrclibClient(
         return search(q, FetchResult(LyricsState.Missing))
     }
 
-    private fun search(q: LyricsQuery, fallback: FetchResult): FetchResult {
+    private suspend fun search(q: LyricsQuery, fallback: FetchResult): FetchResult {
         sleep(300)
         val failed = FetchResult(
             if (fallback.state is LyricsState.Plain) fallback.state else LyricsState.Failed,

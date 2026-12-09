@@ -1,10 +1,20 @@
 package com.gt8d.launcher.weather
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import okhttp3.Call
+import okhttp3.EventListener
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -18,6 +28,31 @@ class OpenMeteoClientTest {
     }
 
     @After fun tearDown() = server.close()
+
+    @Test fun cancellationStopsCallWhileReadingBody() = runBlocking {
+        val reading = CompletableDeferred<Call>()
+        val http = OkHttpClient.Builder().eventListener(object : EventListener() {
+            override fun responseBodyStart(call: Call) { reading.complete(call) }
+        }).build()
+        // Keep the second byte pending on the open HTTP/1.1 connection.
+        server.enqueue(MockResponse.Builder().body("{").setHeader("Content-Length", "2").build())
+        var cancelled: CancellationException? = null
+        val fetch = launch {
+            try {
+                fetchWeatherJson(server.url("/"), http)
+                error("cancelled fetch returned")
+            } catch (e: CancellationException) {
+                cancelled = e
+                throw e
+            }
+        }
+        withTimeout(5_000) {
+            val call = reading.await()
+            fetch.cancelAndJoin()
+            assertTrue(call.isCanceled())
+            assertNotNull(cancelled)
+        }
+    }
 
     @Test fun requestsCurrentWeatherWithRoundedCoordinates() = runBlocking {
         server.enqueue(MockResponse(body = """{"current":{"temperature_2m":-1.6,"relative_humidity_2m":76,"weather_code":2,"is_day":0}}"""))

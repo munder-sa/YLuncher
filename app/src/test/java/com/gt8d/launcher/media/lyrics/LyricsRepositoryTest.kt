@@ -5,6 +5,13 @@ import com.gt8d.launcher.diag.DiagLog
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.media.lyricsQuery
 import com.gt8d.launcher.media.toNowPlaying
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -413,6 +420,50 @@ class LyricsRepositoryTest {
         assertEquals(other, f.repo.state.value)
         assertEquals(listOf("A", "B"), f.calls.map { it.title })
         assertNull(f.cache.get(song().lyricsQuery!!))
+    }
+
+    @Test fun changingTracksClosesLrclibReadAndFetchesNextTrack() = runTest {
+        val reading = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val input = object : InputStream() {
+            override fun read(): Int {
+                reading.countDown()
+                assertTrue("body still open", closed.await(5, TimeUnit.SECONDS))
+                throw IOException("closed")
+            }
+            override fun close() = closed.countDown()
+        }
+        val connection = object : HttpURLConnection(URL("https://example.test")) {
+            @Volatile var disconnected = false
+            override fun getResponseCode() = 200
+            override fun getInputStream() = input
+            override fun disconnect() { disconnected = true }
+            override fun connect() { }
+            override fun usingProxy() = false
+        }
+        val transport = UrlConnectionTransport { connection }
+        val client = LrclibClient(HttpTransport { url, headers ->
+            if (url.contains("track_name=A&")) transport.get(url, headers)
+            else HttpResponse(200, """{"syncedLyrics":"[00:01.00]Dummy line"}""", null)
+        }, "test")
+        val cancelled = CompletableDeferred<Unit>()
+        val f = Fixture(this) {
+            try { client.fetch(it) } catch (e: CancellationException) {
+                cancelled.complete(Unit)
+                throw e
+            }
+        }
+        f.tick(600)
+        assertTrue(reading.await(5, TimeUnit.SECONDS))
+        f.now.value = song("B")
+        runCurrent()
+        cancelled.await()
+        assertEquals(0L, closed.count)
+        assertTrue(connection.disconnected)
+        f.tick(600)
+        assertEquals(listOf("A", "B"), f.calls.map { it.title })
+        assertNull(f.cache.get(song("A").lyricsQuery!!))
+        assertEquals(synced, f.cache.get(song("B").lyricsQuery!!))
     }
 
     @Test fun cancelWhileInFlight() = runTest {
