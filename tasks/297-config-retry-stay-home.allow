@@ -1,0 +1,8 @@
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/main/java/com/gt8d/launcher/boot/BootSequence.kt
+write app/src/main/java/com/gt8d/launcher/split/StockLauncherWarmup.kt
+write app/src/test/java/com/gt8d/launcher/config/AppGraphConfigTest.kt
+write app/src/test/java/com/gt8d/launcher/boot/BootSequenceTest.kt
+write app/src/test/java/com/gt8d/launcher/boot/BootRunnerIntegrationTest.kt
+write app/src/test/java/com/gt8d/launcher/split/StockLauncherWarmupTest.kt
+command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.config.*' --tests 'com.gt8d.launcher.boot.*' --tests 'com.gt8d.launcher.split.*' --tests 'com.gt8d.launcher.ui.home.*'

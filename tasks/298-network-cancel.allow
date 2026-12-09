@@ -1,0 +1,10 @@
+write app/src/main/java/com/gt8d/launcher/weather/OpenMeteoClient.kt
+write app/src/main/java/com/gt8d/launcher/media/lyrics/LrclibClient.kt
+write app/src/main/java/com/gt8d/launcher/media/lyrics/LyricsRepository.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/test/java/com/gt8d/launcher/weather/OpenMeteoClientTest.kt
+write app/src/test/java/com/gt8d/launcher/weather/WeatherRepositoryTest.kt
+write app/src/test/java/com/gt8d/launcher/weather/YahooRainClientTest.kt
+write app/src/test/java/com/gt8d/launcher/media/lyrics/LrclibClientTest.kt
+write app/src/test/java/com/gt8d/launcher/media/lyrics/LyricsRepositoryTest.kt
+command /home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests 'com.gt8d.launcher.weather.*' --tests 'com.gt8d.launcher.media.lyrics.*'
