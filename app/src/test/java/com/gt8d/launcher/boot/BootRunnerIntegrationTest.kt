@@ -143,6 +143,23 @@ class BootRunnerIntegrationTest {
         e.assertHome(BootPhase.StayedHome)
     }
 
+    @Test fun stayHomeDuringOpening_recreationBeforeReturnDoesNotOpenAgain() {
+        var stayedHome = false
+        val first = Env(rememberStayHome = { stayedHome = true })
+        first.startOpening()
+        first.boot.stayHome()
+        assertTrue(first.homes.isEmpty())
+        assertEquals(1, first.lastIndex.lastSetIndex)
+
+        val recreated = Env(lastIndex = first.lastIndex, stayedHomeThisBoot = { stayedHome })
+        recreated.boot.start()
+        recreated.scheduler.advanceBy(BootSequence.BOOT_LIMIT_MS)
+        assertEquals(BootPhase.StayedHome, recreated.boot.phase.value)
+        assertTrue(recreated.splitCalls.isEmpty())
+        assertTrue(recreated.homes.isEmpty())
+        assertEquals(1, recreated.lastIndex.lastSetIndex)
+    }
+
     @Test fun directAtBootDeadline_cancelsOnceAndReturnsHomeOnLateOk() {
         for (stayHome in listOf(false, true)) {
             val e = Env(directAvailable = true)
@@ -196,7 +213,12 @@ class BootRunnerIntegrationTest {
         }
     }
 
-    private class Env(directAvailable: Boolean = false) {
+    private class Env(
+        directAvailable: Boolean = false,
+        val lastIndex: LastIndexStore = object : LastIndexStore { override var lastSetIndex = 1 },
+        stayedHomeThisBoot: () -> Boolean = { false },
+        rememberStayHome: () -> Unit = {},
+    ) {
         val scheduler = FakeScheduler()
         var available = true
         var queryFails = false
@@ -222,7 +244,6 @@ class BootRunnerIntegrationTest {
             override fun load() = SplitModeState()
             override fun save(state: SplitModeState) {}
         }) { false }.also { selector -> selector.directAvailable = { directAvailable } }
-        val lastIndex = object : LastIndexStore { override var lastSetIndex = 1 }
         val homes = mutableListOf<Long>()
         val records = mutableListOf<String>()
         val splitCalls = mutableListOf<Pair<String, String>>()
@@ -279,6 +300,8 @@ class BootRunnerIntegrationTest {
         }, { runner.readyCount > readyAtOpen },
             goHome = { timedOut -> runner.abortBootToHome(timedOut = timedOut) },
             record = { records.add(it) },
+            stayedHomeThisBoot = stayedHomeThisBoot,
+            rememberStayHome = rememberStayHome,
         )
 
         fun startOpening() {

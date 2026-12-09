@@ -88,6 +88,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -369,16 +370,27 @@ object AppGraph {
     }
 
     internal suspend fun collectConfig(source: () -> Flow<LauncherConfig>) {
-        try {
-            source().collect { cfg ->
-                _latestConfig.value = cfg
-                EdgeStripService.applyGesture(cfg.gesture)
+        var canRetryInitialRead = true
+        while (true) {
+            try {
+                source().collect { cfg ->
+                    canRetryInitialRead = false
+                    _latestConfig.value = cfg
+                    EdgeStripService.applyGesture(cfg.gesture)
+                    _configError.value = false
+                }
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                if (!canRetryInitialRead) {
+                    DiagLog.d("Config", "load failed: $e")
+                    _configError.value = true
+                    return
+                }
+                canRetryInitialRead = false
+                delay(500L)
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IOException) {
-            DiagLog.d("Config", "load failed: $e")
-            _configError.value = true
         }
     }
 
@@ -401,6 +413,7 @@ object AppGraph {
 
     val boot: BootSequence
         get() = bootInstance ?: run {
+            val bootState = AndroidStockLauncherWarmupState(app)
             var readyAtOpen = 0
             BootSequence(
                 scheduler = MainThreadScheduler(),
@@ -412,6 +425,8 @@ object AppGraph {
                 splitAppeared = { runner.readyCount > readyAtOpen },
                 goHome = { timedOut -> runner.abortBootToHome(timedOut = timedOut) },
                 record = { msg -> DiagLog.d("Boot", msg) },
+                stayedHomeThisBoot = bootState::stayedHomeThisBoot,
+                rememberStayHome = bootState::rememberStayHome,
             )
         }.also { bootInstance = it }
 

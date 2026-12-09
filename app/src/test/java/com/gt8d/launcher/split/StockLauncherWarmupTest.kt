@@ -1,5 +1,8 @@
 package com.gt8d.launcher.split
 
+import com.gt8d.launcher.AppGraph
+import com.gt8d.launcher.boot.BootPhase
+import com.gt8d.launcher.config.LastSetIndexFixture
 import com.gt8d.launcher.diag.DiagLog
 import com.gt8d.launcher.foreground.*
 import com.gt8d.launcher.time.FakeScheduler
@@ -70,6 +73,31 @@ class StockLauncherWarmupTest {
         val restored = AndroidStockLauncherWarmupState(app)
         assertEquals(state.bootId, restored.warmedBootId)
         assertNull(restored.retryWarmupBootId)
+    }
+    @Test fun stayHomeDuringCountdown_survivesRecreationUntilBootIdChanges() {
+        val app = RuntimeEnvironment.getApplication()
+        Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 7)
+        AppGraph.init(app)
+        LastSetIndexFixture(AppGraph.config).use {
+            AppGraph.config.lastSetIndex = 2
+            AppGraph.resetBootForTest()
+            AppGraph.boot.start()
+            assertEquals(BootPhase.Countdown, AppGraph.boot.phase.value)
+            AppGraph.boot.stayHome()
+
+            AndroidStockLauncherWarmupState(app).recordWarmed()
+            AppGraph.resetBootForTest()
+            AppGraph.boot.start()
+            assertEquals(BootPhase.StayedHome, AppGraph.boot.phase.value)
+            assertEquals(2, AppGraph.config.lastSetIndex)
+
+            Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 8)
+            AppGraph.resetBootForTest()
+            AppGraph.boot.start()
+            assertEquals(BootPhase.Countdown, AppGraph.boot.phase.value)
+            assertEquals(2, AppGraph.config.lastSetIndex)
+            AppGraph.boot.stayHome()
+        }
     }
     @Test fun state_differentBootRequiresWarmup() {
         val e = Env(); e.state.warmedBootId = "count:0"

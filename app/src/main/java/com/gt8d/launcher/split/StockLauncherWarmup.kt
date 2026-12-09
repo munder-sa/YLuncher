@@ -35,6 +35,10 @@ class AndroidStockLauncherWarmupState(context: Context) : StockLauncherWarmupSta
     override var retryWarmupBootId: String? = preferences.getString("retry_warmup_boot_id", null)
         set(value) { field = value; save() }
 
+    fun stayedHomeThisBoot() = preferences.getString(STAYED_HOME_BOOT_ID, null) == bootId
+
+    fun rememberStayHome() = commit { putString(STAYED_HOME_BOOT_ID, bootId) }
+
     override fun recordWarmed() {
         // Update both in memory before a single durable write.
         saveTogether = true
@@ -47,10 +51,15 @@ class AndroidStockLauncherWarmupState(context: Context) : StockLauncherWarmupSta
     private var saveTogether = false
     private fun save() {
         if (saveTogether) return
+        commit {
+            putString("warmed_boot_id", warmedBootId)
+            putString("retry_warmup_boot_id", retryWarmupBootId)
+        }
+    }
+
+    private fun commit(changes: SharedPreferences.Editor.() -> Unit) {
         try {
-            val saved = preferences.edit()
-                .putString("warmed_boot_id", warmedBootId)
-                .putString("retry_warmup_boot_id", retryWarmupBootId).commit()
+            val saved = preferences.edit().apply(changes).commit()
             if (!saved) DiagLog.d("StockWarmup", "persistence commit failed")
         } catch (e: Exception) {
             DiagLog.d("StockWarmup", "persistence failed: $e")
@@ -58,6 +67,8 @@ class AndroidStockLauncherWarmupState(context: Context) : StockLauncherWarmupSta
     }
 
     companion object {
+        private const val STAYED_HOME_BOOT_ID = "stayed_home_boot_id"
+
         internal fun identifyBoot(count: () -> Int, wall: () -> Long, elapsed: () -> Long): String {
             val value = try { count() } catch (_: Exception) { -1 }
             return if (value >= 0) "count:$value"

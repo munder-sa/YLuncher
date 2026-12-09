@@ -6,6 +6,7 @@ import com.gt8d.launcher.edge.EdgeStripService
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -86,7 +87,21 @@ class AppGraphConfigTest {
         assertTrue(failureLogs().isEmpty())
     }
 
-    @Test fun readFailure_doesNotRetry() = runTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun initialSourceFailure_retriesAfter500msAndPublishesConfigAndGesture() = runTest {
+        val attempts = mutableListOf<Long>()
+        AppGraph.collectConfig {
+            attempts.add(testScheduler.currentTime)
+            if (attempts.size == 1) throw IOException("create failed")
+            flowOf(cfg)
+        }
+        assertEquals(listOf(0L, 500L), attempts)
+        assertEquals(cfg, AppGraph.configSnapshotForTest)
+        assertEquals(cfg.gesture, EdgeStripService.gestureConfig)
+        assertFalse(AppGraph.configError.value)
+    }
+
+    @Test fun initialReadFailure_retriesOnlyOnce() = runTest {
         var sources = 0
         var collections = 0
         val result = runCatching {
@@ -96,16 +111,21 @@ class AppGraphConfigTest {
             }
         }
         assertNull("collectConfig must return normally", result.exceptionOrNull())
-        assertEquals(1, sources)
-        assertEquals(1, collections)
+        assertEquals(2, sources)
+        assertEquals(2, collections)
         assertInitialFailure()
     }
 
     @Test fun ioFailureAfterSuccess_keepsLastGoodConfig() = runTest {
+        var sources = 0
         val result = runCatching {
-            AppGraph.collectConfig { flow { emit(cfg); throw IOException("later") } }
+            AppGraph.collectConfig {
+                sources++
+                flow { emit(cfg); throw IOException("later") }
+            }
         }
         assertNull("collectConfig must return normally", result.exceptionOrNull())
+        assertEquals(1, sources)
         assertEquals(cfg, AppGraph.configSnapshotForTest)
         assertEquals(cfg.gesture, EdgeStripService.gestureConfig)
         assertTrue(AppGraph.configError.value)

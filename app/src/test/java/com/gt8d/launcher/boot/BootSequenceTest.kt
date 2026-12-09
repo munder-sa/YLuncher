@@ -72,6 +72,8 @@ class BootSequenceTest {
                 splitAppeared = { false },
                 goHome = { homeTimeouts.add(it) },
                 record = {},
+                stayedHomeThisBoot = { false },
+                rememberStayHome = {},
             )
             boot.start()
             boot.openNow()
@@ -88,6 +90,7 @@ class BootSequenceTest {
         val scheduler = FakeScheduler()
         var opened = 0
         var homed = 0
+        var stayHomeWrites = 0
         val records = mutableListOf<String>()
 
         val boot = BootSequence(
@@ -97,6 +100,8 @@ class BootSequenceTest {
             splitAppeared = { appeared },
             goHome = { homed++ },
             record = { records.add(it) },
+            stayedHomeThisBoot = { stayHomeWrites > 0 },
+            rememberStayHome = { stayHomeWrites++ },
         )
     }
 
@@ -137,10 +142,14 @@ class BootSequenceTest {
     @Test
     fun stayHomeDuringCountdown_neverOpens() {
         val env = TestEnv()
+        env.boot.stayHome()
+        assertEquals(0, env.stayHomeWrites)
         env.boot.start()
         env.scheduler.advanceBy(1000L)
 
         env.boot.stayHome()
+        env.boot.stayHome()
+        assertEquals(1, env.stayHomeWrites)
         env.scheduler.advanceBy(20000L)
 
         assertEquals(0, env.opened)
@@ -156,6 +165,8 @@ class BootSequenceTest {
         env.scheduler.advanceBy(3000L)
 
         env.boot.stayHome()
+        env.boot.stayHome()
+        assertEquals(1, env.stayHomeWrites)
         env.scheduler.advanceBy(1000L)
         assertEquals(0, env.homed)
 
@@ -199,6 +210,8 @@ class BootSequenceTest {
         assertEquals(listOf("boot_timeout"), env.records)
         assertEquals(BootPhase.Done, env.boot.phase.value)
         assertEquals(1, env.homed)
+        env.boot.stayHome()
+        assertEquals(0, env.stayHomeWrites)
     }
 
     @Test
@@ -224,6 +237,8 @@ class BootSequenceTest {
         assertEquals(0, env.opened)
         assertEquals(BootPhase.StayedHome, env.boot.phase.value)
         assertEquals(listOf("boot_skipped_safety"), env.records)
+        env.boot.stayHome()
+        assertEquals(0, env.stayHomeWrites)
     }
 
     @Test

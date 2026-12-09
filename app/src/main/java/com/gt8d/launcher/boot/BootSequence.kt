@@ -15,6 +15,8 @@ class BootSequence(
     private val splitAppeared: () -> Boolean,
     private val goHome: (timedOut: Boolean) -> Unit,
     private val record: (String) -> Unit,
+    private val stayedHomeThisBoot: () -> Boolean,
+    private val rememberStayHome: () -> Unit,
 ) {
     companion object {
         const val COUNTDOWN_MS = 3000L
@@ -37,6 +39,10 @@ class BootSequence(
         if (_phase.value != BootPhase.Idle) return
         if (safetyActive()) {
             record("boot_skipped_safety")
+            _phase.value = BootPhase.StayedHome
+            return
+        }
+        if (stayedHomeThisBoot()) {
             _phase.value = BootPhase.StayedHome
             return
         }
@@ -77,12 +83,14 @@ class BootSequence(
         when (_phase.value) {
             BootPhase.Countdown -> {
                 cancelAllTimers()
+                rememberStayHome()
                 record("boot_stay_home")
                 _phase.value = BootPhase.StayedHome
             }
             BootPhase.Opening -> {
                 if (!cancelledDuringOpening) {
                     cancelledDuringOpening = true
+                    rememberStayHome()
                     record("boot_cancel")
                 }
             }
