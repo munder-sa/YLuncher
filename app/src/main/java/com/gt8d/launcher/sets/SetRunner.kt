@@ -100,6 +100,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     private enum class WaitKind {
         None,
         Single,
+        Direct,
         Both,
         LateRedirect,
         MapsRedirectDelay,
@@ -609,8 +610,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         val redirects = listOfNotNull(leftRedirect, rightRedirect)
 
         val startMs = d.clock.nowMs()
-        d.watcher.foregroundPkgsSince(startMs)
-        monitoringAvailable = d.watcher.available()
+        monitoringAvailable = false
         expectedDelayMs = d.warm.expectedDelayMs(left, right)
         panelResumed = false
         ownScreenSeen = false
@@ -622,21 +622,27 @@ class SetRunner(private val d: SetRunnerDeps) {
 
         operationGeneration++
         vendorWaiting = false
-        fun showOrdinaryCurtain() {
+        fun prepareMonitoring() {
+            // 前回の照会失敗からの回復と時計補正のため、available() より先に読む。
+            d.watcher.foregroundPkgsSince(startMs)
+            monitoringAvailable = d.watcher.available()
+        }
+        fun beginMonitoredLaunch() {
+            prepareMonitoring()
             if (useCurtain) d.curtain.show(target, expectedDelayMs, monitoringAvailable)
         }
 
         val installedPkgs = d.installed()
         if (panelSide == Side.Left) {
             if (appPkg !in installedPkgs) {
-                showOrdinaryCurtain()
+                beginMonitoredLaunch()
                 d.messenger.show(Notice.AppMissing(appLabel(appPkg)))
                 DiagLog.d("SetRunner", "right uninstalled: $appPkg")
                 fallbackHome(startMs, useCurtain)
                 return
             }
             if (d.panelHostPkg !in installedPkgs) {
-                showOrdinaryCurtain()
+                beginMonitoredLaunch()
                 d.messenger.show(Notice.AppMissing("YLuncher パネル"))
                 DiagLog.d("SetRunner", "panel host missing")
                 d.warm.recordAppLaunch(appPkg, d.apps.startApp(appPkg, false))
@@ -645,7 +651,7 @@ class SetRunner(private val d: SetRunnerDeps) {
             }
         }
         if (originalLeft !in installedPkgs) {
-            showOrdinaryCurtain()
+            beginMonitoredLaunch()
             d.messenger.show(Notice.AppMissing(appLabel(originalLeft)))
             DiagLog.d("SetRunner", "left uninstalled: $originalLeft")
             if (panelSide == null && (forLink || originalRight in installedPkgs)) {
@@ -659,7 +665,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         }
 
         if (!forLink && originalRight !in installedPkgs) {
-            showOrdinaryCurtain()
+            beginMonitoredLaunch()
             d.messenger.show(Notice.AppMissing(if (panelSide == Side.Right) "YLuncher パネル" else appLabel(originalRight)))
             DiagLog.d("SetRunner", if (panelSide != null) "panel host missing" else "right uninstalled: $originalRight")
             d.warm.recordAppLaunch(originalLeft, d.apps.startApp(originalLeft, false))
@@ -671,7 +677,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         val leftResizeable = panelSide == Side.Left || d.apps.isResizeable(left)
         val rightResizeable = panelSide == Side.Right || d.apps.isResizeable(right)
         if (!leftResizeable || !rightResizeable) {
-            showOrdinaryCurtain()
+            beginMonitoredLaunch()
             DiagLog.d("SetRunner", "unresizeable left=$leftResizeable right=$rightResizeable")
             fullscreen(appPkg, waitPkg, Notice.SplitUnsupported(appLabel(if (!leftResizeable) originalLeft else originalRight)), startMs, useCurtain)
             notifyLinkNotSplit()
@@ -687,7 +693,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         }
 
         if (launcher == null) {
-            showOrdinaryCurtain()
+            beginMonitoredLaunch()
             DiagLog.d("SetRunner", "leftOnly mode=$mode")
             fullscreen(appPkg, waitPkg, Notice.SplitFailed(appLabel(appPkg)), startMs, useCurtain)
             notifyLinkNotSplit()
@@ -708,7 +714,7 @@ class SetRunner(private val d: SetRunnerDeps) {
                 vendorWaiting = true
                 if (useCurtain) {
                     if (wasPreparing) d.curtain.beginWaiting(expectedDelayMs, monitoringAvailable)
-                    else showOrdinaryCurtain()
+                    else d.curtain.show(target, expectedDelayMs, monitoringAvailable)
                 }
                 if (id != operationGeneration || _opening.value == null) return
                 waitBoth(left, right, panelSide, set, set.ratio, launcher, splitStartMs,
@@ -716,6 +722,8 @@ class SetRunner(private val d: SetRunnerDeps) {
                     initialRequest = { launcher.open(left, right, set.ratio) })
             }
             fun startVendor() {
+                prepareMonitoring()
+                if (waitKind == WaitKind.Direct) waitKind = WaitKind.Both
                 if (d.stockLauncherWarmup.needsWarmup()) {
                     preparing = true
                     if (useCurtain) d.curtain.showPreparing(target)
@@ -736,6 +744,7 @@ class SetRunner(private val d: SetRunnerDeps) {
             }
             if (direct != null) {
                 // 結果(ok)が届くまで幕を外さない。幕の安全タイマー(4 秒)を避けるため準備中の幕にする。暖機はしない。
+                waitKind = WaitKind.Direct
                 preparing = true
                 d.curtain.showPreparing(target, DirectSplitScript.DIRECT_CURTAIN_SAFETY_MS)
                 if (id != operationGeneration || _opening.value == null) return
@@ -761,7 +770,7 @@ class SetRunner(private val d: SetRunnerDeps) {
             return
         }
 
-        showOrdinaryCurtain()
+        beginMonitoredLaunch()
         val result = launcher.open(left, right, set.ratio)
         DiagLog.d("SetRunner", "open result=$result mode=$mode")
 
@@ -845,7 +854,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     ) {
         val id = operationGeneration
         val sinceMs = startMs
-        waitKind = WaitKind.Both
+        if (directStart == null) waitKind = WaitKind.Both
         linkWaitBoth = linkReady != null
         val appPkg = if (panelSide == Side.Left) right else left
 
@@ -1176,9 +1185,18 @@ class SetRunner(private val d: SetRunnerDeps) {
         val directId = directOpId
         directOpId = null
         val hiddenAtMs = d.clock.nowMs()
-        val progressed = if (monitoringAvailable && reason == HideReason.Safety && waitKind == WaitKind.Both) {
-            bothProgress?.invoke() == true
-        } else null
+        val progressed = when {
+            reason != HideReason.Safety -> null
+            waitKind == WaitKind.Direct -> {
+                // 進捗の照会を遅いリダイレクトの初回照会にも使う。
+                val seen = bothProgress?.invoke() == true
+                monitoringAvailable = d.watcher.available()
+                waitKind = WaitKind.Both
+                seen
+            }
+            monitoringAvailable && waitKind == WaitKind.Both -> bothProgress?.invoke() == true
+            else -> null
+        }
         if (progressed != null) requestRewarmOnTimeout(progressChecked = true)
         if (reason != HideReason.Ready) {
             panelSessionReady = false
@@ -1205,6 +1223,9 @@ class SetRunner(private val d: SetRunnerDeps) {
                 lastOpenedAtMs = null
                 lastReadyAtMs = null
                 startHomeSelf()
+                if (kind == WaitKind.Direct && cancelledOpening != null) {
+                    d.watcher.foregroundPkgsSince(cancelledOpening.startedAtMs)
+                }
                 startCancelGuard(cancelledOpening, cancelledAtMs, directId)
                 return
             }

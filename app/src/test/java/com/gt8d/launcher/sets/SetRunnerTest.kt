@@ -2550,9 +2550,11 @@ class SetRunnerTest {
         var isAvailable: Boolean = true,
     ) : ForegroundEvents {
         val events = mutableListOf<ResumeEvent>()
+        val queries = mutableListOf<Long>()
         var queryFails = false
         override fun available(): Boolean = isAvailable
         override fun resumedSince(sinceMs: Long): List<ResumeEvent> {
+            queries.add(sinceMs)
             if (queryFails) throw ForegroundEventsUnavailableException()
             return events.filter { it.timeMs >= sinceMs && it.timeMs <= nowMs() }
         }
@@ -2688,6 +2690,127 @@ class SetRunnerTest {
 
     private fun TestEnv.reply(outcome: DirectSplitOutcome) =
         DirectSplitPending.deliver(directClient.lastId(), DirectSplitResult(outcome, "x", 960))
+
+    @Test fun direct_resultWithoutMonitoring_skipsHistoryEvenAfterThirteenSeconds() {
+        for (outcome in listOf(DirectSplitOutcome.Ok, DirectSplitOutcome.Fail)) {
+            val e = directEnv(false)
+            e.runner.openForBoot(2)
+            e.scheduler.advanceBy(14_000)
+            assertTrue(e.curtain.isShowing)
+            assertTrue(e.events.queries.isEmpty())
+            e.reply(outcome)
+            val reason = if (outcome == DirectSplitOutcome.Ok) HideReason.Ready else HideReason.Failed
+            assertEquals(listOf(reason), e.curtainView.hiddenReasons)
+            assertTrue(e.events.queries.isEmpty())
+        }
+    }
+
+    @Test fun monitoredLaunch_readsHistoryOnceBeforePolling_withOrWithoutCurtain() {
+        for (mode in listOf("missing", "leftOnly", "appPair", "vendor")) {
+            for (boot in listOf(false, true)) {
+                val e = TestEnv()
+                when (mode) {
+                    "missing" -> e.installed.remove("applemusic")
+                    "leftOnly" -> e.selector.onBoot(false)
+                    "appPair" -> { e.dReady = true; e.selector.onBoot(false) }
+                }
+                e.scheduler.advanceBy(50)
+                if (boot) e.runner.openForBoot(2) else e.runner.open(2)
+                assertEquals(mode, listOf(50L), e.events.queries)
+                finishApps(e)
+                assertEquals(mode, 1, e.runner.readyCount)
+            }
+        }
+    }
+
+    private fun TestEnv.failPreviousQuery() {
+        events.queryFails = true
+        watcher.foregroundPkgsSince(scheduler.nowMs())
+        assertFalse(watcher.available())
+        events.queryFails = false
+        events.queries.clear()
+    }
+
+    @Test fun direct_notRun_recoversPreviousQueryFailureBeforeVendorWarmupOrSplit() {
+        for (cold in listOf(false, true)) {
+            val e = directEnv(false)
+            if (cold) e.stockState.warmedBootId = null
+            e.failPreviousQuery()
+            e.scheduler.advanceBy(50)
+            e.runner.open(2)
+            e.reply(DirectSplitOutcome.NotRun)
+            e.scheduler.advanceBy(100)
+            assertTrue(e.events.queries.isEmpty())
+            e.reply(DirectSplitOutcome.NotRun)
+            assertEquals(listOf(50L), e.events.queries)
+            assertTrue(e.watcher.available())
+            if (cold) {
+                e.events.events.add(ResumeEvent(SetRunner.STOCK_LAUNCHER_PKG, 351))
+                e.scheduler.advanceBy(600)
+                assertEquals(listOf(50L, 350L), e.events.queries)
+            }
+            assertEquals(1, e.vendor.calls.size)
+            finishApps(e)
+            assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+        }
+    }
+
+    @Test fun direct_withoutUsageAccess_okCompletesAndVendorFallbackUsesTimedCurtain() {
+        val e = TestEnv(watcherAvailable = false).apply { directAvailable = true }
+        e.runner.open(2)
+        e.reply(DirectSplitOutcome.Ok)
+        assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+        e.runner.open(3)
+        repeat(2) { e.reply(DirectSplitOutcome.NotRun) }
+        e.scheduler.advanceBy(WarmTracker.COLD_MS)
+        assertEquals(listOf(HideReason.Ready, HideReason.Timed), e.curtainView.hiddenReasons)
+        assertEquals(1, e.vendor.calls.size)
+        assertTrue(e.events.queries.isEmpty())
+        assertEquals(0, e.selector.state.consecutiveFailures)
+    }
+
+    @Test fun direct_cancelAfterQueryFailure_stillGuardsAgainstLateResult() {
+        val e = directEnv(false)
+        e.failPreviousQuery()
+        e.runner.open(2)
+        assertTrue(e.events.queries.isEmpty())
+        e.runner.cancelOpening()
+        assertEquals(listOf(0L), e.events.queries)
+        assertTrue(e.reply(DirectSplitOutcome.Ok))
+        assertEquals(2, e.startHomeCount)
+        assertEquals(0, e.runner.readyCount)
+    }
+
+    @Test fun direct_coldMaps_readsHistoryOnlyWhenDelayedRedirectIsDue() {
+        val e = mapsEnv(panel = false).apply { directAvailable = true }
+        e.failPreviousQuery()
+        e.runner.open(1)
+        e.events.events.add(ResumeEvent(Defaults.PKG_MAPS, 100))
+        e.scheduler.advanceBy(200)
+        e.reply(DirectSplitOutcome.Ok)
+        e.scheduler.advanceBy(2499)
+        assertTrue(e.events.queries.isEmpty())
+        e.scheduler.advanceBy(1)
+        assertEquals(listOf(0L), e.events.queries)
+        assertEquals(listOf(mapsFreeDriveCall()), e.apps.redirectCalls)
+    }
+
+    @Test fun direct_safetyAfterQueryFailure_allowsLateRedirectOnProgress() {
+        val e = TestEnv(directScheduler = FakeScheduler()).apply { directAvailable = true }
+        val redirect = mapsFreeDriveCall().first
+        e.redirects = SplitRedirects { if (it == "youtube") redirect else null }
+        e.warm.markForeground(redirect.targetPkg)
+        e.failPreviousQuery()
+        e.runner.open(2)
+        e.events.events.add(ResumeEvent(redirect.targetPkg, 100))
+        e.scheduler.advanceBy(DirectSplitScript.DIRECT_CURTAIN_SAFETY_MS)
+        assertEquals(listOf(HideReason.Safety), e.curtainView.hiddenReasons)
+        assertEquals(listOf(0L), e.events.queries)
+        assertTrue(e.apps.redirectCalls.isEmpty())
+        e.events.events.add(ResumeEvent("applemusic", e.scheduler.nowMs()))
+        e.scheduler.advanceBy(SetRunner.POLL_MS)
+        assertEquals(listOf(mapsFreeDriveCall()), e.apps.redirectCalls)
+    }
 
     @Test fun direct_holdsCurtainUntilOk_withoutVendorOrWarmup() {
         val e = TestEnv().apply { directAvailable = true; stockState.warmedBootId = null }
