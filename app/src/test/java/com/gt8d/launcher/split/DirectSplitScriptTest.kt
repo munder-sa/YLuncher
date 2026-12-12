@@ -26,6 +26,8 @@ class DirectSplitScriptTest {
             val s = DirectSplitScript.build(l, r, ratio, "id-1")!!
             assertTrue(s.contains("setprop persist.splitscreen.percent \"$pct\""))
             assertTrue(s.contains("mDividePosition=$t("))
+            assertTrue(s.contains("bounds=\\[0,0\\]\\[$t,954\\]"))
+            assertTrue(s.contains("bounds=\\[${t + 15},0\\]\\[1920,954\\]"))
             assertTrue(s.contains("\"\$(dv)\" = \"${t - 28}\""))
             assertTrue(s.contains("\"\$w\" = \"$t\""))
             // 最後に元の比率へ戻す(vendorValue)
@@ -54,11 +56,63 @@ class DirectSplitScriptTest {
         assertTrue(move in 0 until sw)
         assertTrue(sw in 0 until restore)
         assertTrue(restore in 0 until ok)
-        // 右のアプリの taskId を左へ(tid は右のパッケージ)
-        assertTrue(s.contains("R=§".replace('§', '$') + "(tid com.b)"))
+        // 同じ周に両方の全画面を確認し、右の taskId を左へ。
+        assertEquals(1, count(s, "fl_snapshot(){"))
+        assertTrue(s.indexOf("fl_snapshot(){") in 0 until s.indexOf("getlock ||"))
+        assertEquals(1, count(s, "fl_snapshot && break"))
+        assertEquals(
+            "fl_n=0\nwhile [ \$fl_n -lt 40 ]; do\n  fl_snapshot && break\n  sleep 0.1\n" +
+                "  fl_n=\$((fl_n+1))\ndone\n" +
+                "[ -z \"\$R\" ] && { rep not_run targets_not_fullscreen 0; exit 0; }\n",
+            s.substringAfter("rep not_run start_left 0; exit 0;; esac\n").substringBefore("waitidle ||"),
+        )
+        assertTrue(s.contains("F:com.b:*) [ -z \"\$fl_r\" ] || return 1; fl_r=\${fl_row##*:};;"))
+        assertTrue(s.contains("F:com.a:*) [ -z \"\$fl_l\" ] || return 1; fl_l=\${fl_row##*:};;"))
+        assertTrue(s.contains("X:com.a|X:com.b) return 1;;"))
+        assertTrue(s.contains(
+            "  [ -n \"\$fl_l\" ] && [ -n \"\$fl_r\" ] && [ \"\$fl_l\" != \"\$fl_r\" ] || return 1\n  R=\$fl_r\n}",
+        ))
         assertTrue(s.contains("moveToSideStage \$R 0"))
         assertEquals(1, count(s, "moveToSideStage"))
         assertEquals(1, count(s, "ws splitscreen switchSplitPosition"))
+    }
+
+    @Test fun swap_fullscreen_snapshot_extracts_task_and_package_together_even_in_background() {
+        val s = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
+        val snapshot = s.substringAfter("fl_snapshot(){").substringBefore("\n}")
+        assertEquals(1, count(snapshot, "am stack list"))
+        assertTrue(snapshot.startsWith(
+            "\n  R=; fl_l=; fl_r=\n  fl_list=\$(am stack list) || return 1\n" +
+                "  fl_rows=\$(printf '%s\\n' \"\$fl_list\" | sed -nE '\n",
+        ))
+        assertTrue(snapshot.contains("') || return 1\n  for fl_row in \$fl_rows; do\n    case \"\$fl_row\" in"))
+        val rules = snapshot.lines().filter { it.startsWith("s@") }
+        assertEquals(2, rules.size)
+        assertTrue(rules[0].endsWith("@F:\\2:\\1@p"))
+        assertTrue(rules[1].contains("@X:\\1@p')"))
+        val full = Regex(rules[0].split('@')[1])
+        val other = Regex(rules[1].split('@')[1])
+        // sed の置換順に、生成された式で全画面とそれ以外の行を区別する。
+        fun extract(row: String): String? {
+            val match = full.matchEntire(row)
+            if (match != null) return "F:${match.groupValues[2]}:${match.groupValues[1]}"
+            return other.matchEntire(row)?.let { "X:${it.groupValues[1]}" }
+        }
+        val left = "  taskId=5165: $l bounds=[0,0][1920,954] userId=0 visible=true"
+        val right = "  taskId=5161: $r bounds=[0,0][1920,954] userId=0 visible=false"
+        assertEquals("F:com.a:5165", extract(left))
+        assertEquals("F:com.b:5161", extract(right))
+        assertEquals("F:com.b:5161", extract(right.replace("false", "true")))
+        assertEquals("F:comXb:5161", extract(right.replace("com.b/", "comXb/")))
+        assertEquals("F:com.b.extra:5161", extract(right.replace("com.b/", "com.b.extra/")))
+        assertEquals("X:com.a", extract(left.replace("1920", "768")))
+        assertEquals("X:com.b", extract(right.replace("0,0", "783,0")))
+        assertEquals("X:com.b", extract(right.replace("954", "953")))
+        assertEquals("X:com.b", extract(right.replace("5161", "bad")))
+        assertNull(extract(""))
+        assertNull(extract("topActivity=$r"))
+        assertEquals(listOf("F:com.b:5161", "F:com.b:5162", "F:com.a:5165"),
+            listOf(right, right.replace("5161", "5162"), left).mapNotNull(::extract))
     }
 
     @Test fun idle_check_pid_and_no_touch_no_retry() {
@@ -110,7 +164,8 @@ class DirectSplitScriptTest {
         assertTrue(!s.contains("exitSplitScreen") && !s.contains("switchSplitPosition") && !s.contains("moveToSideStage"))
         assertTrue(s.contains("rep not_run recents_start_error 0"))
         assertTrue(s.contains("rep fail recents_timeout") && s.contains("rep fail idle_timeout_recents"))
-        assertTrue(s.contains("\$((SECONDS-rc_s)) -lt 8 ]") && s.contains("vrow(){") && s.contains("grep \"visible=true\""))
+        assertTrue(s.contains("\$((SECONDS-rc_s)) -lt 8 ]") && s.contains("rc_snapshot(){"))
+        assertTrue(s.contains("userId=[0-9]+ visible=true( .*)?\$@R:\\1@p"))
         assertTrue(s.contains("am broadcast -n com.gt8d.launcher/.split.DirectSplitResultReceiver --es id id-1"))
         // 報告(rep)は prop を戻してから送る
         val repDef = s.indexOf("rep(){ [ \"\$HAVE\" = 1 ] && setprop persist.splitscreen.percent \"2:3\"; rp_r=")
@@ -133,14 +188,18 @@ class DirectSplitScriptTest {
         val swap = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
         val recents = DirectSplitScript.buildRecents("com.a", "com.b", SplitRatio.R4_6, "id-1")!!
         for (s in listOf(swap, recents)) {
-            assertEquals(1, count(s, "vrow(){"))
-            assertTrue(s.indexOf("vrow(){") in 0 until s.indexOf("getlock ||"))
-            assertTrue(s.contains("vrow(){ am stack list | grep -E \"taskId=[0-9]+: \$1/\" | grep \"visible=true\" | head -1; }"))
-            assertTrue(s.contains("rightok(){ vrow \"\$1\" | grep -F 'bounds=[' | grep -Fvq 'bounds=[0,0]'; }"))
+            assertEquals(1, count(s, "rc_snapshot(){"))
+            assertTrue(s.indexOf("rc_snapshot(){") in 0 until s.indexOf("getlock ||"))
+            assertTrue(s.contains("bounds=\\[783,0\\]\\[1920,954\\] userId=[0-9]+ visible=true( .*)?\$@R:\\1@p"))
         }
-        assertTrue(swap.contains("rightok com.b || { rep fail right_package_mismatch \"\$w\"; exit 0; }\nrep ok done \"\$w\""))
+        assertEquals(1, swap.lineSequence().count { it.trim() == "rc_snapshot" })
+        assertEquals(0, count(swap, "§"))
+        for (old in listOf("row", "vrow", "rightok", "tid", "full", "lpk")) {
+            assertTrue(swap.lines().none { it.startsWith("$old(){") })
+        }
 
         val snapshot = recents.substringAfter("rc_snapshot(){").substringBefore("\n}")
+        assertEquals(snapshot, swap.substringAfter("rc_snapshot(){").substringBefore("\n}"))
         assertEquals(1, count(snapshot, "am stack list"))
         assertTrue(snapshot.startsWith("\n  w=; rc_l=; rc_r=\n  rc_list=\$(am stack list) || return 1\n"))
         assertTrue(snapshot.contains("printf '%s\\n' \"\$rc_list\" | sed -nE"))
@@ -154,6 +213,15 @@ class DirectSplitScriptTest {
             "while [ \$((SECONDS-rc_s)) -lt 8 ]; do\n  rc_snapshot\n" +
                 "  if [ \"\$rc_l\" = ok ] && [ \"\$rc_r\" = ok ]; then rc_ok=1; break; fi\n  sleep 0.1\ndone",
         ))
+        val afterSwitch = swap.substringAfter("ws splitscreen switchSplitPosition")
+        assertEquals(
+            recents.substringAfter("waitidle || { rep fail idle_timeout_recents \"\$(lw)\"; exit 0; }\n"),
+            afterSwitch.substringAfter(
+                "[ \$sw_ok = 1 ] || { rep fail switch_log_timeout \"\$(lw)\"; exit 0; }\n" +
+                    "waitidle || { rep fail idle_timeout_switch \"\$(lw)\"; exit 0; }\n" +
+                    "setprop persist.splitscreen.percent \"2:3\"\n",
+            ),
+        )
         assertEquals(
             "rc_snapshot\n" +
                 "[ \"\$(pidof com.android.systemui)\" = \"\$P0\" ] || { rep fail sysui_restarted \"\${w:-0}\"; exit 0; }\n" +
@@ -169,6 +237,9 @@ class DirectSplitScriptTest {
         val maps = "com.google.android.apps.maps"
         val panel = "com.gt8d.launcher.panel"
         val script = DirectSplitScript.buildRecents(maps, panel, SplitRatio.R6_4, "id-1")!!
+        val swap = DirectSplitScript.build("$maps/.MapsActivity", "$panel/.PanelHostActivity", SplitRatio.R6_4, "id-1")!!
+        fun snapshot(s: String) = s.substringAfter("rc_snapshot(){").substringBefore("\n}")
+        assertEquals(snapshot(script), snapshot(swap))
         assertTrue(script.contains("L:$maps) w=1152;") && script.contains("R:$panel) rc_r="))
         val left = "  taskId=5165: $maps/com.google.android.maps.MapsActivity bounds=[0,0][1152,954] userId=0 visible=true"
         val right = "  taskId=5161: $panel/com.gt8d.launcher.panelhost.PanelHostActivity bounds=[1167,0][1920,954] userId=0 visible=true"
@@ -179,6 +250,11 @@ class DirectSplitScriptTest {
         fun pattern(side: String) = Regex(script.lineSequence().single { it.endsWith("@$side:\\1@p") }.split('@')[1])
         val lPattern = pattern("L")
         val rPattern = pattern("R")
+        val width = Regex(snapshot(swap).lines().single { it.contains("@W:\\2@p") }.split('@')[1])
+        assertEquals("1152", width.matchEntire(left)?.groupValues?.get(2))
+        assertEquals("960", width.matchEntire(left.replace("1152", "960"))?.groupValues?.get(2))
+        assertNull(width.matchEntire(right))
+        assertNull(width.matchEntire(left.replace("true", "false")))
         fun checkRows(expectedLeft: Set<String>, expectedRight: Set<String>, vararg rows: String) {
             fun packages(pattern: Regex) = rows.mapNotNull { pattern.find(it)?.groupValues?.get(1) }.toSet()
             assertEquals(expectedLeft, packages(lPattern))
