@@ -177,6 +177,66 @@ class SplitModeSelectorTest {
     }
 
     @Test
+    fun consecutiveSuccess_skipsRewritingSavedAndLoadedState() {
+        val file = tempFolder.root.resolve("split_mode.json")
+        val selector = SplitModeSelector(FileSplitModeStore(file)) { false }
+        selector.onSuccess()
+        assertTrue(file.isFile)
+        assertTrue(file.setLastModified(2_000L))
+
+        selector.onSuccess()
+        assertEquals(2_000L, file.lastModified())
+        SplitModeSelector(FileSplitModeStore(file)) { false }.onSuccess()
+        assertEquals(2_000L, file.lastModified())
+    }
+
+    @Test
+    fun success_persistsResetAfterFailure() {
+        val file = tempFolder.root.resolve("split_mode.json")
+        val selector = SplitModeSelector(FileSplitModeStore(file)) { false }
+        selector.onFailure(FailReason.Timeout, countable = true)
+        assertEquals(1, FileSplitModeStore(file).load().consecutiveFailures)
+
+        selector.onSuccess()
+        assertEquals(SplitModeState(lastFailure = FailReason.Timeout), FileSplitModeStore(file).load())
+    }
+
+    @Test
+    fun missingOrCorruptReload_allowsRestoringDefault() {
+        val file = tempFolder.root.resolve("split_mode.json")
+        val store = FileSplitModeStore(file)
+        store.save(SplitModeState())
+        val original = file.readText()
+
+        assertTrue(file.delete())
+        store.save(store.load())
+        assertEquals(original, file.readText())
+
+        file.writeText("{broken")
+        store.save(store.load())
+        assertEquals(original, file.readText())
+    }
+
+    @Test
+    fun failedWrite_retriesBothAttemptedAndPreviouslySavedValues() {
+        val file = tempFolder.root.resolve("split_mode.json")
+        val store = FileSplitModeStore(file)
+        val previous = SplitModeState()
+        val attempted = SplitModeState(consecutiveFailures = 1, lastFailure = FailReason.Timeout)
+        for (retry in listOf(attempted, previous)) {
+            store.save(previous)
+            assertTrue(file.delete())
+            assertTrue(file.mkdir())
+            store.save(attempted)
+            assertTrue(file.delete())
+
+            store.save(retry)
+            assertTrue(file.isFile)
+            assertEquals(retry, FileSplitModeStore(file).load())
+        }
+    }
+
+    @Test
     fun fileStore_corrupt_returnsDefault() {
         val file = tempFolder.newFile("corrupt.json")
         file.writeText("{ not valid json ")

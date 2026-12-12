@@ -43,6 +43,7 @@ class LinkEntryActivity : ComponentActivity() {
             val pair = AppGraph.runner.lastOpenedPair
             val startedAt = AppGraph.runner.lastReadyAtMs ?: AppGraph.runner.lastOpenedAtMs
             val other = pair != null && startedAt != null &&
+                LinkRouter.needsHistory(homeFront, panelFront, pair, ref) &&
                 AppGraph.watcher.foregroundPkgsSince(startedAt).any {
                     it != pair.first && it != pair.second && !OwnPackages.isOwn(it) &&
                         it != VendorBridge.VENDOR_PKG

@@ -57,6 +57,20 @@ class LinkRouterTest {
     }
 
     @Test
+    fun needsHistory_onlyForMatchingAppPairOutsideHomeAndPanel() {
+        val pair = "a" to "b"
+        assertEquals(true, LinkRouter.needsHistory(false, false, pair, "a"))
+        assertEquals(true, LinkRouter.needsHistory(false, false, pair, "b"))
+        assertEquals(false, LinkRouter.needsHistory(true, false, pair, "a"))
+        assertEquals(false, LinkRouter.needsHistory(false, true, pair, "a"))
+        assertEquals(false, LinkRouter.needsHistory(false, false, own to "b", "b"))
+        assertEquals(false, LinkRouter.needsHistory(false, false, "a" to OwnPackages.PANEL_HOST, "a"))
+        for (ref in listOf(null, "", "c")) {
+            assertEquals(false, LinkRouter.needsHistory(false, false, pair, ref))
+        }
+    }
+
+    @Test
     fun detect_homeResumed_isHome() {
         assertEquals(
             FrontState.Home,

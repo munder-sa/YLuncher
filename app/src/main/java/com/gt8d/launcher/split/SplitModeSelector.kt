@@ -24,16 +24,22 @@ class FileSplitModeStore(private val file: File) : SplitModeStore {
         ignoreUnknownKeys = true
     }
 
-    override fun load(): SplitModeState = runCatching {
-        if (!file.exists()) return SplitModeState()
-        json.decodeFromString(SplitModeState.serializer(), file.readText())
-    }.getOrDefault(SplitModeState())
+    private var persisted: SplitModeState? = null
+
+    override fun load(): SplitModeState {
+        persisted = runCatching {
+            if (file.exists()) json.decodeFromString(SplitModeState.serializer(), file.readText()) else null
+        }.getOrNull()
+        return persisted ?: SplitModeState()
+    }
 
     override fun save(state: SplitModeState) {
-        runCatching {
+        if (state == persisted) return
+        persisted = runCatching {
             file.parentFile?.mkdirs()
             file.writeText(json.encodeToString(SplitModeState.serializer(), state))
-        }
+            state
+        }.getOrNull()
     }
 }
 

@@ -38,6 +38,15 @@ object LinkRouter {
         return pkg.ifEmpty { null }
     }
 
+    internal fun needsHistory(
+        homeResumed: Boolean,
+        panelInSplit: Boolean,
+        pair: Pair<String, String>,
+        referrer: String?,
+    ): Boolean = !homeResumed && !panelInSplit &&
+        !OwnPackages.isOwn(pair.first) && !OwnPackages.isOwn(pair.second) &&
+        !referrer.isNullOrEmpty() && (referrer == pair.first || referrer == pair.second)
+
     fun detectFront(clues: FrontClues, ownPkg: String, browserPkg: String): FrontState {
         if (clues.homeResumed) return FrontState.Home
         val pair = clues.lastPair
@@ -53,13 +62,8 @@ object LinkRouter {
             return FrontState.AppPanel(app, clues.panelSide ?: pairSide ?: Side.Right)
         }
         val ref = clues.referrer?.takeIf { it.isNotEmpty() }
-        if (
-            pair != null &&
-            !OwnPackages.isOwn(pair.first) &&
-            !OwnPackages.isOwn(pair.second) &&
-            !clues.otherForegroundAfterLastPair &&
-            ref != null &&
-            (ref == pair.first || ref == pair.second)
+        if (pair != null && !clues.otherForegroundAfterLastPair &&
+            needsHistory(clues.homeResumed, clues.panelInSplit, pair, ref)
         ) {
             if (pair.first == browserPkg) return FrontState.AppBrowser(pair.second, Side.Left)
             if (pair.second == browserPkg) return FrontState.AppBrowser(pair.first, Side.Right)

@@ -56,6 +56,11 @@ class LinkEntryActivityTest {
     private var savedPlacement: PanelPlacement? = null
     private var savedPair: Pair<String, String>? = null
     private var savedReadyAt: Long? = null
+    private var savedStartedAt: Long? = null
+    private lateinit var savedEvents: ForegroundEvents
+    private val historyQueries = mutableListOf<Long>()
+    private val startedAtField get() = AppGraph.runner.javaClass.getDeclaredField("lastOpenedAtMs").apply { isAccessible = true }
+    private val eventsField get() = AppGraph.watcher.javaClass.getDeclaredField("events").apply { isAccessible = true }
     private val readyAtField get() = AppGraph.runner.javaClass.getDeclaredField("lastReadyAtMs").apply { isAccessible = true }
     private val pairField get() = AppGraph.runner.javaClass.getDeclaredField("lastOpenedPair").apply { isAccessible = true }
     private lateinit var savedDeps: SetRunnerDeps
@@ -74,6 +79,9 @@ class LinkEntryActivityTest {
         savedPlacement = AppGraph.panelPlacement.value
         savedPair = AppGraph.runner.lastOpenedPair
         savedReadyAt = AppGraph.runner.lastReadyAtMs
+        savedStartedAt = AppGraph.runner.lastOpenedAtMs
+        savedEvents = eventsField.get(AppGraph.watcher) as ForegroundEvents
+        startedAtField.set(AppGraph.runner, null)
         readyAtField.set(AppGraph.runner, null)
         AppGraph.reportPanelPlacement(null)
         pairField.set(AppGraph.runner, null)
@@ -103,20 +111,69 @@ class LinkEntryActivityTest {
         AppGraph.reportPanelPlacement(savedPlacement)
         pairField.set(AppGraph.runner, savedPair)
         readyAtField.set(AppGraph.runner, savedReadyAt)
+        startedAtField.set(AppGraph.runner, savedStartedAt)
+        eventsField.set(AppGraph.watcher, savedEvents)
     }
 
-    private fun open(url: String, referrer: String = "com.example.mail"): LinkEntryActivity {
-        controller = Robolectric.buildActivity(LinkEntryActivity::class.java,
-            Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .putExtra(Intent.EXTRA_REFERRER_NAME, "android-app://$referrer"))
+    private fun recordHistory(events: List<ResumeEvent> = emptyList()) {
+        eventsField.set(AppGraph.watcher, object : ForegroundEvents {
+            override fun available() = true
+            override fun resumedSince(sinceMs: Long): List<ResumeEvent> {
+                historyQueries.add(sinceMs)
+                return events.filter { it.timeMs >= sinceMs }
+            }
+        })
+    }
+
+    private fun open(url: String, referrer: String? = "com.example.mail"): LinkEntryActivity {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        if (referrer != null) intent.putExtra(Intent.EXTRA_REFERRER_NAME, "android-app://$referrer")
+        controller = Robolectric.buildActivity(LinkEntryActivity::class.java, intent)
         return controller!!.create().get()
+    }
+
+    private fun assertSkipsHistory(
+        pair: Pair<String, String>?,
+        referrer: String? = "com.example.mail",
+        startedAt: Long? = 10L,
+        expectedApp: String? = referrer,
+    ) {
+        flow.value = Defaults.build(emptySet())
+        val fixture = splitFixture(fail = true)
+        pairField.set(AppGraph.runner, pair)
+        startedAtField.set(AppGraph.runner, startedAt)
+        recordHistory()
+        open("https://example.com", referrer)
+        assertTrue(historyQueries.isEmpty())
+        val expected = if (expectedApp == null) emptyList() else listOf(expectedApp to LinkRouter.CHROME_PKG)
+        assertEquals(expected, fixture.calls)
+        assertView(shadowOf(app).nextStartedActivity, "https://example.com", LinkRouter.CHROME_PKG)
+        fixture.scheduler.advanceBy(10000)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test fun noPair_skipsHistory() = assertSkipsHistory(null)
+    @Test fun ownPair_skipsHistory() = assertSkipsHistory(app.packageName to "com.example.mail")
+    @Test fun missingReferrer_skipsHistory() = assertSkipsHistory("y" to "com.example.mail", referrer = null)
+    @Test fun unrelatedReferrer_skipsHistory() = assertSkipsHistory("y" to LinkRouter.CHROME_PKG)
+    @Test fun missingStart_skipsHistoryButKeepsPair() =
+        assertSkipsHistory("y" to "com.example.mail", startedAt = null, expectedApp = "y")
+
+    @Test fun panelFront_skipsHistoryEvenWithMatchingAppPair() {
+        AppGraph.panelInSplit = true
+        assertSkipsHistory("y" to "com.example.mail", expectedApp = "y")
     }
 
     @Test fun homeJustPaused_routesAsHome() {
         flow.value = Defaults.build(emptySet())
+        pairField.set(AppGraph.runner, "y" to "com.example.mail")
+        startedAtField.set(AppGraph.runner, 10L)
+        recordHistory()
         AppGraph.homePausedAtMs = SystemClock.elapsedRealtime() - 500L
         val activity = open("https://example.com")
+        assertTrue(historyQueries.isEmpty())
         assertView(shadowOf(app).nextStartedActivity, "https://example.com", "com.android.chrome")
+        assertNull(shadowOf(app).nextStartedActivity)
         assertEquals(0, openForLinkCalls)
         assertTrue(activity.isFinishing)
     }
@@ -165,7 +222,32 @@ class LinkEntryActivityTest {
         assertTrue(activity.isFinishing)
     }
 
+    @Test fun coldStart_readsHistoryOnceAtArrival() {
+        val fixture = splitFixture(fail = true)
+        pairField.set(AppGraph.runner, "y" to "com.example.mail")
+        startedAtField.set(AppGraph.runner, 10L)
+        readyAtField.set(AppGraph.runner, 20L)
+        val events = mutableListOf(ResumeEvent("maps", 15L))
+        recordHistory(events)
+        val activity = open("https://accounts.google.com/")
+        assertEquals(listOf(20L), historyQueries)
+        assertTrue(fixture.calls.isEmpty())
+        assertNull(shadowOf(app).nextStartedActivity)
+
+        events.add(ResumeEvent("maps", 25L))
+        pairField.set(AppGraph.runner, null)
+        flow.value = Defaults.build(emptySet())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(20L), historyQueries)
+        assertEquals(listOf("y" to LinkRouter.CHROME_PKG), fixture.calls)
+        fixture.scheduler.advanceBy(10000)
+        assertChrome(activity)
+    }
+
     @Test fun recreated_doesNotRouteAgain() {
+        pairField.set(AppGraph.runner, "y" to "com.example.mail")
+        startedAtField.set(AppGraph.runner, 10L)
+        recordHistory()
         val original = open("https://accounts.google.com/")
         controller!!.start().resume().visible()
         shadowOf(Looper.getMainLooper()).idle()
@@ -180,11 +262,15 @@ class LinkEntryActivityTest {
 
         assertNull(shadowOf(original).nextStartedActivity)
         assertNull(shadowOf(recreated).nextStartedActivity)
+        assertEquals(listOf(10L), historyQueries)
         assertEquals(0, openForLinkCalls)
         assertTrue(recreated.isFinishing)
     }
 
     @Test fun destroyedWhileWaiting_discardsLink() {
+        pairField.set(AppGraph.runner, "y" to "com.example.mail")
+        startedAtField.set(AppGraph.runner, 10L)
+        recordHistory()
         val activity = open("https://accounts.google.com/")
         shadowOf(Looper.getMainLooper()).idle()
         controller!!.destroy()
@@ -192,6 +278,7 @@ class LinkEntryActivityTest {
         flow.value = Defaults.build(emptySet())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500L))
         assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals(listOf(10L), historyQueries)
         assertFalse(activity.isFinishing)
         assertEquals(0, openForLinkCalls)
     }
@@ -315,25 +402,31 @@ class LinkEntryActivityTest {
     @Test fun appPanelFront_splitWithLastLeft() {
         flow.value = Defaults.build(emptySet())
         val fixture = splitFixture()
-        AppGraph.runner.javaClass.getDeclaredField("lastOpenedPair").apply {
-            isAccessible = true; set(AppGraph.runner, "com.example.mail" to "com.gt8d.launcher.panel")
-        }
+        pairField.set(AppGraph.runner, "com.example.mail" to "com.gt8d.launcher.panel")
+        startedAtField.set(AppGraph.runner, 10L)
+        recordHistory()
         AppGraph.panelInSplit = true
         open("https://example.com")
+        assertTrue(historyQueries.isEmpty())
         assertEquals(listOf("com.example.mail" to "com.android.chrome"), fixture.calls)
         assertNull(shadowOf(app).nextStartedActivity)
         fixture.events.add(ResumeEvent("com.example.mail", 100))
         fixture.events.add(ResumeEvent("com.android.chrome", 120))
         fixture.scheduler.advanceBy(200)
         assertView(shadowOf(app).nextStartedActivity, "https://example.com", "com.android.chrome")
+        fixture.scheduler.advanceBy(10000)
+        assertNull(shadowOf(app).nextStartedActivity)
     }
     @Test fun leftPanel_opensBrowserLeft() {
         flow.value = Defaults.build(emptySet())
         val fixture = splitFixture()
         pairField.set(AppGraph.runner, "com.gt8d.launcher.panel" to "y")
+        startedAtField.set(AppGraph.runner, 10L)
+        recordHistory()
         AppGraph.panelInSplit = true
         AppGraph.reportPanelPlacement(PanelPlacement.Left)
         val activity = open("https://example.com")
+        assertTrue(historyQueries.isEmpty())
         assertEquals(listOf("com.android.chrome" to "y"), fixture.calls)
         assertNull(shadowOf(app).nextStartedActivity)
         assertTrue(activity.isFinishing)
@@ -374,33 +467,24 @@ class LinkEntryActivityTest {
     private fun assertVendorSplitForeground(realOtherApp: Boolean) {
         flow.value = Defaults.build(emptySet())
         val fixture = splitFixture()
-        val startedAtField = AppGraph.runner.javaClass.getDeclaredField("lastOpenedAtMs").apply {
-            isAccessible = true
-        }
-        val eventsField = AppGraph.watcher.javaClass.getDeclaredField("events").apply {
-            isAccessible = true
-        }
-        val savedStartedAt = startedAtField.get(AppGraph.runner)
-        val savedEvents = eventsField.get(AppGraph.watcher)
         val packages = listOf(VendorBridge.VENDOR_PKG, "com.android.chrome", "y") +
             if (realOtherApp) listOf("maps") else emptyList()
-        try {
-            pairField.set(AppGraph.runner, "com.android.chrome" to "y")
-            startedAtField.set(AppGraph.runner, 0L)
-            eventsField.set(AppGraph.watcher, object : ForegroundEvents {
-                override fun available() = true
-                override fun resumedSince(sinceMs: Long) = packages.map { ResumeEvent(it, 100L) }
-            })
-            val activity = open("https://example.com", referrer = "y")
-            val expectedPair = if (realOtherApp) "y" to "com.android.chrome"
-                else "com.android.chrome" to "y"
-            assertEquals(listOf(expectedPair), fixture.calls)
-            assertNull(shadowOf(app).nextStartedActivity)
-            assertTrue(activity.isFinishing)
-        } finally {
-            eventsField.set(AppGraph.watcher, savedEvents)
-            startedAtField.set(AppGraph.runner, savedStartedAt)
-        }
+        pairField.set(AppGraph.runner, "com.android.chrome" to "y")
+        startedAtField.set(AppGraph.runner, 0L)
+        recordHistory(packages.map { ResumeEvent(it, 100L) })
+        val activity = open("https://example.com", referrer = "y")
+        val expectedPair = if (realOtherApp) "y" to "com.android.chrome"
+            else "com.android.chrome" to "y"
+        assertEquals(listOf(0L), historyQueries)
+        assertEquals(listOf(expectedPair), fixture.calls)
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertTrue(activity.isFinishing)
+        fixture.events.add(ResumeEvent("com.android.chrome", 100L))
+        fixture.events.add(ResumeEvent("y", 120L))
+        fixture.scheduler.advanceBy(200)
+        assertView(shadowOf(app).nextStartedActivity, "https://example.com", "com.android.chrome")
+        fixture.scheduler.advanceBy(10000)
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
     @Test fun noBrowser_doesNothing() {
@@ -467,34 +551,22 @@ class LinkEntryActivityTest {
     private fun assertStockLauncherBeforeReady(realOtherApp: Boolean) {
         flow.value = Defaults.build(emptySet())
         val fixture = splitFixture()
-        val eventsField = AppGraph.watcher.javaClass.getDeclaredField("events").apply {
-            isAccessible = true
-        }
-        val savedEvents = eventsField.get(AppGraph.watcher)
-        try {
-            assertTrue(AppGraph.runner.openForLink("com.android.chrome", "y", {}, {}))
-            fixture.events.add(ResumeEvent("com.android.launcher3", 50L))
-            fixture.events.add(ResumeEvent("com.android.chrome", 100L))
-            fixture.events.add(ResumeEvent("y", 120L))
-            fixture.scheduler.advanceBy(200L)
-            assertEquals(0L, AppGraph.runner.lastOpenedAtMs)
-            assertEquals(200L, AppGraph.runner.lastReadyAtMs)
-            if (realOtherApp) fixture.events.add(ResumeEvent("maps", 250L))
-            fixture.scheduler.advanceBy(100L)
-            eventsField.set(AppGraph.watcher, object : ForegroundEvents {
-                override fun available() = true
-                override fun resumedSince(sinceMs: Long) = fixture.events.filter {
-                    it.timeMs in sinceMs..fixture.scheduler.nowMs()
-                }
-            })
-            val activity = open("https://example.com", referrer = "y")
-            val expectedPair = if (realOtherApp) "y" to "com.android.chrome"
-                else "com.android.chrome" to "y"
-            assertEquals(listOf("com.android.chrome" to "y", expectedPair), fixture.calls)
-            assertNull(shadowOf(app).nextStartedActivity)
-            assertTrue(activity.isFinishing)
-        } finally {
-            eventsField.set(AppGraph.watcher, savedEvents)
-        }
+        assertTrue(AppGraph.runner.openForLink("com.android.chrome", "y", {}, {}))
+        fixture.events.add(ResumeEvent("com.android.launcher3", 50L))
+        fixture.events.add(ResumeEvent("com.android.chrome", 100L))
+        fixture.events.add(ResumeEvent("y", 120L))
+        fixture.scheduler.advanceBy(200L)
+        assertEquals(0L, AppGraph.runner.lastOpenedAtMs)
+        assertEquals(200L, AppGraph.runner.lastReadyAtMs)
+        if (realOtherApp) fixture.events.add(ResumeEvent("maps", 250L))
+        fixture.scheduler.advanceBy(100L)
+        recordHistory(fixture.events.filter { it.timeMs <= fixture.scheduler.nowMs() })
+        val activity = open("https://example.com", referrer = "y")
+        val expectedPair = if (realOtherApp) "y" to "com.android.chrome"
+            else "com.android.chrome" to "y"
+        assertEquals(listOf(200L), historyQueries)
+        assertEquals(listOf("com.android.chrome" to "y", expectedPair), fixture.calls)
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertTrue(activity.isFinishing)
     }
 }
