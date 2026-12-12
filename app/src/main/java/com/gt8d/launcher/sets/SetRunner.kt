@@ -778,7 +778,7 @@ class SetRunner(private val d: SetRunnerDeps) {
                                     if (failureAfterHomeStaysHome()) return@run
                                     // 自動オープンの期限が後から来ても、明示取消以外でホームへ戻さない。
                                     bootSwapUncertain = forBoot
-                                    d.messenger.show(Notice.SplitFailed(appLabel(appPkg)))
+                                    d.messenger.show(Notice.SplitUncertain)
                                     // Direct は起動時も幕あり。待機解除・リンク・次の要求は onCurtainHidden に任せる。
                                     d.curtain.fail()
                                 }

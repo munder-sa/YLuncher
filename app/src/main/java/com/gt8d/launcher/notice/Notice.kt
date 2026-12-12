@@ -16,6 +16,10 @@ sealed interface Notice {
         override val text = "分割で開けませんでした。${appLabel}を全画面で開きました"
         override val action = NoticeAction.Home
     }
+    data object SplitUncertain : Notice {
+        override val text = "分割の完了を確認できませんでした"
+        override val action = NoticeAction.Home
+    }
     data class OpenFailed(val appLabel: String) : Notice {
         override val text = "${appLabel}を開けませんでした"
         override val action = NoticeAction.Home

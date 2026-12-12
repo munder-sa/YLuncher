@@ -2730,7 +2730,7 @@ class SetRunnerTest {
             assertTrue(e.apps.startAppCalls.isEmpty())
             assertTrue(e.apps.redirectCalls.isEmpty())
             assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
-            assertEquals(listOf(Notice.SplitFailed("youtube")), e.messenger.notices)
+            assertEquals(listOf(Notice.SplitUncertain), e.messenger.notices)
             assertEquals(before, e.selector.state)
             assertTrue(e.diagClient.scripts.isEmpty())
             assertEquals(0, e.startHomeCount)
@@ -2777,7 +2777,7 @@ class SetRunnerTest {
             assertEquals(action, if (action == "none") 1 else 0, fallback)
             val cancelled = action == "cancel" || action == "home"
             assertEquals(if (cancelled) HideReason.Cancelled else HideReason.Failed, e.curtainView.hiddenReasons.first())
-            assertEquals(if (cancelled) 0 else 1, e.messenger.splitUnavailableCount)
+            assertEquals(if (cancelled) emptyList() else listOf(Notice.SplitUncertain), e.messenger.notices)
             assertTrue(e.apps.startAppCalls.isEmpty())
             assertTrue(e.vendor.calls.isEmpty())
             assertEquals(0, e.selector.state.consecutiveFailures)
