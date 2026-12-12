@@ -77,22 +77,23 @@ internal fun BoardWidgets(date: LocalDate, weather: WeatherState, idle: Boolean,
             verticalArrangement = Arrangement.spacedBy(if (idle) 8.dp else 2.dp, Alignment.CenterVertically),
         ) {
             val caption = if (idle) 26.sp else 20.sp
-            Text("${date.monthValue}月", color = Color.White, fontSize = caption, lineHeight = caption)
+            Text("${date.monthValue}月", Modifier.fillMaxWidth(), color = Color.White, fontSize = caption,
+                lineHeight = caption, textAlign = TextAlign.Center)
             BoardNumber(date.dayOfMonth.toString(), when {
                 large -> 88
                 idle -> 72
                 small -> 40
                 else -> 56
             })
-            Text(date.format(WeekdayFormat), color = WeekdayColor, fontSize = caption, lineHeight = caption,
-                fontWeight = FontWeight.SemiBold)
+            Text(date.format(WeekdayFormat), Modifier.fillMaxWidth(), color = WeekdayColor, fontSize = caption,
+                lineHeight = caption, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
 private fun BoardNumber(value: String, size: Int, modifier: Modifier = Modifier) {
-    Text(value, modifier, color = Color.White, fontWeight = FontWeight.ExtraBold,
+    Text(value, modifier.fillMaxWidth(), color = Color.White, fontWeight = FontWeight.ExtraBold,
         fontSize = size.sp, lineHeight = size.sp, textAlign = TextAlign.Center)
 }
 
@@ -122,11 +123,12 @@ private fun BoardWeather(state: WeatherState, idle: Boolean, large: Boolean, sma
         small -> 32
         else -> 44
     }, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
-    Text(condition, color = CaptionColor, fontSize = 20.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+    Text(condition, Modifier.fillMaxWidth(), color = CaptionColor, fontSize = 20.sp, lineHeight = 22.sp,
+        textAlign = TextAlign.Center)
     if (idle) {
         val percent = humidity?.let { "$it%" }
-        Text("湿度 ${percent ?: "—"}", Modifier.semantics { contentDescription = "湿度${percent ?: "不明"}" },
-            color = Color.White, fontSize = 18.sp, lineHeight = 22.sp)
+        Text("湿度 ${percent ?: "—"}", Modifier.fillMaxWidth().semantics { contentDescription = "湿度${percent ?: "不明"}" },
+            color = Color.White, fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
         val forecast = when (val rain = state.rain) {
             is RainOutlook.StartsIn -> "${rain.minutes}分後に雨"
             is RainOutlook.StopsIn -> "あと${rain.minutes}分でやむ"
@@ -134,10 +136,10 @@ private fun BoardWeather(state: WeatherState, idle: Boolean, large: Boolean, sma
             is RainOutlook.None -> "雨の予報なし"
             RainOutlook.Unknown -> "雨予報不明"
         }
-        Text(forecast, Modifier.testTag("board_rain"), color = CaptionColor,
+        Text(forecast, Modifier.fillMaxWidth().testTag("board_rain"), color = CaptionColor,
             fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-        Text("Web Services by Yahoo! JAPAN", color = Palette.Muted, fontSize = 9.sp, lineHeight = 11.sp,
-            textAlign = TextAlign.Center)
+        Text("Web Services by Yahoo! JAPAN", Modifier.fillMaxWidth(), color = Palette.Muted, fontSize = 9.sp,
+            lineHeight = 11.sp, textAlign = TextAlign.Center)
     }
 }
 

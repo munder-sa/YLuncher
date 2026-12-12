@@ -103,8 +103,9 @@ internal fun BoardPlayer(
             Column {
                 BoardMetadata(now, video, expanded, actions.onMediaAction)
                 if (duration != null) {
-                    // 親の itemKey と合わせ、操作先や長さが変わったらドラッグごと破棄する。
-                    key(duration) {
+                    // 同じ曲のままでも再登録などで表示時のキーを持つ送信先が変わる。
+                    // 拡大状態は親の itemKey で維持し、進行中のドラッグだけを破棄する。
+                    key(duration, actions.onSeek) {
                         var active by remember { mutableStateOf(true) }
                         DisposableEffect(Unit) { onDispose { active = false } }
                         SeekBar(duration, position, { if (active) actions.onSeek(it) },

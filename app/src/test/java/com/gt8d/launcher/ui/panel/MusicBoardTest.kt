@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -42,6 +43,9 @@ abstract class BoardComposeTest {
         controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         controller.get().setContent { LauncherTheme { content() } }
         controller.visible()
+        // 手動で起動した Activity の初回レイアウトで生じた変更を、最初のノード取得前に反映する。
+        Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeByFrame()
     }
 
     protected fun node(tag: String) = rule.onNodeWithTag(tag)
@@ -54,6 +58,8 @@ abstract class BoardComposeTest {
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w900dp-h1000dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
 class MusicBoardTest : BoardComposeTest() {
     private val song = NowPlaying(
         Defaults.PKG_APPLE_MUSIC, "曲名", "歌手", null, 120_000L, playing = true,
@@ -73,11 +79,11 @@ class MusicBoardTest : BoardComposeTest() {
     private val media = mutableListOf<MediaAction>()
     private val seeks = mutableListOf<Long>()
     private val launches = mutableListOf<String>()
-    private val actions = PanelActions(
+    private var actions by mutableStateOf(PanelActions(
         onMediaAction = { media += it }, onSeek = { seeks += it }, onLaunch = { launches += it },
         onAdd = {}, onHome = {}, onCar = {}, onAppList = {}, onAppListLongPress = {}, onOpenPermissions = {},
         onToggleLyrics = { state = state.copy(lyricsEnabled = !state.lyricsEnabled) },
-    )
+    ))
     private var clockMeasures = 0
     private val observer = ClockLayoutObserver { _, _ -> clockMeasures++ }
 
@@ -91,6 +97,12 @@ class MusicBoardTest : BoardComposeTest() {
                 MusicBoard(state, actions, video, controls, itemKey, Modifier.size(width.dp, height.dp))
             }
         }
+    }
+
+    // Robolectric でテストから直接変更した状態も、次の idle 判定までに Compose に通知する。
+    private fun update(change: () -> Unit) = rule.runOnIdle {
+        change()
+        Snapshot.sendApplyNotifications()
     }
 
     private fun touch(tag: String) = node(tag).assertIsDisplayed()
@@ -114,7 +126,7 @@ class MusicBoardTest : BoardComposeTest() {
         touch("board_prev").performClick()
         touch("board_play").assertContentDescriptionEquals("一時停止").performClick()
         touch("board_next").performClick()
-        rule.runOnIdle { state = state.copy(now = song.copy(playing = false)) }
+        update { state = state.copy(now = song.copy(playing = false)) }
         touch("board_play").assertContentDescriptionEquals("再生").performClick()
         assertEquals(listOf(MediaAction.Favorite, MediaAction.Prev, MediaAction.Pause,
             MediaAction.Next, MediaAction.Play), media)
@@ -122,8 +134,6 @@ class MusicBoardTest : BoardComposeTest() {
     }
 
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
     fun longMetadataAndArtworkStayInsideMusicPlayerOnLeftPanel() {
         val title = "長い曲名".repeat(24)
         val artist = "長いアーティスト名".repeat(12)
@@ -164,11 +174,11 @@ class MusicBoardTest : BoardComposeTest() {
             assertEquals(bounds("board_video").center.x, bounds("board_play").center.x, 1f)
         }
         assertCentered()
-        rule.runOnIdle { controls = controls.copy(previous = false, next = true) }
+        update { controls = controls.copy(previous = false, next = true) }
         node("board_prev").assertDoesNotExist()
         touch("board_next")
         assertCentered()
-        rule.runOnIdle { controls = controls.copy(next = false) }
+        update { controls = controls.copy(next = false) }
         assertCentered()
         node("board_prev").assertDoesNotExist()
         node("board_next").assertDoesNotExist()
@@ -176,7 +186,7 @@ class MusicBoardTest : BoardComposeTest() {
 
     @Test fun missingVideoTitleAndUnsupportedOperationsDoNotLeaveStaleTargets() {
         board()
-        rule.runOnIdle {
+        update {
             video = true
             state = state.copy(now = song.copy(pkg = "com.netflix.mediaclient", title = "", metaTitle = null,
                 artist = null, hasFavorite = false))
@@ -190,13 +200,13 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_favorite").assertDoesNotExist()
         touch("board_next").performClick()
         assertEquals(listOf(MediaAction.Next), media)
-        rule.runOnIdle {
+        update {
             state = state.copy(now = song.copy(playing = false, durationMs = null))
             controls = controls.copy(play = false, pause = true, seek = true)
         }
         node("board_play").assertDoesNotExist()
         node("board_seek").assertDoesNotExist()
-        rule.runOnIdle { state = state.copy(now = song.copy(durationMs = 0L)) }
+        update { state = state.copy(now = song.copy(durationMs = 0L)) }
         node("board_seek").assertDoesNotExist()
     }
 
@@ -209,18 +219,18 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_expand").assertContentDescriptionEquals("ボードに戻る").performClick()
         node("board_date").assertIsDisplayed()
         node("board_expand").performClick()
-        rule.runOnIdle { controller.get().onBackPressedDispatcher.onBackPressed() }
+        update { controller.get().onBackPressedDispatcher.onBackPressed() }
         node("board_date").assertIsDisplayed()
         node("board_expand").performClick()
-        rule.runOnIdle { state = state.copy(now = song.copy(playing = false)) }
+        update { state = state.copy(now = song.copy(playing = false)) }
         node("board_date").assertDoesNotExist()
-        rule.runOnIdle { itemKey = Any() }
+        update { itemKey = Any() }
         node("board_date").assertIsDisplayed()
         node("board_expand").performClick()
-        rule.runOnIdle { video = true }
+        update { video = true }
         node("board_video").assertIsDisplayed()
         node("board_date").assertIsDisplayed()
-        rule.runOnIdle { video = false }
+        update { video = false }
         node("board_date").assertIsDisplayed()
     }
 
@@ -230,12 +240,16 @@ class MusicBoardTest : BoardComposeTest() {
         rule.onNodeWithText("-1:30").assertIsDisplayed()
         val before = rule.runOnIdle { clockMeasures }
         assertTrue(before > 0)
-        rule.runOnIdle { position.longValue = 65_900L }
+        update { position.longValue = 65_900L }
         rule.onNodeWithText("1:05").assertIsDisplayed()
         rule.onNodeWithText("-0:55").assertIsDisplayed()
         rule.runOnIdle { assertEquals(before, clockMeasures) }
         node("board_seek").performTouchInput { click(center) }
         assertTrue(seeks.isEmpty())
+        // タップで一時的に変わった Slider の値が、次のドラッグ前に元の位置へ戻る。
+        Snapshot.sendApplyNotifications()
+        rule.onNodeWithText("1:05").assertIsDisplayed()
+        rule.onNodeWithText("-0:55").assertIsDisplayed()
         node("board_seek").performTouchInput {
             down(center)
             moveTo(Offset(width - 1f, centerY))
@@ -252,7 +266,7 @@ class MusicBoardTest : BoardComposeTest() {
             moveTo(Offset(width - 1f, centerY))
         }
         rule.onNodeWithText("0:30").assertDoesNotExist()
-        rule.runOnIdle { itemKey = Any() }
+        update { itemKey = Any() }
         rule.onNodeWithText("0:30").assertIsDisplayed()
         node("board_seek").performTouchInput { up() }
         rule.runOnIdle { assertTrue(seeks.isEmpty()) }
@@ -264,6 +278,33 @@ class MusicBoardTest : BoardComposeTest() {
         rule.runOnIdle { assertEquals(listOf(0L), seeks) }
     }
 
+    @Test fun replacingSeekTargetDuringDragKeepsSameSongExpandedAndCancelsDrag() {
+        board()
+        node("board_expand").performClick()
+        node("board_seek").performTouchInput {
+            down(center)
+            moveTo(Offset(width - 1f, centerY))
+        }
+        rule.onNodeWithText("0:30").assertDoesNotExist()
+        val newSeeks = mutableListOf<Long>()
+        update {
+            state = state.copy(now = song.copy(playing = false))
+            actions = actions.copy(onSeek = { newSeeks += it })
+        }
+        node("board_date").assertDoesNotExist()
+        node("board_seek").performTouchInput { up() }
+        rule.runOnIdle {
+            assertTrue(seeks.isEmpty())
+            assertTrue(newSeeks.isEmpty())
+        }
+        node("board_seek").performTouchInput {
+            down(center)
+            moveTo(Offset(1f, centerY))
+            up()
+        }
+        rule.runOnIdle { assertEquals(listOf(0L), newSeeks) }
+    }
+
     @Test fun expandedLyricsFollowTrackAndToggleBackToArtwork() {
         state = state.copy(now = song.copy(playing = false, positionMs = 1500L),
             lyrics = LyricsState.Synced(listOf(LyricLine(0L, "一行目"), LyricLine(1000L, "二行目"))))
@@ -273,16 +314,16 @@ class MusicBoardTest : BoardComposeTest() {
         touch("player_lyrics_toggle").assertIsOff().performClick()
         node("player_lyrics").assertIsDisplayed()
         node("player_lyrics_current").assertTextEquals("二行目")
-        rule.runOnIdle { state = state.copy(now = song.copy(playing = false, positionMs = 500L)) }
+        update { state = state.copy(now = song.copy(playing = false, positionMs = 500L)) }
         node("player_lyrics_current").assertTextEquals("一行目")
         node("player_lyrics_toggle").assertIsOn().performClick()
         node("player_lyrics").assertDoesNotExist()
-        rule.runOnIdle { state = state.copy(lyrics = LyricsState.Offline, lyricsEnabled = true) }
+        update { state = state.copy(lyrics = LyricsState.Offline, lyricsEnabled = true) }
         node("player_lyrics").assertDoesNotExist()
         node("player_lyrics_toggle").assertContentDescriptionEquals("オフライン。押すと歌詞表示をオフ")
             .performClick()
         node("player_lyrics_toggle").assertIsOff()
-        rule.runOnIdle { state = state.copy(now = song.copy(metaTitle = null)) }
+        update { state = state.copy(now = song.copy(metaTitle = null)) }
         node("player_lyrics_toggle").assertDoesNotExist()
     }
 
@@ -302,7 +343,7 @@ class MusicBoardTest : BoardComposeTest() {
     @Test fun idleRemovesPlaybackAndOnlyInstalledAppCanBeOpened() {
         board()
         val app = AppInfo("music", "音楽アプリ", null, true)
-        rule.runOnIdle {
+        update {
             video = true
             state = state.copy(now = null, idleApp = app)
         }
@@ -315,9 +356,9 @@ class MusicBoardTest : BoardComposeTest() {
         rule.onNodeWithText(app.label).assertHasNoClickAction()
         touch("board_idle_open").performClick()
         assertEquals(listOf("music"), launches)
-        rule.runOnIdle { state = state.copy(idleApp = app.copy(installed = false)) }
+        update { state = state.copy(idleApp = app.copy(installed = false)) }
         node("board_idle_open").assertDoesNotExist()
-        rule.runOnIdle { state = state.copy(idleApp = null) }
+        update { state = state.copy(idleApp = null) }
         node("board_idle_open").assertDoesNotExist()
         node("board_rain").assertIsDisplayed()
     }

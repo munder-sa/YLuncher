@@ -128,10 +128,21 @@ class BoardWidgetsTest : BoardComposeTest() {
         var bottom = weather.top
         for (text in listOf("-12℃", "ひょうを伴う雷雨", "湿度 100%", "あと60分でやむ", "Web Services by Yahoo! JAPAN")) {
             val label = rule.onNodeWithText(text).assertIsDisplayed()
-            assertFalse(text, label.textLayout().hasVisualOverflow)
+            val layout = label.textLayout()
+            assertFalse("$text size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+                "lines=${layout.lineCount} constraints=${layout.layoutInput.constraints} tile=$weather", layout.hasVisualOverflow)
             val rect = label.fetchSemanticsNode().boundsInRoot
             assertTrue(text, rect.left >= weather.left && rect.right <= weather.right)
             assertTrue(text, rect.top >= bottom && rect.bottom <= weather.bottom)
+            bottom = rect.bottom
+        }
+        bottom = calendar.top
+        for (text in listOf("2月", "29", "木曜日")) {
+            val label = rule.onNodeWithText(text).assertIsDisplayed()
+            assertFalse(text, label.textLayout().hasVisualOverflow)
+            val rect = label.fetchSemanticsNode().boundsInRoot
+            assertTrue(text, rect.left >= calendar.left && rect.right <= calendar.right)
+            assertTrue(text, rect.top >= bottom && rect.bottom <= calendar.bottom)
             bottom = rect.bottom
         }
     }
