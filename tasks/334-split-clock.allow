@@ -1,0 +1,5 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardWidgets.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/MusicBoard.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardWidgetsTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/MusicBoardTest.kt
+write gradle.properties

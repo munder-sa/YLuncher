@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.config.Defaults
@@ -107,6 +108,29 @@ class MusicBoardTest : BoardComposeTest() {
 
     private fun touch(tag: String) = node(tag).assertIsDisplayed()
         .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+
+    @Test fun idleAndVideoKeepOneTouchRowAboveWidgets() {
+        state = state.copy(now = null)
+        board()
+        fun checkHeaderAndTiles(bottom: Dp) {
+            val clock = node("board_clock").assertIsDisplayed().assertHeightIsEqualTo(72.dp)
+                .getUnclippedBoundsInRoot()
+            val edit = touch("board_edit").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
+            assertEquals(clock.top, edit.top)
+            assertTrue(clock.right <= edit.left)
+            for (tag in listOf("board_weather", "board_date")) {
+                val tile = node(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertEquals(clock.bottom + 8.dp, tile.top)
+                assertEquals(bottom, tile.bottom)
+            }
+        }
+        checkHeaderAndTiles(node("music_board").getUnclippedBoundsInRoot().bottom)
+        update {
+            video = true
+            state = state.copy(now = song)
+        }
+        checkHeaderAndTiles(node("board_video").assertIsDisplayed().getUnclippedBoundsInRoot().top - 8.dp)
+    }
 
     @Test fun musicWithoutArtworkKeepsControlsAndBothTiles() {
         board()

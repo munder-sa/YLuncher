@@ -98,7 +98,7 @@ internal fun MusicBoard(
                         else -> 0.dp
                     }
                     val available = height - bottom - BoardGap * (if (bottom > 0.dp) 2 else 1)
-                    val headerHeight = if (homeAppInfo != null) Dims.MinTouch else maxOf(72.dp, available * .4f)
+                    val headerHeight = Dims.MinTouch
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         if (homeAppInfo == null) {
                             BoardClock(time, headerHeight, Modifier.weight(1f))

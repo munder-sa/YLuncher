@@ -52,10 +52,13 @@ internal fun BoardClock(time: LocalDateTime, height: Dp, modifier: Modifier = Mo
         modifier.fillMaxWidth().height(height).testTag("board_clock"),
         contentAlignment = if (compact) Alignment.CenterStart else Alignment.Center,
     ) {
-        // FitClock の実測は枠に収まりそうな大きさから始める。
-        val limit = with(LocalDensity.current) { minOf(height, maxWidth / 2.4f).toSp().value }
-        FitClock(time.format(BoardTimeFormat), height, maxSp = minOf(if (compact) 40f else 164f, limit),
-            minSp = 16f)
+        val text = time.format(BoardTimeFormat)
+        if (compact) {
+            val limit = with(LocalDensity.current) { minOf(height, maxWidth / 2.4f).toSp().value }
+            FitClock(text, height, maxSp = minOf(40f, limit), minSp = 16f)
+        } else {
+            FitClock(text, height, minSp = 16f)
+        }
     }
 }
 

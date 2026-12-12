@@ -35,6 +35,37 @@ import java.time.LocalDate
 class BoardWidgetsTest : BoardComposeTest() {
     private val date = LocalDate.of(2024, 2, 29)
 
+    private fun fittedClockSize(): Float {
+        val layout = node("clock").assertIsDisplayed().assertTextEquals("23:59").textLayout()
+        assertEquals(1, layout.lineCount)
+        assertFalse(layout.hasVisualOverflow)
+        val frame = bounds("board_clock")
+        assertTrue(layout.size.width <= frame.width && layout.size.height <= frame.height)
+        return layout.layoutInput.style.fontSize.value
+    }
+
+    @Test fun wideClockKeepsPanelSizeAndStaysCentered() {
+        host { BoardClock(date.atTime(23, 59), 72.dp, Modifier.width(405.dp)) }
+        assertEquals(44f, fittedClockSize(), 0f)
+        assertEquals(bounds("board_clock").center.x, bounds("clock").center.x, 1f)
+    }
+
+    @Test fun compactClockKeepsMusicSizeAndStartAlignment() {
+        host { BoardClock(date.atTime(23, 59), 72.dp, Modifier.width(229.dp), compact = true) }
+        assertEquals(40f, fittedClockSize(), 0f)
+        assertEquals(bounds("board_clock").left, bounds("clock").left, 0f)
+    }
+
+    @Test fun narrowClockShrinksToFitWithLargeFont() {
+        host {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                BoardClock(date.atTime(23, 59), 72.dp, Modifier.width(88.dp))
+            }
+        }
+        val size = fittedClockSize()
+        assertTrue(size >= 16f && size < 44f)
+    }
+
     @Test fun clockAndCalendarChangeTogetherAtMidnight() {
         var time by mutableStateOf(date.atTime(23, 59))
         host {
