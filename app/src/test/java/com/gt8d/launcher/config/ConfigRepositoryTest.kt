@@ -2,10 +2,13 @@ package com.gt8d.launcher.config
 
 import android.app.Application
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +38,128 @@ class ConfigRepositoryTest {
         assertFalse(File(dir, "config-v2-backup.json").exists())
     }
 
+    @Test fun lastGood_recoversPreviousRawConfigAcrossRecreation() = runTest {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "config.json").apply { writeText(currentConfigFixture) }
+        val backup = File(dir, "config.last-good.json")
+        val original = ConfigCodec.decode(currentConfigFixture)!!
+        val repo = ConfigRepository(file) { setOf("a") }
+        assertEquals(listOf("a"), repo.config.first().homeApps)
+        assertEquals(original, ConfigCodec.decode(backup.readText()))
+
+        val previous = original.copy(lyricsEnabled = false)
+        repo.update { it.copy(lyricsEnabled = false) }
+        repo.update { it.copy(dockMode = DockMode.Auto) }
+        val latest = previous.copy(dockMode = DockMode.Auto)
+        assertEquals(latest, ConfigCodec.decode(file.readText()))
+        assertEquals(previous, ConfigCodec.decode(backup.readText()))
+        assertEquals(latest, ConfigRepository(file) { setOf("a", "b") }.config.first())
+
+        file.writeText("{ broken")
+        val recovered = ConfigRepository(file) { setOf("a") }.config.first()
+        assertEquals(previous.resolve(setOf("a")), recovered)
+        assertEquals("{ broken", File(dir, "config.bak.json").readText())
+        assertEquals(previous, ConfigCodec.decode(file.readText()))
+        assertEquals(previous, ConfigCodec.decode(backup.readText()))
+        assertEquals(previous, ConfigRepository(file) { setOf("a", "b") }.config.first())
+    }
+
+    @Test fun lastGood_skipsDuplicateWritesAndNoOpUpdates() = runTest {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "config.json").apply { writeText(currentConfigFixture) }
+        val repo = ConfigRepository(file) { setOf("a", "b") }
+        val original = repo.config.first()
+        val backup = File(dir, "config.last-good.json")
+        val timestamp = 1_600_000_000_000L
+        assertTrue(backup.setLastModified(timestamp))
+        repo.update { it.copy(lyricsEnabled = false) }
+        assertEquals(timestamp, backup.lastModified())
+
+        val next = ConfigRepository(file) { setOf("a", "b") }
+        assertEquals(original.copy(lyricsEnabled = false), next.config.first())
+        next.update { it.copy() }
+        assertEquals(original, ConfigCodec.decode(backup.readText()))
+        assertEquals(timestamp, backup.lastModified())
+    }
+
+    @Test fun lastGood_writeFailureKeepsOldBackupAndAllowsUpdatesAndRetry() = runTest {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "config.json").apply { writeText(currentConfigFixture) }
+        val backup = File(dir, "config.last-good.json")
+        val tmp = File(dir, "config.last-good.json.tmp")
+        assertTrue(tmp.mkdir())
+        val repo = ConfigRepository(file) { setOf("a", "b") }
+        val original = ConfigCodec.decode(currentConfigFixture)!!
+        assertEquals(original, repo.config.first())
+        assertEquals(currentConfigFixture, file.readText())
+        assertFalse(backup.exists())
+
+        val old = ConfigCodec.encode(Defaults.build(installed))
+        backup.writeText(old)
+        repo.update { it.copy(lyricsEnabled = false) }
+        val changed = original.copy(lyricsEnabled = false)
+        assertEquals(changed, ConfigCodec.decode(file.readText()))
+        assertEquals(old, backup.readText())
+        assertTrue(tmp.delete())
+        repo.update { it.copy(dockMode = DockMode.Auto) }
+        assertEquals(changed, ConfigCodec.decode(backup.readText()))
+        assertFalse(tmp.exists())
+    }
+
+    @Test fun lastGood_corruptBackupFallsBackToDefaultsAndIsReseededOnHealthyRead() = runTest {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "config.json").apply { writeText("{ broken") }
+        val backup = File(dir, "config.last-good.json").apply { writeText("{ bad backup") }
+        val migration = File(dir, "config-v2-backup.json").apply { writeText(v2Json) }
+        val defaults = Defaults.build(installed)
+        assertEquals(defaults, ConfigRepository(file) { installed }.config.first())
+        assertEquals(defaults, ConfigCodec.decode(file.readText()))
+        assertEquals("{ broken", File(dir, "config.bak.json").readText())
+        assertEquals(defaults, ConfigRepository(file) { installed }.config.first())
+        assertEquals(defaults, ConfigCodec.decode(backup.readText()))
+        assertEquals(v2Json, migration.readText())
+    }
+
+    @Test fun lastGood_missingOrFutureMainFileStillUsesDefaults() = runTest {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "config.json")
+        val backup = File(dir, "config.last-good.json").apply { writeText(currentConfigFixture) }
+        val defaults = Defaults.build(installed)
+        assertEquals(defaults, ConfigRepository(file) { installed }.config.first())
+        assertFalse(file.exists())
+        assertFalse(File(dir, "config.bak.json").exists())
+        assertEquals(currentConfigFixture, backup.readText())
+
+        val future = ConfigCodec.encode(defaults.copy(version = CONFIG_VERSION + 1))
+        file.writeText(future)
+        assertEquals(defaults, ConfigRepository(file) { installed }.config.first())
+        assertEquals(future, File(dir, "config.bak.json").readText())
+        assertEquals(defaults, ConfigCodec.decode(file.readText()))
+    }
+
+    @Test fun reset_replacesOldBackupBeforeRecovery() = runTest {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "config.json").apply { writeText(currentConfigFixture) }
+        val repo = ConfigRepository(file) { installed }
+        repo.reset()
+        val defaults = Defaults.build(installed)
+        assertEquals(defaults, ConfigCodec.decode(File(dir, "config.last-good.json").readText()))
+        file.writeText("{ broken")
+        assertEquals(defaults, ConfigRepository(file) { installed }.config.first())
+    }
+
+    @Test fun reset_alreadyAtDefaultsDiscardsStaleBackupWhenReplacementFails() = runTest {
+        val dir = tempFolder.newFolder()
+        val defaults = Defaults.build(installed)
+        val file = File(dir, "config.json").apply { writeText(ConfigCodec.encode(defaults)) }
+        val backup = File(dir, "config.last-good.json").apply { writeText(currentConfigFixture) }
+        assertTrue(File(dir, "config.last-good.json.tmp").mkdir())
+        ConfigRepository(file) { installed }.reset()
+        assertFalse(backup.exists())
+        file.writeText("{ broken")
+        assertEquals(defaults, ConfigRepository(file) { installed }.config.first())
+    }
+
     @Test fun resetTurnsLyricsOff() = runTest {
         val repo = ConfigRepository(File(tempFolder.newFolder(), "config.json")) { installed }
         repo.update { it.copy(lyricsEnabled = true) }
@@ -53,6 +178,12 @@ class ConfigRepositoryTest {
         assertEquals(v2Json, File(dir, "config-v2-backup.json").readText())
         assertTrue(file.readText().contains("\"version\":3"))
         assertTrue(file.readText().contains("\"left\":{\"type\":\"com.gt8d.launcher.config.Slot.App\""))
+        val lastGood = File(dir, "config.last-good.json")
+        assertEquals(loaded, ConfigCodec.decode(lastGood.readText()))
+        assertTrue(lastGood.readText().contains("\"version\":3"))
+        file.writeText("{ broken")
+        assertEquals(loaded, ConfigRepository(file) { setOf("a") }.config.first())
+        assertEquals(v2Json, File(dir, "config-v2-backup.json").readText())
     }
 
     @Test fun migrate_secondLoad_keepsBackup() = runTest {
@@ -74,6 +205,16 @@ class ConfigRepositoryTest {
         assertEquals(3, loaded.version)
         assertEquals(listOf(ScreenSet("s1", Slot.App("a"), Slot.Panel)), loaded.screenSets)
         assertFalse(File(dir, "config-v2-backup.json").exists())
+    }
+
+    @Test fun migrate_backupCancellationPropagates() {
+        val file = File(tempFolder.newFolder(), "config.json").apply { writeText(v2Json) }
+        val cancelled = CancellationException("cancel")
+        val thrown = assertThrows(CancellationException::class.java) {
+            ConfigRepository(file, backupWriter = { _, _ -> throw cancelled }) { installed }
+        }
+        assertSame(cancelled, thrown)
+        assertEquals(v2Json, file.readText())
     }
 
     @Test fun migrate_corruptBackup_isRecreated() = runTest {
