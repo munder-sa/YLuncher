@@ -14,7 +14,7 @@
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
 - **正式版: v3.1.1(版100、2026-12-09)**。Task 295〜298 の安定化。main に取り込み・push・GitHub Release(タグ `v3.1.1-release`)。GT8D に導入済み(リリース APK のハッシュ照合済み)。
 - 前の正式版: v3.1.0(版96、2026-12-08)。v3.0.0 の直接分割に、Task 294(権限の自動復旧・失敗時の記録・launcher3 の回復)を加えた。main に取り込み・push・GitHub Release(タグ `v3.1.0-release`)。GT8D に導入済み。
-- **高速化・安定化の[計画](superpowers/plans/2026-12-12-speed-stability.md)の A〜C 実施済み**。作業ブランチ `feat/speed-stability-312`、Task 299・300。3.1.2-beta1 の[実測と注意点](performance/2026-12-12-speed-stability.md)。正式化前。次は使用感の確認。再起動関連はユーザー指示で保留。
+- **高速化・安定化の[計画](superpowers/plans/2026-12-12-speed-stability.md)の A〜C 実施済み**。作業ブランチ `feat/speed-stability-312`、Task 299・300。3.1.2-beta1 の[実測と注意点](performance/2026-12-12-speed-stability.md)。全テスト成功、再起動3/3と左パネルは正常。**再生中の PiP からセット1を直接開くと分割失敗**。修正範囲を相談中、正式化は保留。
 - **v3.0.0 の記録**(Task 293 を完了。ブランチ `feat/direct-split` は main に取り込み済み)。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、指示書は `tasks/293-direct-split-integration.md`(追加1〜10)。
 - **実機の版(2026-12-12 時点)**: 3.1.2-beta1（版101、本体・中継とも、リリース APK とハッシュ一致）。
 - **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは 2026-12-07 からルーター経由で IP が 192.168.1.13 に固定。ポートは再起動ごとに変わるので、その都度確かめる。
@@ -48,6 +48,12 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## Task 299・300 の追加検証（2026-12-12 午後、3.1.2-beta1、版101）
+
+- ユーザーの帰宅後に再起動の保留を解除。実装は `4e55dc3`・`a5a9a0f` のまま。Windows adb の mDNS 端末名で各回再接続し、GT8D ログ・am stack list・dumpsys input・am_proc_start を照合。自動オープン3/3成功（要求から12.298、13.966、14.202秒）。セット2の左パネル再オープンと左ブラウザのリンク成功。右に戻した後の config.json の SHA-256 は元と一致。詳細は[実測](performance/2026-12-12-speed-stability.md)。
+- PiP 再生中の YouTube Morphe をホームからセット1で開くと、解除後に PiP へ再突入。分割失敗後に Morphe が応答なしとなり、同アプリのみ停止。診断は端末の `/data/system/yl_diag/20261212-132242-recents_timeout/`。一時停止してからセット1、またはセット2のパネルから Morphe を開けば成功。試験後は再生を止め、セット1・右パネル・比率3:2、音量は試験前と同じ15。次の候補は PanelActivity.relaunchPip と同様の一時停止を SetRunner に適用すること。元から停止中のものは再開せず、取消や次のセットへ持ち越さない。未実装。
+- 全テストは `env 'ORG_GRADLE_PROJECT_kotlin.compiler.execution.strategy=in-process' codex-verify` で本体 debug 2,431件と中継 debug/release 各5件、両 assembleDebug が完了。本体 release のテスト用コンパイルで Kotlin デーモン接続待ち（jcmd で確認）となり、Gradle クライアントを終了（143、ラッパーは NG）。未完了分のみ `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testReleaseUnitTest` で完了（2,431件）。両モジュールの `build/reports/tests/test{Debug,Release}UnitTest/index.html` を照合、延べ4,872件、失敗・スキップ0。main 取り込み・公開なし。
 
 ## Task 299・300（2026-12-12、3.1.2-beta1、版101）
 
