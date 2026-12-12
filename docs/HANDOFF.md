@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta3（版109、2026-12-13）**。[横広ホーム右側](superpowers/plans/2026-12-13-v4-home-board.md)にもボードを適用し、分割とウィジェット配置を共有。Task 330〜333、`feat/v4-panel-redesign` の `58297c9`、全5,234件成功。GT8Dの本体・中継を上書きし、ホームで天気とカレンダーに復元済み。次はホームの見た目・押しやすさをユーザーにも確認してもらう。再生中の負荷と正式化・公開は別途。
 - **4.0.0-beta2（版108、2026-12-13）**。ユーザー承認でタイマーを撤回し、[天気・カレンダー・降雨予報の2枠／横長](superpowers/plans/2026-12-13-v4-board-widgets.md)を実装。[操作デモ](design/yluncher-widget-editor.html)も更新。Task 325〜329、`feat/v4-panel-redesign`。GT8Dに本体・中継を導入済み。最後はセット5、右パネル6対4、天気とカレンダー。次はユーザーの見た目・押しやすさの確認。優先表示・アプリ別補正と⑤の正式化・公開は別途判断。
 - **4.0.0-beta1（版107、2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。実装 `a08577a` までの全5,146件成功。本体・中継ともGT8Dへ導入し新ボードをオンにした。最後はセット5、右パネル6対4。再生中の実測とユーザーの見た目・操作感の確認が残る。main・リモート・公開版の変更なし。
 - **動画・音楽判定の[実機調査](reviews/2026-12-12-panel-playback.md)（2026-12-12）**。Apple Music の通常曲と PV は独自キーで 1 と 2、Netflix と U-NEXT は本編の再生セッションあり、TVer は本編でも該当セッションなし。分割時は操作先を照合し、古いボタンを出さない。
@@ -53,6 +54,15 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta3　ホーム右パネルと分割パネルの配置共有（2026-12-13）
+
+- **実装コミット `58297c9`**。`env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/333-home-integration.md` で全体検証に成功。Debug・Releaseそれぞれ本体2,608件、中継9件で計5,234件、失敗・スキップ0。assembleDebug 成功。最終XML 358ファイルは `.codex-bak/v4-beta3-tests/results.xml.tar.gz`。一時worktreeは取り込みと照合を終えて削除済み。
+- ユーザー承認で[β3の計画](superpowers/plans/2026-12-13-v4-home-board.md)を追加。β2では横広ホーム右側が旧プレーヤーのままだった。設定「新しいパネル」がオンなら分割と同じボードと配置を使う。時計は左側に集約し、音楽の拡大で歌詞を表示。編集は右側だけに限定。狭いホームとオフ時は旧表示。新たな設定キー・権限なし。
+- 起点 `539e242`。別々のworktreeで `codex-run tasks/330-home-playback.md`（ホームの選択先・一時停止復元・送信の照合）、`codex-run tasks/331-home-layout.md`（時計を省いた表示とアプリ起動）、`codex-run tasks/332-home-bind.md`（配置保存・購読・版）を実行。332は初回終了143で変更前に同じ指示書で再開。全担当とも逸脱なし。ログは `.codex-bak/v4-330/`、`v4-331/`、`v4-332/`。Task 333で統合。実装・テスト・版の14ファイルが各allowと一致し、取り込み先と `cmp` で照合。`git diff --cached --check` 成功。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest` に `--tests` を指定。BoardPlaybackTest 11件成功（併記したMediaSessionCacheTestは該当クラスなし）。HomeBoardLayoutTest・MusicBoardTestの途中版は18件中1件失敗。文字倍率1.3の動画で下端が3dp超過し、331最終版で動画名と配信元の高さを確保。HomeBoard*・BoardPanelBindingTest・PanelScreenTest・MusicBoardTest の62件では表示テストが通り、332途中版の保存テストのみ1件タイムアウト。332最終版ではテスト端末に地図アプリを登録し、設定解決で一覧から除外されないようにした。保存前後の検査を含むHomeBoardBindingTest 4件成功。両モジュールの `:app:assembleRelease :panelhost:assembleRelease` 成功。
+- `aapt dump badging`、`apksigner verify --print-certs` で両方の版・署名を確認し、Windows版ADB `install -r` で本体→中継。`dumpsys package`、`pm path`、`sha256sum` で両APK一致（本体ba2f3a86…、中継dbadf96b…）。GT8Dの横広ホームで一時停止中のApple Music、拡大と歌詞、縮小、編集取消、右枠を降雨予報に変えて保存→セット5の6対4右側に反映→分割でカレンダーに戻してホームへ復帰。元の天気・カレンダー、セット番号0、設定ファイルのSHA-256が導入前と一致。通知アクセス・ユーザー補助登録、SystemUI・launcher3のPIDを維持。実機画像は `build/reports/v4-panel-beta3/index.html`（ローカルのみ）。
+- β3の動画・待機表示、大きな文字、旧表示の切替、同時設定変更は自動テストで確認。実機では再生を開始していない。再生中の負荷、他の比率・左配置とユーザーの使用感は未確認。端末の再起動、mainへの取り込み、push、公開はしていない。
 
 ## 4.0.0-beta2　ウィジェット編集・横長表示と実機確認（2026-12-13）
 
