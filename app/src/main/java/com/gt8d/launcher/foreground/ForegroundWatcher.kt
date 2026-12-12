@@ -120,25 +120,7 @@ class ForegroundWatcher(
         return true
     }
 
-    private fun readResumed(sinceMs: Long): ReadResult? {
-        val result = prepareRead(sinceMs).read()
-        return result.takeIf { commitRead(it) && it.value != null }
-    }
-
-    fun foregroundPkgsSince(sinceMs: Long): Set<String> {
-        return readResumed(sinceMs)?.packages.orEmpty()
-    }
-
     fun available(): Boolean = events.available() && lastQuerySucceeded
-
-    fun bothResumed(left: String, right: String, sinceMs: Long): Boolean {
-        val resumed = readResumed(sinceMs)?.packages ?: return false
-        return left in resumed && right in resumed
-    }
-
-    fun lastForegroundSince(sinceMs: Long): String? {
-        return readResumed(sinceMs)?.latest
-    }
 }
 
 class WarmTracker(
