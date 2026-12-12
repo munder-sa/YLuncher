@@ -38,6 +38,38 @@ class ConfigRepositoryTest {
         assertFalse(File(dir, "config-v2-backup.json").exists())
     }
 
+    @Test fun boardSwitch_preservesBothTabsAndRecoversPreviousSelectionFromBackup() = runTest {
+        val dir = tempFolder.newFolder()
+        val file = File(dir, "config.json").apply { writeText(currentConfigFixture) }
+        val original = ConfigCodec.decode(currentConfigFixture)!!
+        val repo = ConfigRepository(file) { setOf("a") }
+        repo.lastSetIndex = 2
+        repo.update { it.copy(boardEnabled = true, boardTab = BoardTab.Apps) }
+        val enabled = original.copy(boardEnabled = true, boardTab = BoardTab.Apps)
+        assertEquals(enabled, ConfigCodec.decode(file.readText()))
+        repo.update { it.copy(boardEnabled = false) }
+        assertEquals(enabled.copy(boardEnabled = false), ConfigRepository(file) { setOf("a", "b") }.config.first())
+        assertEquals(enabled, ConfigCodec.decode(File(dir, "config.last-good.json").readText()))
+
+        file.writeText("{ broken")
+        val recovered = ConfigRepository(file) { setOf("a", "b") }
+        assertEquals(enabled, recovered.config.first())
+        assertEquals(2, recovered.lastSetIndex)
+        assertEquals("{ broken", File(dir, "config.bak.json").readText())
+    }
+
+    @Test fun unknownBoardTab_keepsMainSettingsInsteadOfRestoringBackup() = runTest {
+        val dir = tempFolder.newFolder()
+        val json = currentConfigFixture.dropLast(1) + ""","boardEnabled":true,"boardTab":"Future"}"""
+        val file = File(dir, "config.json").apply { writeText(json) }
+        val backup = File(dir, "config.last-good.json").apply { writeText(currentConfigFixture) }
+        val expected = ConfigCodec.decode(currentConfigFixture)!!.copy(boardEnabled = true)
+        assertEquals(expected, ConfigRepository(file) { setOf("a", "b") }.config.first())
+        assertEquals(json, file.readText())
+        assertEquals(currentConfigFixture, backup.readText())
+        assertFalse(File(dir, "config.bak.json").exists())
+    }
+
     @Test fun lastGood_recoversPreviousRawConfigAcrossRecreation() = runTest {
         val dir = tempFolder.newFolder()
         val file = File(dir, "config.json").apply { writeText(currentConfigFixture) }

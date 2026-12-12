@@ -1,5 +1,7 @@
 package com.gt8d.launcher.config
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 
 const val CONFIG_VERSION = 3
@@ -45,6 +47,7 @@ data class BootConfig(
     val waitForCar: Boolean = false,
 )
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class LauncherConfig(
     val version: Int = CONFIG_VERSION,
@@ -60,6 +63,11 @@ data class LauncherConfig(
     val dockMode: DockMode = DockMode.Auto,
     val appListPkgs: List<String>? = null,
     val lyricsEnabled: Boolean = false,
+    // 既定のままなら従来の v3 と同じ形式で保存する。
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val boardEnabled: Boolean = false,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val boardTab: BoardTab = BoardTab.Board,
 )
 
 @Serializable
@@ -67,6 +75,9 @@ enum class DockMode { Auto, Manual }
 
 @Serializable
 enum class PanelView { Apps, Sets }
+
+@Serializable
+enum class BoardTab { Board, Apps, Sets }
 
 @Serializable
 data class ScreenSet(

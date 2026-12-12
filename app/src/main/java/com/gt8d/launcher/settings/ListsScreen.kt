@@ -4,10 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import com.gt8d.launcher.ui.layout.OneLineText
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.apps.HiddenApps
@@ -75,6 +78,21 @@ fun ListsScreen(
             })
         }
         return
+    }
+    SettingsSection {
+        Row(Modifier.fillMaxWidth().heightIn(min = Dims.MinTouch).background(Palette.Panel)
+            .testTag("lists_board_enabled")
+            .toggleable(config.boardEnabled, role = Role.Switch) { enabled ->
+                onUpdate { it.copy(boardEnabled = enabled) }
+            }
+            .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                OneLineText("新しいパネル")
+                Text("分割時はオンでボード、オフで従来のパネルを表示します。",
+                    color = Palette.Muted, fontSize = Dims.BodyText)
+            }
+            Switch(config.boardEnabled, onCheckedChange = null)
+        }
     }
     val autoDock = config.dockMode == DockMode.Auto
     val dock = if (autoDock) dockAppsFor(config.dockMode, config.dockApps, frequent, catalog.installed(), excluded)

@@ -210,6 +210,33 @@ class DailyScreensTest {
                 frequent, available, settings)
         } } }
     }
+    @Test fun lists_boardSwitch_updatesOnlyEnabledAndKeepsPickerChanges() {
+        val original = config.copy(
+            screenSets = listOf(ScreenSet("s", Slot.App("a"), Slot.Panel)),
+            panelApps = listOf("b"), dockApps = listOf("a"), dockMode = DockMode.Manual,
+            panelView = PanelView.Sets, boardTab = BoardTab.Apps, lyricsEnabled = true,
+        )
+        config = original
+        host(SettingsRoute.Lists)
+        val toggle = rule.onNodeWithTag("lists_board_enabled")
+        toggle.assertIsDisplayed().assertIsOff().assertTextContains("新しいパネル")
+            .assertWidthIsAtLeast(Dims.MinTouch).assertHeightIsAtLeast(Dims.MinTouch)
+        assertEquals(0, writes)
+        toggle.performClick().assertIsOn()
+        assertEquals(original.copy(boardEnabled = true), config)
+        assertEquals(1, writes)
+
+        click("lists_panel_add")
+        toggle.assertDoesNotExist()
+        click("lists_panel_pick_c")
+        val edited = original.copy(panelApps = listOf("b", "c"))
+        assertEquals(edited.copy(boardEnabled = true), config)
+        assertEquals(2, writes)
+        toggle.performScrollTo().assertIsOn().performClick().assertIsOff()
+        assertEquals(edited, config)
+        assertEquals(3, writes)
+    }
+
     @Test fun lists_dockSegmentsSaveAndManualReordersRemoves() {
         config = config.copy(dockApps = listOf("a", "b"))
         hostDock(emptyList(), true)
