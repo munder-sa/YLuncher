@@ -12,7 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **v4 パネル刷新（2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。4.0.0-beta1（版107）を実装中。④の編集・タイマー・個別補正と⑤の正式化・公開は対象外。
+- **4.0.0-beta1（版107、2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。実装 `a08577a` までの全5,146件成功。本体・中継ともGT8Dへ導入し新ボードをオンにした。最後はセット5、右パネル6対4。次は再生中の実測とユーザーの見た目・操作感の確認。④の編集・タイマー・個別補正と⑤の正式化・公開は対象外。main・リモート・公開版の変更なし。
 - **動画・音楽判定の[実機調査](reviews/2026-12-12-panel-playback.md)（2026-12-12）**。Apple Music の通常曲と PV は独自キーで 1 と 2、Netflix と U-NEXT は本編の再生セッションあり、TVer は本編でも該当セッションなし。分割時は操作先を照合し、古いボタンを出さない。
 - **パネルのデザイン検討（2026-12-12）**。純正ナビ前提の[6対4の横長デモ](design/yluncher-split-board.html)が基準。音量は左の YouTube 側に集約し、右は時計とウィジェットを拡大。[右パネル単体](design/yluncher-music-board.html)は旧案として保持。デモはローカルの未追跡ファイル。
 - **正式版 v3.1.3（版106、2026-12-12）**。Task 317、`569de91`。GT8D に導入し、設定とセット7の保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.3-release) を最新の正式版として公開済み。今回の依頼に残作業なし。
@@ -52,6 +52,14 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta1 の導入と確認（2026-12-13）
+
+- Task 323（`ebdc2b3`）でタイル内の段落幅を揃え、テスト側から状態更新を通知。タップ後の位置と同一曲の操作先変更も追加し、指示書指定の2クラス15件成功。Task 322（`7881710`）で新ボードを分割専用で接続。個別の再検証では489件中、並行修正前の320の9件が失敗、新規分は全件成功。両者を統合。Task 324（`a08577a`）で保留中も表示項目を維持し、シークは押下時・確定時と送信先を照合。位置やアートだけの更新ではドラッグを継続。指示書の追補は `4393610`。各 `codex-run tasks/NNN-xxx.md` の差分・allow・コマンドを照合、引用符が除去されたテスト指定の警告は原文どおり。委譲ログは `.codex-bak/v4-322/`〜`v4-324/`。
+- 全体検証は Linux 側の一時 worktree で `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/324-v4-board-continuity.md`。初回は本体 release の2,564件中、変更外の AppleLyricsOkHttpTransportTest.cancellationOnReturnDispatchWinsOverCompletedResponse で awaitLatch の5秒待ちが1件失敗。コードと制限時間を変えず `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testReleaseUnitTest --tests 'com.gt8d.launcher.media.lyrics.AppleLyricsOkHttpTransportTest' --tests 'com.gt8d.launcher.ui.panel.BoardPanelBindingTest' --tests 'com.gt8d.launcher.media.BoardPlaybackTest'` で28件成功。全体再検証で本体2,564×2、中継9×2の計5,146件、失敗・スキップ0、assembleDebug 成功。初回の原因は未確定。最終XMLは `.codex-bak/v4-beta1-tests/results-a08577a.tar.gz`。一時 worktree は片付け済み。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。aapt、apksigner で両方の版・旧版と同じ署名を確認。Windows版ADBの `install -r` で本体→中継。dumpsys package、pm path、sha256sum で端末と一致（本体 d4a3a646…、中継 654a28c3…）。通知アクセスとユーザー補助、セット7件、旧Appsタブ、歌詞オン、直前のセット5を保持。従来表示へ戻すと config.json は旧版と完全一致。再度オンにした後も新しい項目以外は一致。設定→パネルとホーム→新しいパネルで戻せる。
+- [実測](performance/2026-12-12-v4-panel.md)。全10回成功、中央値2,927→2,942 ms。GT8DでApple Musicの通常曲一時停止、歌詞付き拡大と復帰、アプリ・セット、TVerの画面とYouTube Morphe一覧の待機、左・右の約4割、5割、6割で表示と外端ドックを確認。ドックとセット追加は既存64dp、新設タブと再生操作は72dp以上。左右入替の自動保存を往復し元の状態へ復帰。SystemUIとlauncher3のPID維持。手元の画像付き記録は `build/reports/v4-panel-beta1/index.html`（未追跡、外部送信しない）。
+- **残り**。音量と履歴に配慮し、β1での通常曲の再生中30秒計測、曲→PV→曲、YouTube・Netflix・TVer・U-NEXT本編の再生・操作はユーザーの再生待ち。以前の調査と自動テストは実機でのβ1の再生確認と分ける。PiP復帰、再起動後、長い曲名と操作感も未確認。再起動・push・公開なし。
 
 ## v4.0.0-beta1 の先行検証（2026-12-12〜13）
 
