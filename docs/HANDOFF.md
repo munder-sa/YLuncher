@@ -1,6 +1,6 @@
 # YLuncher 共有引き継ぎ
 
-最終更新: 2026-12-12 (JST)
+最終更新: 2026-12-13 (JST)
 
 ## 書き方の決まり
 
@@ -9,9 +9,12 @@
 - 各節には Task・変更理由・実行コマンド・テスト件数/失敗件数・ログの場所・コミット・実機の版・未確認事項を残す。認証情報は書かない。
 - 交代の手順は `AGENTS.md` の「交代」。Codex 暫定司令塔の時期(2026-11-04〜11-06)の古い記録は `docs/archive/HANDOFF-2026-11-04.md`(更新しない)。
 
-## 今の状態(2026-12-12 時点)
+## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **v4 パネル刷新（2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。4.0.0-beta1（版107）を実装中。④の編集・タイマー・個別補正と⑤の正式化・公開は対象外。
+- **動画・音楽判定の[実機調査](reviews/2026-12-12-panel-playback.md)（2026-12-12）**。Apple Music の通常曲と PV は独自キーで 1 と 2、Netflix と U-NEXT は本編の再生セッションあり、TVer は本編でも該当セッションなし。分割時は操作先を照合し、古いボタンを出さない。
+- **パネルのデザイン検討（2026-12-12）**。純正ナビ前提の[6対4の横長デモ](design/yluncher-split-board.html)が基準。音量は左の YouTube 側に集約し、右は時計とウィジェットを拡大。[右パネル単体](design/yluncher-music-board.html)は旧案として保持。デモはローカルの未追跡ファイル。
 - **正式版 v3.1.3（版106、2026-12-12）**。Task 317、`569de91`。GT8D に導入し、設定とセット7の保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.3-release) を最新の正式版として公開済み。今回の依頼に残作業なし。
 - Task 310〜316 で[リファクタリング候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と中継の再起動制限修正を実施。統合 `0023bea` で全5,028件成功。3.1.3-beta1 の使用感についてユーザーから「特に問題なさそうです」と報告あり。C1・C2 は次段階。
 - 前の正式版は v3.1.2（版104、2026-12-12）。Task 309、`d5795d8`、タグ `v3.1.2-release`。
@@ -49,6 +52,58 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## v4.0.0-beta1 の先行検証（2026-12-12〜13）
+
+- Task 318（`a34399b`）で再生セッションと操作先を分離。nullable のコンパイルエラー修正後にメディア391件成功。分割相手確定の遅着と別アプリの広告開始の回帰テストを加えて修正し、`:app:testDebugUnitTest --tests 'com.gt8d.launcher.media.*'` 393件成功、失敗・スキップ0。引用符を除いた指定の警告は実行ログで照合。Task 318〜321 の委譲ログを `.codex-bak/v4-番号/` に保管し、差分とログを照合後に各一時 worktree を片付けた。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest' --tests 'com.gt8d.launcher.ui.panel.BoardWidgetsTest' --tests 'com.gt8d.launcher.sets.SetRunnerTest'` は219件中9件失敗。SetRunnerTest は205件成功。文字倍率1.3で気温のテキスト幅の不一致が1件、Compose の待機が8件。Task 322 の統合初回は489件中同じ9件と画面分岐の待機1件が失敗。Task 323 で表示とテスト環境を修正、Task 324 で読込中の拡大とシークを確認する。指示書は `f5ca1ef` と追補。実機は両方3.1.3。
+
+## v4.0.0-beta1 の実装開始と基準測定（2026-12-12）
+
+- 計画と実測は `8ec74e1`、Task 318〜322 の指示書・allow は `4a54c91`。独立した worktree で `env CODEX_WORKTREE=1 CODEX_TIMEOUT_SEC=2400 codex-run tasks/NNN-xxx.md`。Task 320 は途中で終了143、同じ範囲で CODEX_RESUME=1 により再開。委譲ログは `.codex-bak/v4-番号/`（318は232925、319は232944、320は233051と233520、321は233553）。
+- Task 319（`a091d00`）は従来の設定形式とタブを維持。新パネルは既定オフ。指示書の `:app:testDebugUnitTest` で config と settings の255件、失敗・スキップ0。ラッパーが引用符を除いたテスト指定を警告したが、実行ログのコマンド全文と照合し対象どおり。Task 321（`a08416d`）で相手を分割成功後に通知、共通版を107へ。Task 320（`5441e68`）で固定2枠とプレーヤーを追加。各変更範囲、差分、`git diff --cached --check` を確認。
+- GT8D 両アプリ3.1.3（版106）。[基準測定](performance/2026-12-12-v4-panel.md)はセット3→2を5周し10/10成功。ユーザー操作でセット5の通常曲を再生し、描画統計を測定。
+
+## v4.0.0 パネル刷新の実装計画案（2026-12-12）
+
+- [計画案](superpowers/plans/2026-12-12-v4-panel-redesign.md)を作成。実測5場面と横長デモを基に、ホームとの分離、別セッションへの誤送信防止、旧設定の保持、従来表示への復帰、βごとの実機確認を整理。外部ウィジェットは別途検討。新規実装 Task は未採番。
+- `git status -sb`、`git log -1 --oneline`、`rg`、`sed` でブランチと関連実装を確認。計画と引き継ぎのみ。アプリ変更、ビルド、テスト、実機操作、コミット、push なし。GT8D は前回確認時 v3.1.3（版106）。追加ログなし。
+
+## v4 用ブランチの作成（2026-12-12）
+
+- 新規実装 Task なし。`git switch -c feat/v4-panel-redesign main` で作成。`git status -sb` で切り替えと既存の未コミット作業の保持を確認。`git rev-parse --short HEAD` は `1c36e64`、`git rev-list --left-right --count main...HEAD` は 0 / 0。デモと実機調査記録は未追跡のまま。新規コミット・push なし。
+- アプリ変更なしのためビルド・テスト・実機操作なし。GT8D は前回確認時 3.1.3（版106）。追加ログなし。
+
+## U-NEXT の追加調査（2026-12-12）
+
+- 新規実装 Task なし。main `1c36e64`、GT8D の YLuncher 3.1.3（版106）で U-NEXT 26.8.0 の本編1件を確認。下記と同じ一時ツールを U-NEXT に限定して javac、d8、adb push、app_process で実行。`dumpsys media_session`、`dumpsys audio`、`dumpsys window` 等と照合。`cmd media_session dispatch` で一時停止・再開・一時停止の3件成功、失敗0。`input keyevent KEYCODE_BACK` 後に再生セッション消失。端末の一時 jar は削除、不在確認済み。
+- [実測記録](reviews/2026-12-12-panel-playback.md)に結果を追記。戻り先の画面種別、シーク、他作品、分割状態は未確認。アプリのビルド・自動テスト・インストール・新規コミット・公開はなし。
+
+## 動画・音楽を区別する情報の実機調査（2026-12-12）
+
+- 新規実装 Task なし。main `1c36e64`、GT8D は Android 15、YLuncher 3.1.3（版106）。`adb.exe mdns services` で再接続。ユーザー操作で4場面の再生・一時停止を測定、4場面とも観測完了。Android アプリのビルド・自動テスト・インストール・新規コミット・公開はなし。
+- `dumpsys media_session`、`dumpsys audio`、`dumpsys window`、`dumpsys SurfaceFlinger --list`、`dumpsys media.resource_manager`、`logcat -d -s GT8D:D` を使用。独立した一時診断ツールを javac、d8 で作成し adb push、app_process で実行。初回はツール内の MediaServiceManager が未初期化で終了。初期化後に読取成功、GT8D の一時 jar は削除・不在確認済み。事前に音量を下げる操作を試したが取得値は前後・終了時とも 15。測定は TVer 一時停止で終了。
+- ログ要約、判定案、未確認事項は[調査記録](reviews/2026-12-12-panel-playback.md)。各1作品での観測。次は実装方針の相談と、通常アプリの権限・複数作品・分割表示での再現確認。
+
+## 横長デモの音量操作を左側に集約（2026-12-12）
+
+- 新規実装 Task なし。ユーザーの意見を受け重複する右の音量カードを外し、左の動画に音量スライダーを追加。時計とウィジェットを大きくして再生ボタン位置を維持。旧デモの音量枠は空きに移行。
+- 試作用フォルダで `node prepare.mjs` と `node export.mjs` を実行。初回のスライダー試験で初期つまみがクリック位置と重なったため、端に移動してから中央を押す手順に修正。`node split-check.mjs soundless split-board.html` と `node split-check.mjs soundlive` は各34項目成功・失敗0。`cmp` で納品物一致。検証記録は同フォルダの design-qa.md と soundless-*.png、soundlive-*.png。main は `1c36e64`、実機は前回確認時 v3.1.3（版106）。新規コミット、公開、実機操作なし。実機連携は未実装。
+
+## YouTube とパネルの横長 HTML（2026-12-12）
+
+- 新規実装 Task なし。YouTube 左、パネル右の 1920×954 を再現。動画再生と一時停止では小型プレーヤーを残し、音楽ではジャケット、再生なしではウィジェットを表示。動画一覧だけでは音楽から切り替えない。生成静止画と模擬再生で実データ連携なし。
+- 前節と同じ試作用フォルダ `/home/munde/.codex/visualizations/2026/12/12/01a267a3-4893-7f31-adc5-c87845455040/yl-panel`。縦画面のタブ位置と単体化後のジャケット欠落を修正。`node prepare.mjs` と `node export.mjs` で生成、`node split-check.mjs checked split-board.html` と `node split-check.mjs live` は各27項目成功、失敗0。`cmp` で納品物一致。記録は design-qa.md、checked-*.png と live-*.png。main は `1c36e64`、新規コミット・公開・Android ビルド・実機操作なし。実機は前回確認時 v3.1.3（版106）。実機での自動切替は未実装。
+
+## ミュージックボードの HTML 試作（2026-12-12）
+
+- 新規実装 Task なし。ユーザーが案1と3を選択。純正ナビを前提に、音楽拡大、左右2枠の編集と保存、固定ドックを試作。時刻・天気・音楽・アプリ起動などはデモ。外部ウィジェット対応や実機への実装は未決定。
+- 作業用フォルダ `/home/munde/.codex/visualizations/2026/12/12/01a267a3-4893-7f31-adc5-c87845455040/yl-panel`。初回の Chromium 確認で横長画面の編集位置が外れ、位置とパネル高を修正。`node check.mjs revised` で16件成功・失敗0。`node export.mjs` で単体化し `node check.mjs offline music-board.html` も16件成功・失敗0。`cmp` で納品ファイル一致。検証記録は同フォルダの design-qa.md と offline*.png。main は `1c36e64`、新規コミット・公開・Android ビルド・実機操作なし。GT8D は前回確認時 v3.1.3（版106）。
+
+## パネルのデザイン案（2026-12-12）
+
+- v3.1.3 公開後のアイデア出し。新規実装 Task なし。`git status -sb` と `git log -1 --oneline` で main `1c36e64` を確認。`rg` と `sed` で PanelContent、テーマ、対応比率を確認し、docs/site/img の set-panel.png と panel-sets.png を参照。6:4 の右パネルで、ウィジェット配置・セット連動・音楽の拡大表示を会話内で提案。案の選択と外部ウィジェット対応の要否は未定。
+- 実機は前回確認時 v3.1.3（版106）。ビルド・テスト・実機操作なし。新規ログなし。
 
 ## Task 317 正式版 3.1.3（版106、2026-12-12）
 
