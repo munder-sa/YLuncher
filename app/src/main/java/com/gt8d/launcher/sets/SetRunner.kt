@@ -154,7 +154,8 @@ class SetRunner(private val d: SetRunnerDeps) {
     private var panelPlacement: PanelPlacement? = null
     private var panelSessionReady = false
     private var ownScreenSeen: Boolean = false
-    private var bothProgress: (() -> Boolean)? = null
+    private var bothSinceMs = 0L
+    private var hasProgress: ((Set<String>) -> Boolean)? = null
     private var startLateRedirect: ((Long) -> Unit)? = null
     private var openingForBoot = false // 完了直後にも起動の期限が来るので、次の操作か取消まで起動元を保つ
     private var monitoringAvailable: Boolean = true
@@ -175,12 +176,16 @@ class SetRunner(private val d: SetRunnerDeps) {
     private var vendorWaiting = false
     private var operationGeneration = 0L
     private var pollGeneration = 0L
+    private var initialPending = false
+    private var checkingRetry = false
     // Keep the slot occupied until the actual worker completion, even when the
     // opening is cancelled. Binder cancellation cannot release this slot safely.
     private var pollInFlight = false
     private var pollWhenIdle: (() -> Unit)? = null
+    private var guardGeneration = 0L
 
     private fun stopCancelGuard() {
+        guardGeneration++
         cancelGuard?.cancel()
         cancelGuard = null
         guardExpiryTimer?.cancel()
@@ -193,45 +198,37 @@ class SetRunner(private val d: SetRunnerDeps) {
         guardDirectId = null
     }
 
-    private fun startCancelGuard(opening: Opening?, cancelledAtMs: Long, directId: Long? = null) {
+    private fun startCancelGuard(opening: Opening?, cancelledAtMs: Long, directId: Long?, direct: Boolean) {
         stopCancelGuard()
-        if (opening == null || !d.watcher.available()) return
+        if (opening == null || !d.watcher.permitted() || (!direct && !d.watcher.available())) return
+        val generation = guardGeneration
         val packages = setOf(opening.left, opening.right, VendorBridge.VENDOR_PKG, STOCK_LAUNCHER_PKG)
         guardDirectId = directId
         val deadline = cancelledAtMs + if (directId != null) DirectSplitRunner.LATE_RESULT_WINDOW_MS else CANCEL_GUARD_MS
         guardDeadlineMs = deadline
-        if (directId != null) {
-            guardExpiryTimer = d.scheduler.schedule((deadline - d.clock.nowMs()).coerceAtLeast(0L)) {
-                if (guardDirectId == directId) stopCancelGuard()
-            }
+        guardExpiryTimer = d.scheduler.schedule((deadline - d.clock.nowMs()).coerceAtLeast(0L)) {
+            if (generation == guardGeneration) stopCancelGuard()
         }
         guardSince = cancelledAtMs
         guardWatchesPanel = opening.left == d.panelHostPkg || opening.right == d.panelHostPkg
-        fun poll() {
-            cancelGuard = d.scheduler.schedule(POLL_MS) {
-                cancelGuard = null
-                val now = d.clock.nowMs()
-                val deadline = guardDeadlineMs ?: return@schedule
-                if (now >= deadline || !d.watcher.available()) {
-                    stopCancelGuard()
-                    return@schedule
-                }
-                if (guardReturns >= 2) return@schedule
-                val pkg = d.watcher.lastForegroundSince(guardSince)
-                if (!d.watcher.available()) {
-                    stopCancelGuard()
-                    return@schedule
-                }
-                if (pkg in packages) {
-                    DiagLog.d("SetRunner", "cancel guard home pkg=$pkg")
-                    startHomeSelf()
+        fun current() = generation == guardGeneration && guardReturns < 2 && d.clock.nowMs() < deadline
+        fun watch() {
+            if (!current()) return
+            pollHistory({ guardSince }, ::current, canPoll = {
+                if (!d.watcher.available()) stopCancelGuard()
+                current()
+            }, guard = true) { result ->
+                if (result.latest in packages) {
+                    DiagLog.d("SetRunner", "cancel guard home pkg=${result.latest}")
                     guardSince = d.clock.nowMs() + 1L
                     guardReturns++
+                    startHomeSelf()
                 }
-                if (guardReturns < 2) poll()
             }
         }
-        poll()
+        // Install the late Direct callback before probing, even after a previous failure.
+        if (direct) d.watcher.readAsync(opening.startedAtMs, valid = ::current) { watch() }
+        else watch()
     }
 
     private fun onDirectLateResult(id: Long, r: DirectSplitResult) {
@@ -623,9 +620,24 @@ class SetRunner(private val d: SetRunnerDeps) {
         operationGeneration++
         vendorWaiting = false
         fun prepareMonitoring() {
-            // 前回の照会失敗からの回復と時計補正のため、available() より先に読む。
-            d.watcher.foregroundPkgsSince(startMs)
-            monitoringAvailable = d.watcher.available()
+            // Launch and arm the original deadlines without waiting for IO. The
+            // first read can repair a previous failure before regular polling.
+            val id = operationGeneration
+            val generation = pollGeneration
+            monitoringAvailable = d.watcher.permitted()
+            if (!monitoringAvailable) return
+            initialPending = true
+            fun current() = id == operationGeneration && _opening.value != null && initialPending
+            d.watcher.readAsync(startMs, valid = { current() && generation == pollGeneration }) {
+                if (!current()) return@readAsync
+                initialPending = false
+                if (waitKind == WaitKind.Single || (vendorWaiting && !preparing) ||
+                    (waitKind == WaitKind.Both && !preparing)) {
+                    stopMonitoringIfUnavailable(if (vendorWaiting) bothSinceMs else startMs, useCurtain)
+                } else {
+                    monitoringAvailable = d.watcher.available()
+                }
+            }
         }
         fun beginMonitoredLaunch() {
             prepareMonitoring()
@@ -706,11 +718,11 @@ class SetRunner(private val d: SetRunnerDeps) {
                 if (id != operationGeneration || _opening.value == null) return
                 val wasPreparing = preparing
                 preparing = false
-                monitoringAvailable = d.watcher.available()
+                monitoringAvailable = if (initialPending) d.watcher.permitted() else d.watcher.available()
                 val splitStartMs = d.clock.nowMs()
                 ownScreenSeen = false
                 panelResumed = false
-                bothProgress = null
+                hasProgress = null
                 vendorWaiting = true
                 if (useCurtain) {
                     if (wasPreparing) d.curtain.beginWaiting(expectedDelayMs, monitoringAvailable)
@@ -722,8 +734,8 @@ class SetRunner(private val d: SetRunnerDeps) {
                     initialRequest = { launcher.open(left, right, set.ratio) })
             }
             fun startVendor() {
+                waitKind = WaitKind.None
                 prepareMonitoring()
-                if (waitKind == WaitKind.Direct) waitKind = WaitKind.Both
                 if (d.stockLauncherWarmup.needsWarmup()) {
                     preparing = true
                     if (useCurtain) d.curtain.showPreparing(target)
@@ -858,23 +870,10 @@ class SetRunner(private val d: SetRunnerDeps) {
         linkWaitBoth = linkReady != null
         val appPkg = if (panelSide == Side.Left) right else left
 
-        val hasProgress = {
-            val seen = d.watcher.foregroundPkgsSince(sinceMs)
-            ownScreenSeen || panelResumed ||
-                appPkg in seen || (panelSide == null && right in seen) || STOCK_LAUNCHER_PKG in seen
-        }
-        bothProgress = hasProgress
-
-        fun isBothReady(): Boolean {
-            if (!monitoringAvailable) return false
-            val resumed = if (panelSide != null) d.watcher.bothResumed(appPkg, appPkg, sinceMs)
-                else d.watcher.bothResumed(left, right, sinceMs)
-            return if (panelSide != null) {
-                panelResumed && resumed
-            } else {
-                resumed
-            }
-        }
+        bothSinceMs = sinceMs
+        fun progressed(seen: Set<String>): Boolean =
+            appPkg in seen || (panelSide == null && right in seen) || STOCK_LAUNCHER_PKG in seen
+        hasProgress = ::progressed
 
         val sendable = redirects.filter { it.component != null || it.uri != null }
         val immediate = sendable.filterNot { it == coldMapsRedirect }
@@ -963,30 +962,40 @@ class SetRunner(private val d: SetRunnerDeps) {
             return
         }
 
+        val deadline = startMs + if (useCurtain) CurtainController.SAFETY_MS else BOOT_CLEAR_MS
         if (monitoringAvailable) {
             pollUntilBothReady(left, right, panelSide, sinceMs, canPoll = {
-                !stopMonitoringIfUnavailable(startMs, useCurtain)
+                d.clock.nowMs() < deadline && !stopMonitoringIfUnavailable(startMs, useCurtain)
             }) { onBothReady() }
         }
 
         val retryTimer = d.scheduler.schedule(if (vendor) (startMs + RETRY_AT_MS - d.clock.nowMs()).coerceAtLeast(0L) else RETRY_AT_MS) {
-            if (id != operationGeneration || _opening.value == null || !monitoringAvailable) return@schedule
-            val ready = isBothReady()
-            if (stopMonitoringIfUnavailable(startMs, useCurtain)) return@schedule
-            if (!ready) {
-                val progressed = hasProgress()
-                if (stopMonitoringIfUnavailable(startMs, useCurtain)) return@schedule
-                if (progressed) {
-                    DiagLog.d("SetRunner", "retry skipped: progress left=$left right=$right")
-                    return@schedule
-                }
-                DiagLog.d("SetRunner", "retry at $RETRY_AT_MS left=$left right=$right")
-                val result = launcher.open(left, right, ratio)
-                if (id != operationGeneration || _opening.value == null) return@schedule
-                if (result is LaunchResult.Failed) {
-                    handleLaunchFailure(result.reason, originalAppPkg, appPkg, useCurtain)
+            val generation = pollGeneration
+            fun current() = id == operationGeneration && generation == pollGeneration &&
+                waitKind == WaitKind.Both && monitoringAvailable && d.clock.nowMs() < deadline
+            if (!current() || initialPending) return@schedule
+            // A periodic Binder call may still be pending. Check again just before
+            // resending and require positive evidence of no progress on both reads.
+            fun checkRetry(confirm: Boolean) {
+                checkingRetry = true
+                d.watcher.readAsync(sinceMs, valid = ::current) { read ->
+                    if (id != operationGeneration) return@readAsync
+                    checkingRetry = false
+                    if (!current() || stopMonitoringIfUnavailable(startMs, useCurtain) || read == null) return@readAsync
+                    if (ownScreenSeen || panelResumed || progressed(read.packages)) {
+                        DiagLog.d("SetRunner", "retry skipped: progress left=$left right=$right")
+                    } else if (!confirm) {
+                        checkRetry(true)
+                    } else {
+                        DiagLog.d("SetRunner", "retry at $RETRY_AT_MS left=$left right=$right")
+                        val result = launcher.open(left, right, ratio)
+                        if (id == operationGeneration && _opening.value != null && result is LaunchResult.Failed) {
+                            handleLaunchFailure(result.reason, originalAppPkg, appPkg, useCurtain)
+                        }
+                    }
                 }
             }
+            checkRetry(false)
         }
         activeTimers.add(retryTimer)
 
@@ -1021,6 +1030,21 @@ class SetRunner(private val d: SetRunnerDeps) {
         fun pollingCurrent() = id == operationGeneration && waitKind == kind && monitoringAvailable &&
             (kind == WaitKind.LateRedirect || (opening != null && _opening.value === opening))
 
+        pollHistory({ sinceMs }, ::pollingCurrent, canPoll) { result ->
+            val seen = result.packages
+            val ready = if (panelSide != null) panelResumed && appPkg in seen
+                else left in seen && right in seen
+            if (ready) onReady()
+        }
+    }
+
+    private fun pollHistory(
+        since: () -> Long,
+        pollingCurrent: () -> Boolean,
+        canPoll: () -> Boolean,
+        guard: Boolean = false,
+        consume: (ForegroundWatcher.ReadResult) -> Unit,
+    ) {
         fun schedulePoll() {
             if (!pollingCurrent()) return
             if (pollInFlight) {
@@ -1028,33 +1052,30 @@ class SetRunner(private val d: SetRunnerDeps) {
                 pollWhenIdle = ::schedulePoll
                 return
             }
-            activeTimers.add(d.scheduler.schedule(POLL_MS) {
-                if (!pollingCurrent() || !canPoll()) return@schedule
-                if (pollInFlight) {
-                    pollWhenIdle = ::schedulePoll
+            val timer = d.scheduler.schedule(POLL_MS) {
+                if (!pollingCurrent()) return@schedule
+                if (pollInFlight || initialPending || checkingRetry) {
+                    schedulePoll()
                     return@schedule
                 }
+                if (!canPoll()) return@schedule
                 val pollId = pollGeneration
-                val query = d.watcher.prepareRead(sinceMs)
+                val sinceMs = since()
                 pollInFlight = true
-                (d.foregroundPoll ?: d.watcher.poll).launch(query::read) { result ->
+                d.watcher.readAsync(sinceMs, executor = d.foregroundPoll ?: d.watcher.poll, valid = {
+                    pollingCurrent() && pollId == pollGeneration && sinceMs == since() && canPoll()
+                }) { result ->
                     pollInFlight = false
                     val whenIdle = pollWhenIdle
                     pollWhenIdle = null
-                    // Reject obsolete reads before committing any watcher state.
-                    val accepted = pollingCurrent() && pollId == pollGeneration &&
-                        canPoll() && d.watcher.commitRead(result)
-                    if (accepted && canPoll()) {
-                        val seen = result.resumed.orEmpty().asSequence()
-                            .filter { it.timeMs >= sinceMs }.map { it.pkg }.toSet()
-                        val ready = if (panelSide != null) panelResumed && appPkg in seen
-                            else left in seen && right in seen
-                        if (ready) onReady()
+                    if (pollingCurrent() && canPoll()) {
+                        if (result != null) consume(result)
+                        schedulePoll()
                     }
-                    if (pollingCurrent()) schedulePoll()
                     whenIdle?.invoke()
                 }
-            })
+            }
+            if (guard) cancelGuard = timer else activeTimers.add(timer)
         }
         schedulePoll()
     }
@@ -1090,15 +1111,19 @@ class SetRunner(private val d: SetRunnerDeps) {
                 return
             }
             // マップは ready より前に前面になるため、開き始めからの前面化を見る。
-            val visible = redirect.targetPkg in d.watcher.foregroundPkgsSince(openedAtMs)
-            if (id != operationGeneration) return
-            if (!visible) {
-                stopRedirectWait("maps not foreground")
-                return
+            fun valid() = id == operationGeneration && waitKind == WaitKind.MapsRedirectDelay &&
+                d.clock.nowMs() <= placementDeadlineMs && (!withPanel ||
+                panelPlacement == PanelPlacement.Left || panelPlacement == PanelPlacement.Right)
+            d.watcher.readAsync(openedAtMs, valid = ::valid) { result ->
+                if (id != operationGeneration) return@readAsync
+                if (result == null || redirect.targetPkg !in result.packages) {
+                    stopRedirectWait("maps not foreground")
+                    return@readAsync
+                }
+                waitKind = WaitKind.None
+                cancelTimers()
+                sendRedirects(listOf(redirect), "maps redirect")
             }
-            waitKind = WaitKind.None
-            cancelTimers()
-            sendRedirects(listOf(redirect), "maps redirect")
         }
 
         DiagLog.d("SetRunner", "maps redirect delayed ms=$MAPS_COLD_REDIRECT_DELAY_MS")
@@ -1120,30 +1145,21 @@ class SetRunner(private val d: SetRunnerDeps) {
         onSetEnded("single fallback")
         waitKind = WaitKind.Single
 
-        fun schedulePoll() {
-            val timer = d.scheduler.schedule(POLL_MS) {
-                if (_opening.value == null) return@schedule
-                val foreground = d.watcher.lastForegroundSince(startMs)
-                if (stopMonitoringIfUnavailable(startMs, useCurtain)) return@schedule
-                if (foreground == pkg) {
-                    DiagLog.d("SetRunner", "waitSingle ready pkg=$pkg")
-                    waitKind = WaitKind.None
-                    cancelTimers()
-                    readyCount++
-                    d.warm.markForeground(pkg)
-                    if (useCurtain) {
-                        d.curtain.ready()
-                    } else {
-                        finishWithoutCurtain()
-                    }
-                } else {
-                    schedulePoll()
-                }
+        val id = operationGeneration
+        val deadline = startMs + if (useCurtain) CurtainController.SAFETY_MS else BOOT_CLEAR_MS
+        pollHistory({ startMs }, pollingCurrent = {
+            id == operationGeneration && waitKind == WaitKind.Single && monitoringAvailable &&
+                _opening.value != null && d.clock.nowMs() < deadline
+        }, canPoll = { !stopMonitoringIfUnavailable(startMs, useCurtain) }) { result ->
+            if (result.latest == pkg) {
+                DiagLog.d("SetRunner", "waitSingle ready pkg=$pkg")
+                waitKind = WaitKind.None
+                cancelTimers()
+                readyCount++
+                d.warm.markForeground(pkg)
+                if (useCurtain) d.curtain.ready() else finishWithoutCurtain()
             }
-            activeTimers.add(timer)
         }
-
-        if (monitoringAvailable) schedulePoll()
 
         if (!useCurtain) {
             val bootTimer = d.scheduler.schedule(BOOT_CLEAR_MS) {
@@ -1185,19 +1201,12 @@ class SetRunner(private val d: SetRunnerDeps) {
         val directId = directOpId
         directOpId = null
         val hiddenAtMs = d.clock.nowMs()
-        val progressed = when {
-            reason != HideReason.Safety -> null
-            waitKind == WaitKind.Direct -> {
-                // 進捗の照会を遅いリダイレクトの初回照会にも使う。
-                val seen = bothProgress?.invoke() == true
-                monitoringAvailable = d.watcher.available()
-                waitKind = WaitKind.Both
-                seen
-            }
-            monitoringAvailable && waitKind == WaitKind.Both -> bothProgress?.invoke() == true
-            else -> null
+        val progress = hasProgress?.takeIf {
+            reason == HideReason.Safety && (waitKind == WaitKind.Direct ||
+                (monitoringAvailable && waitKind == WaitKind.Both))
         }
-        if (progressed != null) requestRewarmOnTimeout(progressChecked = true)
+        val vendor = vendorWaiting
+        val signalled = ownScreenSeen || panelResumed
         if (reason != HideReason.Ready) {
             panelSessionReady = false
             onSetEnded("curtain $reason")
@@ -1206,12 +1215,39 @@ class SetRunner(private val d: SetRunnerDeps) {
         val kind = waitKind
         val fallback = linkFallback
         val ready = linkReady.takeIf { linkWaitBoth }
-        val lateRedirect = startLateRedirect?.takeIf { progressed == true && d.watcher.available() }
+        val lateRedirect = startLateRedirect
         cancelLinkCallbacks()
         finishOpeningWait()
-        lateRedirect?.invoke(hiddenAtMs + LATE_REDIRECT_MS)
         val cancelledOpening = _opening.value
         _opening.value = null
+        if (progress != null) {
+            // The curtain and pending opens never wait for the final observation.
+            // Only a new read bounded by the hide time may count a timeout.
+            val id = operationGeneration
+            val deadline = hiddenAtMs + LATE_REDIRECT_MS
+            waitKind = WaitKind.LateRedirect
+            fun current() = id == operationGeneration && waitKind == WaitKind.LateRedirect
+            val expiry = d.scheduler.schedule(LATE_REDIRECT_MS) {
+                if (current()) stopRedirectWait("progress expired")
+            }
+            activeTimers.add(expiry)
+            d.watcher.readAsync(bothSinceMs, hiddenAtMs, valid = {
+                current() && d.clock.nowMs() < deadline
+            }) { result ->
+                if (!current()) return@readAsync
+                expiry.cancel()
+                waitKind = WaitKind.None
+                if (result == null) return@readAsync
+                monitoringAvailable = true
+                if (vendor) d.stockLauncherWarmup.requestRewarm()
+                val progressed = signalled || progress(result.packages)
+                if (progressed) lateRedirect?.invoke(deadline)
+                if (!homeNoted || !d.homeVisible()) {
+                    if (!progressed) d.selector.onFailure(FailReason.Timeout, countable = true)
+                    d.messenger.show(Notice.Slow)
+                }
+            }
+        }
         when (reason) {
             HideReason.Cancelled -> {
                 openingForBoot = false
@@ -1223,26 +1259,12 @@ class SetRunner(private val d: SetRunnerDeps) {
                 lastOpenedAtMs = null
                 lastReadyAtMs = null
                 startHomeSelf()
-                if (kind == WaitKind.Direct && cancelledOpening != null) {
-                    d.watcher.foregroundPkgsSince(cancelledOpening.startedAtMs)
-                }
-                startCancelGuard(cancelledOpening, cancelledAtMs, directId)
+                startCancelGuard(cancelledOpening, cancelledAtMs, directId, kind == WaitKind.Direct)
                 return
             }
             HideReason.Ready, HideReason.Timed -> ready?.invoke()
             HideReason.Failed, HideReason.Safety -> fallback?.invoke()
         }
-        if (monitoringAvailable && reason == HideReason.Safety && kind == WaitKind.Both && homeNoted && d.homeVisible()) {
-            DiagLog.d("SetRunner", "failure after home -> stay home")   // 幕は既に外れているので、失敗の数えと通知だけやめる
-        } else if (monitoringAvailable && reason == HideReason.Safety && kind == WaitKind.Both) {
-            if (progressed == true) {
-                DiagLog.d("SetRunner", "timeout not counted: progress")
-            } else {
-                d.selector.onFailure(FailReason.Timeout, countable = d.watcher.available())
-            }
-            d.messenger.show(Notice.Slow)
-        }
-        bothProgress = null
         runPendingIfNeeded()
     }
 
@@ -1270,6 +1292,9 @@ class SetRunner(private val d: SetRunnerDeps) {
     private fun cancelTimers() {
         operationGeneration++
         pollGeneration++
+        initialPending = false
+        checkingRetry = false
+        hasProgress = null
         startLateRedirect = null
         pollWhenIdle = null
         warmupTimer?.cancel()
@@ -1281,10 +1306,10 @@ class SetRunner(private val d: SetRunnerDeps) {
         activeTimers.clear()
     }
 
-    private fun requestRewarmOnTimeout(progressChecked: Boolean = false) {
-        if (!vendorWaiting || waitKind != WaitKind.Both || !monitoringAvailable || !d.watcher.available()) return
-        if (!progressChecked) bothProgress?.invoke() ?: return
-        if (d.watcher.available()) d.stockLauncherWarmup.requestRewarm()
+    private fun requestRewarmOnTimeout() {
+        // Boot timeouts request rewarming with or without progress. Never count a failure here.
+        if (vendorWaiting && waitKind == WaitKind.Both && monitoringAvailable &&
+            !initialPending && d.watcher.available()) d.stockLauncherWarmup.requestRewarm()
     }
 
     fun targetFor(index: Int): CurtainTarget {

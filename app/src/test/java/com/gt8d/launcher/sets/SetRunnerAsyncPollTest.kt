@@ -52,10 +52,10 @@ class SetRunnerAsyncPollTest {
         override fun commitRead(result: ForegroundReadResult) { commits++ }
     }
 
-    private class Env {
+    private class Env(oneShots: ForegroundPoll = ForegroundPoll.Immediate, single: Boolean = false) {
         val clock = FakeScheduler()
         val events = Events()
-        val watcher = ForegroundWatcher(events)
+        val watcher = ForegroundWatcher(events, oneShots)
         val poll = HeldPoll()
         val warm = WarmTracker("own") { false }
         val hidden = mutableListOf<HideReason>()
@@ -98,7 +98,7 @@ class SetRunnerAsyncPollTest {
                 override fun canResolve(pkg: String, cls: String) = true
                 override fun start(spec: LaunchSpec) {}
                 override fun startApp(pkg: String, adjacent: Boolean) = true
-                override fun isResizeable(pkg: String) = true
+                override fun isResizeable(pkg: String) = !single
             },
             watcher = watcher, warm = warm,
             stockLauncherWarmup = StockLauncherWarmup(clock, clock, watcher, stock) { true },
@@ -113,10 +113,10 @@ class SetRunnerAsyncPollTest {
 
     @Test fun pendingPollDoesNotBlockRetryOrSafetyAndDoesNotQueueMoreReads() {
         val e = Env(); e.start()
-        assertEquals(1, e.events.reads) // Only the initial synchronous probe.
+        assertEquals(1, e.events.reads) // Only the initial probe has completed.
         e.clock.advanceBy(2800)
         assertEquals(listOf(0L, 3000L), e.launches)
-        assertEquals(3, e.events.reads) // retry readiness + progress are synchronous.
+        assertEquals(3, e.events.reads) // Both retry checks have completed.
         assertEquals(1, e.poll.launches)
         e.clock.advanceBy(999)
         assertTrue(e.curtain.isShowing)
@@ -131,6 +131,113 @@ class SetRunnerAsyncPollTest {
         assertEquals(0, e.runner.readyCount)
         assertFalse(e.warm.isWarm("a"))
         assertTrue(e.watcher.available())
+    }
+
+    @Test fun singleWaitRejectsCancelledReadAndResumesPollingNewOpening() {
+        val e = Env(single = true)
+        e.start()
+        e.events.values = listOf(ResumeEvent("a", 100))
+        e.poll.read()
+        e.runner.cancelOpening()
+        e.runner.open(2)
+        val commits = e.events.commits
+        e.clock.advanceBy(300)
+        e.poll.complete()
+        assertEquals(commits, e.events.commits)
+        assertEquals(0, e.runner.readyCount)
+        e.clock.advanceBy(200)
+        e.events.values = listOf(ResumeEvent("c", 500))
+        e.poll.complete()
+        assertEquals(1, e.runner.readyCount)
+        assertEquals(listOf(HideReason.Cancelled, HideReason.Ready), e.hidden)
+    }
+
+    @Test fun singleWaitRejectsRevocationAndClosesOnOriginalDeadline() {
+        val e = Env(single = true)
+        e.start()
+        e.events.values = listOf(ResumeEvent("a", 100))
+        e.poll.read()
+        e.events.permitted = false
+        e.poll.complete()
+        assertEquals(1, e.events.commits)
+        e.clock.advanceBy(3299)
+        assertTrue(e.curtain.isShowing)
+        e.clock.advanceBy(1)
+        assertEquals(listOf(HideReason.Ready), e.hidden)
+        assertEquals(0, e.runner.readyCount)
+    }
+
+    @Test fun delayedInitialProbeRepairsPreviousFailureAndDoesNotBlockLaunch() {
+        val reads = DelayedHistory()
+        val e = Env(reads)
+        e.events.fails = true
+        e.watcher.foregroundPkgsSince(0)
+        e.events.fails = false
+        e.start()
+        assertFalse(e.watcher.available())
+        assertEquals(listOf(0L), e.launches)
+        assertEquals(1, reads.count)
+        assertEquals(0, e.poll.launches)
+        reads.complete()
+        assertTrue(e.watcher.available())
+        e.clock.advanceBy(200)
+        e.both(); e.poll.complete()
+        assertEquals(1, e.runner.readyCount)
+    }
+
+    @Test fun retryConflictSkipsResendAndPollingResumes() {
+        val reads = DelayedHistory()
+        val e = Env(reads)
+        e.runner.open(1); reads.complete()
+        e.clock.advanceBy(3000)
+        reads.complete()
+        assertEquals(1, reads.count)
+        e.watcher.prepareRead(0)
+        reads.complete()
+        assertEquals(listOf(0L), e.launches)
+        e.poll.complete()
+        e.clock.advanceBy(200)
+        e.both(); e.poll.complete()
+        assertEquals(1, e.runner.readyCount)
+    }
+
+    @Test fun retryAndSafetyResultsAfterNextSetCannotCommitOrResend() {
+        val reads = DelayedHistory()
+        val e = Env(reads)
+        e.runner.open(1); reads.complete()
+        e.clock.advanceBy(3000)
+        assertEquals(1, reads.count)
+        e.runner.next()
+        e.clock.advanceBy(1000)
+        assertEquals(listOf(HideReason.Safety), e.hidden)
+        assertEquals(listOf(0L, 4000L), e.launches)
+        assertEquals(3, reads.count)
+        reads.complete(); reads.complete()
+        assertEquals(1, e.events.commits)
+        assertNull(e.stock.retryWarmupBootId)
+        assertEquals(0, e.selector.state.consecutiveFailures)
+        reads.complete()
+        e.poll.complete()
+        e.clock.advanceBy(200)
+        e.events.values = listOf(ResumeEvent("c", 4100), ResumeEvent("d", 4100))
+        e.poll.complete()
+        assertEquals(1, e.runner.readyCount)
+    }
+
+    @Test fun cancelGuardResultCannotMoveHomeAfterNewOpeningOrExpiry() {
+        for (expired in listOf(true, false)) {
+            val e = Env()
+            e.runner.open(1)
+            e.runner.cancelOpening()
+            e.clock.advanceBy(200)
+            e.events.values = listOf(ResumeEvent("a", 100))
+            e.poll.read()
+            if (expired) e.clock.advanceBy(4800) else e.runner.open(2)
+            val commits = e.events.commits
+            e.poll.complete()
+            assertEquals(commits, e.events.commits)
+            assertEquals(1, e.homes)
+        }
     }
 
     @Test fun retryCommitWinsOverOldFailureAndNextPollWaits200AfterCompletion() {

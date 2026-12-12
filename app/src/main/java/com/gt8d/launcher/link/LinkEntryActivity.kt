@@ -16,7 +16,7 @@ import com.gt8d.launcher.split.SplitMode
 import com.gt8d.launcher.split.PanelPlacement
 import com.gt8d.launcher.split.VendorBridge
 import com.gt8d.launcher.time.ElapsedClock
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -32,8 +32,9 @@ class LinkEntryActivity : ComponentActivity() {
         }
         var url: String? = null
         try {
-            val homeFront = RecentFront.isFront(AppGraph.homeResumed, AppGraph.homePausedAtMs, ElapsedClock.nowMs())
-            val panelFront = RecentFront.isFront(AppGraph.panelInSplit, AppGraph.panelSplitPausedAtMs, ElapsedClock.nowMs())
+            val receivedAt = ElapsedClock.nowMs()
+            val homeFront = RecentFront.isFront(AppGraph.homeResumed, AppGraph.homePausedAtMs, receivedAt)
+            val panelFront = RecentFront.isFront(AppGraph.panelInSplit, AppGraph.panelSplitPausedAtMs, receivedAt)
             val incoming = intent?.dataString ?: run {
                 finish()
                 return
@@ -42,17 +43,11 @@ class LinkEntryActivity : ComponentActivity() {
             val ref = LinkRouter.referrerPackage(referrer?.toString())
             val pair = AppGraph.runner.lastOpenedPair
             val startedAt = AppGraph.runner.lastReadyAtMs ?: AppGraph.runner.lastOpenedAtMs
-            val other = pair != null && startedAt != null &&
-                LinkRouter.needsHistory(homeFront, panelFront, pair, ref) &&
-                AppGraph.watcher.foregroundPkgsSince(startedAt).any {
-                    it != pair.first && it != pair.second && !OwnPackages.isOwn(it) &&
-                        it != VendorBridge.VENDOR_PKG
-                }
             val clues = FrontClues(
                 homeResumed = homeFront,
                 panelInSplit = panelFront,
                 lastPair = pair,
-                otherForegroundAfterLastPair = other,
+                otherForegroundAfterLastPair = false,
                 referrer = ref,
                 panelSide = when (AppGraph.panelPlacement.value) {
                     PanelPlacement.Left -> Side.Left
@@ -61,22 +56,34 @@ class LinkEntryActivity : ComponentActivity() {
                 },
             )
             val flow = AppGraph.configForHome
-            val config = flow.value
-            if (config != null) {
-                routeAndOpen(incoming, config.link, clues)
+            val history = CompletableDeferred<Boolean?>()
+            val deadline = receivedAt + CONFIG_WAIT_MS
+            if (pair != null && startedAt != null && LinkRouter.needsHistory(homeFront, panelFront, pair, ref)) {
+                AppGraph.watcher.readAsync(startedAt, receivedAt, valid = {
+                    !isDestroyed && !isFinishing && ElapsedClock.nowMs() < deadline
+                }) { result ->
+                    history.complete(result?.packages?.any {
+                        it != pair.first && it != pair.second && !OwnPackages.isOwn(it) &&
+                            it != VendorBridge.VENDOR_PKG
+                    })
+                }
             } else {
-                lifecycleScope.launch {
-                    val loaded = try {
-                        withTimeoutOrNull(CONFIG_WAIT_MS) { flow.filterNotNull().first() }
-                    } catch (e: CancellationException) {
-                        DiagLog.d("Link", "destroyed while waiting for config; link discarded")
-                        return@launch
-                    }
-                    if (isDestroyed) {
-                        DiagLog.d("Link", "destroyed while waiting for config; link discarded")
-                        return@launch
-                    }
-                    routeAndOpen(incoming, loaded?.link ?: LinkConfig(), clues)
+                history.complete(false)
+            }
+            lifecycleScope.launch {
+                var config = flow.value?.link
+                withTimeoutOrNull(deadline - ElapsedClock.nowMs()) {
+                    if (config == null) config = flow.filterNotNull().first().link
+                    history.await()
+                }
+                if (isDestroyed || isFinishing) return@launch
+                val link = config ?: LinkConfig()
+                val other = if (history.isCompleted) history.await() else null
+                if (other == null) {
+                    openWithConfig(incoming, link)
+                    finish()
+                } else {
+                    routeAndOpen(incoming, link, clues.copy(otherForegroundAfterLastPair = other))
                 }
             }
         } catch (e: Exception) {
@@ -87,6 +94,7 @@ class LinkEntryActivity : ComponentActivity() {
     }
 
     private fun routeAndOpen(incoming: String, config: LinkConfig, clues: FrontClues) {
+        var sent = false
         try {
             val browser = BrowserChooser.choose(config.browserPkg, BrowserChooser.installedBrowsers(packageManager))
             if (browser == null) {
@@ -99,7 +107,12 @@ class LinkEntryActivity : ComponentActivity() {
                 front, AppGraph.selector.current() == SplitMode.Vendor)
             DiagLog.d("Link", "front=$front route=$route ref=${clues.referrer}")
             val context = applicationContext
-            val sendView = { openBrowser(context, incoming, browser) }
+            val sendView = {
+                if (!sent) {
+                    sent = true
+                    openBrowser(context, incoming, browser)
+                }
+            }
             when (route) {
                 LinkRoute.FullscreenBrowser -> sendView()
                 is LinkRoute.SplitWithBrowser -> {
@@ -112,7 +125,10 @@ class LinkEntryActivity : ComponentActivity() {
             }
         } catch (e: Exception) {
             DiagLog.d("Link", "entry failed: $e")
-            openWithConfig(incoming, config)
+            if (!sent) {
+                sent = true
+                openWithConfig(incoming, config)
+            }
         } finally {
             finish()
         }

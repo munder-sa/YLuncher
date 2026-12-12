@@ -96,6 +96,7 @@ class StockLauncherWarmup(
 
     private var generation = 0L
     private var active: Cancellable? = null
+    private var reading = false
 
     fun needsWarmup() = state.warmedBootId != state.bootId || state.retryWarmupBootId == state.bootId
 
@@ -148,20 +149,25 @@ class StockLauncherWarmup(
             DiagLog.d("StockWarmup", "launch result=$launched at=$launchAttemptMs")
             if (!valid()) return@schedule
             if (!launched) { reason = "startFailed"; return@schedule }
-            if (!watcher.available()) { reason = "unavailable"; return@schedule }
+            if (!watcher.permitted()) { reason = "unavailable"; return@schedule }
             fun poll() {
-                timers.add(scheduler.schedule(POLL_MS) {
-                    if (!valid()) return@schedule
-                    if (!watcher.available()) { reason = "unavailable"; return@schedule }
-                    val seen = watcher.foregroundPkgsSince(launchAttemptMs)
-                    if (!watcher.available()) { reason = "unavailable"; return@schedule }
-                    if (STOCK_PKG in seen) {
-                        DiagLog.d("StockWarmup", "resume observed at=${clock.nowMs()}")
-                        timers.add(scheduler.schedule(minOf(settleMs, (deadline - clock.nowMs()).coerceAtLeast(0))) {
-                            if (clock.nowMs() < deadline) reason = "resumed"
-                            finish()
-                        })
-                    } else poll()
+                fun current() = valid() && clock.nowMs() < deadline
+                timers.add(scheduler.schedule(POLL_MS) tick@{
+                    if (!current()) return@tick
+                    if (reading) { poll(); return@tick }
+                    reading = true
+                    watcher.readAsync(launchAttemptMs, valid = ::current) { result ->
+                        reading = false
+                        if (!current()) return@readAsync
+                        if (!watcher.available()) { reason = "unavailable"; return@readAsync }
+                        if (result != null && STOCK_PKG in result.packages) {
+                            DiagLog.d("StockWarmup", "resume observed at=${clock.nowMs()}")
+                            timers.add(scheduler.schedule(minOf(settleMs, deadline - clock.nowMs())) {
+                                if (clock.nowMs() < deadline) reason = "resumed"
+                                finish()
+                            })
+                        } else poll()
+                    }
                 })
             }
             poll()

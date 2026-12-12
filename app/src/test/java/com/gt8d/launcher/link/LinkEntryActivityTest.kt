@@ -58,6 +58,8 @@ class LinkEntryActivityTest {
     private var savedReadyAt: Long? = null
     private var savedStartedAt: Long? = null
     private lateinit var savedEvents: ForegroundEvents
+    private lateinit var savedPoll: ForegroundPoll
+    private val pollField get() = AppGraph.watcher.javaClass.getDeclaredField("poll").apply { isAccessible = true }
     private val historyQueries = mutableListOf<Long>()
     private val startedAtField get() = AppGraph.runner.javaClass.getDeclaredField("lastOpenedAtMs").apply { isAccessible = true }
     private val eventsField get() = AppGraph.watcher.javaClass.getDeclaredField("events").apply { isAccessible = true }
@@ -81,6 +83,10 @@ class LinkEntryActivityTest {
         savedReadyAt = AppGraph.runner.lastReadyAtMs
         savedStartedAt = AppGraph.runner.lastOpenedAtMs
         savedEvents = eventsField.get(AppGraph.watcher) as ForegroundEvents
+        savedPoll = AppGraph.watcher.poll
+        pollField.set(AppGraph.watcher, ForegroundPoll.Immediate)
+        // The split fixture's elapsed timestamps through 300ms precede receipt.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(300))
         startedAtField.set(AppGraph.runner, null)
         readyAtField.set(AppGraph.runner, null)
         AppGraph.reportPanelPlacement(null)
@@ -113,16 +119,97 @@ class LinkEntryActivityTest {
         readyAtField.set(AppGraph.runner, savedReadyAt)
         startedAtField.set(AppGraph.runner, savedStartedAt)
         eventsField.set(AppGraph.watcher, savedEvents)
+        pollField.set(AppGraph.watcher, savedPoll)
     }
 
+    private var permitted = true
+    private var commits = 0
     private fun recordHistory(events: List<ResumeEvent> = emptyList()) {
         eventsField.set(AppGraph.watcher, object : ForegroundEvents {
-            override fun available() = true
+            override fun available() = permitted
+            override fun commitRead(result: ForegroundReadResult) { commits++ }
             override fun resumedSince(sinceMs: Long): List<ResumeEvent> {
                 historyQueries.add(sinceMs)
                 return events.filter { it.timeMs >= sinceMs }
             }
         })
+    }
+
+    private fun delayHistory(events: List<ResumeEvent> = emptyList()): DelayedHistory {
+        pairField.set(AppGraph.runner, "y" to "com.example.mail")
+        readyAtField.set(AppGraph.runner, 20L)
+        recordHistory(events)
+        return DelayedHistory().also { pollField.set(AppGraph.watcher, it) }
+    }
+
+    @Test fun delayedHistoryUsesOnlyArrivalWindowAndPlacement() {
+        val fixture = splitFixture(fail = true)
+        val poll = delayHistory(listOf(ResumeEvent("later", SystemClock.elapsedRealtime() + 100)))
+        val activity = open("https://accounts.google.com/")
+        assertTrue(historyQueries.isEmpty())
+        AppGraph.panelInSplit = true
+        AppGraph.reportPanelPlacement(PanelPlacement.Left)
+        pairField.set(AppGraph.runner, null)
+        flow.value = Defaults.build(emptySet())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertTrue(fixture.calls.isEmpty())
+        poll.complete()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(20L), historyQueries)
+        assertEquals(listOf("y" to LinkRouter.CHROME_PKG), fixture.calls)
+        assertChrome(activity)
+    }
+
+    @Test fun competingReadUsesChosenBrowserWithoutSplittingOrSendingTwice() {
+        registerBrowser("com.brave.browser")
+        flow.value = Defaults.build(emptySet()).let { it.copy(link = it.link.copy(browserPkg = "com.brave.browser")) }
+        val poll = delayHistory()
+        val activity = open("https://example.com")
+        AppGraph.watcher.prepareRead(50)
+        poll.complete()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2000))
+        assertEquals(0, commits)
+        assertEquals(0, openForLinkCalls)
+        assertView(shadowOf(app).nextStartedActivity, "https://example.com", "com.brave.browser")
+        assertNull(shadowOf(app).nextStartedActivity)
+        assertTrue(activity.isFinishing)
+    }
+
+    @Test fun revokedWhileReadingAvoidsSplit() {
+        flow.value = Defaults.build(emptySet())
+        val poll = delayHistory()
+        val activity = open("https://accounts.google.com/")
+        permitted = false
+        poll.complete()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertChrome(activity)
+        assertEquals(0, commits)
+        assertEquals(0, openForLinkCalls)
+    }
+
+    @Test fun lateHistoryDoesNotExtendConfigTimeoutOrSendAgain() {
+        val poll = delayHistory()
+        val activity = open("https://accounts.google.com/")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1500))
+        assertChrome(activity)
+        poll.complete()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(0, commits)
+        assertEquals(0, openForLinkCalls)
+        assertNull(shadowOf(app).nextStartedActivity)
+    }
+
+    @Test fun destroyedWithReadInFlightCannotCommitOrRoute() {
+        flow.value = Defaults.build(emptySet())
+        val poll = delayHistory()
+        open("https://example.com")
+        controller!!.destroy()
+        controller = null
+        poll.complete()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(2000))
+        assertEquals(0, commits)
+        assertEquals(0, openForLinkCalls)
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
     private fun open(url: String, referrer: String? = "com.example.mail"): LinkEntryActivity {

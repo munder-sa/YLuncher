@@ -7,7 +7,50 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+internal class DelayedHistory : ForegroundPoll {
+    private val pending = mutableListOf<() -> Unit>()
+    val count get() = pending.size
+    override fun launch(read: () -> ForegroundWatcher.ReadResult, onComplete: (ForegroundWatcher.ReadResult) -> Unit) {
+        pending.add { onComplete(read()) }
+    }
+    fun complete(index: Int = 0) = pending.removeAt(index).invoke()
+}
+
 class ForegroundWatcherTest {
+    @Test fun discardedReadsDoNotCommitSkewOrMasqueradeAsEmptyHistory() {
+        val poll = DelayedHistory()
+        var permitted = true
+        val corrections = mutableListOf<Long?>()
+        val watcher = ForegroundWatcher(object : ForegroundEvents {
+            override fun available() = permitted
+            override fun resumedSince(sinceMs: Long) = error("must prepare")
+            override fun prepareRead(sinceMs: Long) = ForegroundRead {
+                ForegroundReadResult(emptyList(), sinceMs)
+            }
+            override fun commitRead(result: ForegroundReadResult) { corrections.add(result.skewMs) }
+        }, poll)
+        val results = mutableListOf<Set<String>?>()
+        fun read(at: Long) = watcher.readAsync(at, valid = { true }) { results.add(it?.packages) }
+        read(1); read(2)
+        poll.complete(1); poll.complete()
+        read(3); permitted = false; poll.complete()
+        permitted = true
+        read(4); poll.complete()
+        assertEquals(listOf(2L, 4L), corrections)
+        assertEquals(listOf(emptySet<String>(), null, null, emptySet<String>()), results)
+        assertTrue(watcher.available())
+    }
+
+    @Test fun asyncFailureIsDistinctFromEmptyAndNextProbeRecovers() {
+        val events = FakeForegroundEvents(queryFails = true)
+        val watcher = ForegroundWatcher(events)
+        watcher.readAsync(0, valid = { true }) { assertNull(it) }
+        assertFalse(watcher.available())
+        events.queryFails = false
+        watcher.readAsync(0, valid = { true }) { assertEquals(emptySet<String>(), it?.packages) }
+        assertTrue(watcher.available())
+    }
+
     @Test fun panelHost_warm_followsPanelAlive() {
         val saved = AppGraph.panelAlive
         try {

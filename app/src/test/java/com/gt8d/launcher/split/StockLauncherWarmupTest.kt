@@ -25,24 +25,26 @@ class StockLauncherWarmupTest {
         override var warmedBootId: String? = null
         override var retryWarmupBootId: String? = null
     }
-    private class Env {
+    private class Env(poll: ForegroundPoll = ForegroundPoll.Immediate) {
         val scheduler = FakeScheduler()
         val state = State()
         var available = true
         var queryFails = false
         var queries = 0
+        var commits = 0
         var succeeds = true
         val starts = mutableListOf<Long>()
         val finishes = mutableListOf<Long>()
         val events = mutableListOf<ResumeEvent>()
         val watcher = ForegroundWatcher(object : ForegroundEvents {
             override fun available() = available
+            override fun commitRead(result: ForegroundReadResult) { commits++ }
             override fun resumedSince(sinceMs: Long): List<ResumeEvent> {
                 queries++
                 if (queryFails) throw ForegroundEventsUnavailableException()
                 return events.filter { it.timeMs <= scheduler.nowMs() }
             }
-        })
+        }, poll)
         fun create() = StockLauncherWarmup(scheduler, scheduler, watcher, state, {
             starts.add(scheduler.nowMs()); succeeds
         })
@@ -57,6 +59,51 @@ class StockLauncherWarmupTest {
         val app = RuntimeEnvironment.getApplication()
         Settings.Global.putInt(app.contentResolver, Settings.Global.BOOT_COUNT, 9)
         assertEquals("count:9", AndroidStockLauncherWarmupState(app).bootId)
+    }
+
+    @Test fun lateReadAfterTimeoutCannotCommitOrRepeatCompletion() {
+        val poll = DelayedHistory()
+        val e = Env(poll)
+        e.start(); e.resume(250)
+        e.scheduler.advanceBy(1500)
+        assertEquals(listOf(1500L), e.finishes)
+        assertEquals(1, poll.count)
+        assertEquals(0, e.queries)
+        poll.complete()
+        e.scheduler.advanceBy(1000)
+        assertEquals(0, e.commits)
+        assertEquals(listOf(1500L), e.finishes)
+    }
+
+    @Test fun cancelledPollDoesNotOverlapRestartAndOnlyRestartCommits() {
+        val poll = DelayedHistory()
+        val e = Env(poll)
+        val first = e.start()
+        e.scheduler.advanceBy(300)
+        first.cancel()
+        e.start(); e.resume(550)
+        e.scheduler.advanceBy(300)
+        assertEquals(1, poll.count)
+        poll.complete()
+        assertEquals(0, e.commits)
+        e.scheduler.advanceBy(100)
+        poll.complete()
+        assertEquals(1, e.commits)
+        e.scheduler.advanceBy(300)
+        assertEquals(listOf(1000L), e.finishes)
+    }
+
+    @Test fun permissionRevokedDuringReadWaitsUntilLimit() {
+        val poll = DelayedHistory()
+        val e = Env(poll)
+        e.start(); e.resume(250)
+        e.scheduler.advanceBy(300)
+        e.available = false
+        poll.complete()
+        assertEquals(0, e.commits)
+        e.scheduler.advanceBy(1200)
+        assertEquals(listOf(1500L), e.finishes)
+        assertEquals(0, poll.count)
     }
     @Test fun bootId_unavailableFallsBackToRoundedBootTime() {
         for (count in listOf<() -> Int>({ -1 }, { -5 }, { throw IllegalStateException() })) {

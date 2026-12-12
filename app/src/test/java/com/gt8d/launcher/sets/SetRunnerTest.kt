@@ -21,6 +21,8 @@ import com.gt8d.launcher.curtain.HideReason
 import com.gt8d.launcher.foreground.ForegroundEvents
 import com.gt8d.launcher.foreground.ForegroundEventsUnavailableException
 import com.gt8d.launcher.foreground.ForegroundWatcher
+import com.gt8d.launcher.foreground.ForegroundPoll
+import com.gt8d.launcher.foreground.DelayedHistory
 import com.gt8d.launcher.foreground.ResumeEvent
 import com.gt8d.launcher.foreground.WarmTracker
 import com.gt8d.launcher.split.ActivityLauncher
@@ -613,7 +615,8 @@ class SetRunnerTest {
         panel: Boolean = true,
         pip: FakePip = FakePip(),
         source: String = MapsFreeDrive.DRIVE_MODE_LAUNCHER,
-    ) = TestEnv(pip = pip).apply {
+        poll: ForegroundPoll = ForegroundPoll.Immediate,
+    ) = TestEnv(pip = pip, poll = poll).apply {
         val partner = if (panel) Slot.Panel else Slot.App("youtube")
         val mapsSet = ScreenSet("maps", Slot.App(source), partner, SplitRatio.R6_4)
         config = config.copy(screenSets = listOf(mapsSet, config.screenSets[1]))
@@ -2602,6 +2605,7 @@ class SetRunnerTest {
         private val homeVisible: () -> Boolean = { false },
         val pip: FakePip = FakePip(),
         private val directScheduler: FakeScheduler? = null,
+        poll: ForegroundPoll = ForegroundPoll.Immediate,
     ) {
         val ownPkg = "com.gt8d.launcher"
         var config = LauncherConfig(
@@ -2628,7 +2632,7 @@ class SetRunnerTest {
         val apps = FakeActivityLauncher()
         val scheduler = FakeScheduler()
         val events = FakeForegroundEvents(nowMs = { scheduler.nowMs() }, isAvailable = watcherAvailable)
-        val watcher = ForegroundWatcher(events)
+        val watcher = ForegroundWatcher(events, poll)
         val warm = WarmTracker(ownPkg, ownTaskExists)
         val stockState = MemoryStockState()
         var stockStarts = 0
@@ -2793,6 +2797,43 @@ class SetRunnerTest {
         e.scheduler.advanceBy(1)
         assertEquals(listOf(0L), e.events.queries)
         assertEquals(listOf(mapsFreeDriveCall()), e.apps.redirectCalls)
+    }
+
+    @Test fun direct_coldMaps_rechecksPlacementDeadlineAndCancellationAfterRead() {
+        for (change in listOf("placement", "deadline", "cancel", "none")) {
+            val poll = DelayedHistory()
+            val e = mapsEnv(poll = poll).apply { directAvailable = true }
+            e.runner.open(1)
+            e.runner.panelPlacementChanged(PanelPlacement.Right)
+            e.events.events.add(ResumeEvent(Defaults.PKG_MAPS, 100))
+            e.scheduler.advanceBy(200)
+            e.reply(DirectSplitOutcome.Ok)
+            e.scheduler.advanceBy(2500)
+            assertEquals(1, poll.count)
+            assertTrue(e.events.queries.isEmpty())
+            when (change) {
+                "placement" -> e.runner.panelPlacementChanged(null)
+                "deadline" -> e.scheduler.advanceBy(3001)
+                "cancel" -> e.runner.cancelOpening()
+            }
+            poll.complete()
+            assertEquals(if (change == "none") listOf(mapsFreeDriveCall()) else emptyList(), e.apps.redirectCalls)
+        }
+    }
+
+    @Test fun direct_cancelGuardsLateResultEvenWhileRecoveryReadIsPending() {
+        val poll = DelayedHistory()
+        val e = TestEnv(poll = poll).apply { directAvailable = true }
+        e.failPreviousQuery()
+        e.runner.open(2)
+        e.runner.cancelOpening()
+        assertEquals(1, poll.count)
+        assertTrue(e.reply(DirectSplitOutcome.Ok))
+        assertEquals(2, e.startHomeCount)
+        poll.complete()
+        assertFalse(e.watcher.available())
+        e.scheduler.advanceBy(1000)
+        assertEquals(0, poll.count)
     }
 
     @Test fun direct_safetyAfterQueryFailure_allowsLateRedirectOnProgress() {

@@ -30,8 +30,7 @@ class ForegroundWatcher(
     private val events: ForegroundEvents,
     val poll: ForegroundPoll = ForegroundPoll.Immediate,
 ) {
-    // Preparation and commitment belong to main, including synchronous callers
-    // (retry, Safety, warmup, LinkEntry). Only PreparedRead.read() runs on IO.
+    // Preparation and commitment belong to main. Only PreparedRead.read() runs on IO.
     private var lastQuerySucceeded: Boolean = true
     private var latestRequest = 0L
     private var committedRequest = 0L
@@ -40,14 +39,15 @@ class ForegroundWatcher(
         private val owner: ForegroundWatcher,
         private val request: Long,
         private val read: ForegroundRead,
+        private val sinceMs: Long,
     ) {
-        fun read(): ReadResult {
+        fun read(untilMs: Long = Long.MAX_VALUE): ReadResult {
             val value = try {
                 read.read()
             } catch (_: ForegroundEventsUnavailableException) {
                 null
             }
-            return ReadResult(owner, request, value)
+            return ReadResult(owner, request, value, sinceMs, untilMs)
         }
     }
 
@@ -55,9 +55,25 @@ class ForegroundWatcher(
         internal val owner: ForegroundWatcher,
         internal val request: Long,
         internal val value: ForegroundReadResult?,
+        sinceMs: Long,
+        untilMs: Long,
     ) {
         // null is a failed query; an empty list is a successful query.
         val resumed: List<ResumeEvent>? get() = value?.resumed
+        // Summarize on the worker too, including the time bounds for stateless fakes.
+        val packages: Set<String>
+        val latest: String?
+        init {
+            val seen = HashSet<String>()
+            var last: ResumeEvent? = null
+            for (event in value?.resumed.orEmpty()) {
+                if (event.timeMs !in sinceMs..untilMs) continue
+                seen.add(event.pkg)
+                if (last == null || event.timeMs > last.timeMs) last = event
+            }
+            packages = seen
+            latest = last?.pkg
+        }
     }
 
     fun prepareRead(sinceMs: Long): PreparedRead {
@@ -69,7 +85,29 @@ class ForegroundWatcher(
         } catch (error: ForegroundEventsUnavailableException) {
             ForegroundRead { throw error }
         }
-        return PreparedRead(this, request, read)
+        return PreparedRead(this, request, read, sinceMs)
+    }
+
+    fun permitted(): Boolean = events.available()
+
+    // Always complete on main so even a discarded poll releases its worker slot.
+    // Only an accepted, successful read may provide evidence (including empty).
+    fun readAsync(
+        sinceMs: Long,
+        untilMs: Long = Long.MAX_VALUE,
+        executor: ForegroundPoll = poll,
+        valid: () -> Boolean,
+        complete: (ReadResult?) -> Unit,
+    ) {
+        if (!permitted()) {
+            complete(null)
+            return
+        }
+        val query = prepareRead(sinceMs)
+        executor.launch({ query.read(untilMs) }) { result ->
+            val accepted = valid() && permitted() && commitRead(result)
+            complete(result.takeIf { accepted && it.value != null })
+        }
     }
 
     // The operation/permission guard must pass on main before calling this.
@@ -82,31 +120,24 @@ class ForegroundWatcher(
         return true
     }
 
-    private fun readResumed(sinceMs: Long): List<ResumeEvent>? {
+    private fun readResumed(sinceMs: Long): ReadResult? {
         val result = prepareRead(sinceMs).read()
-        return if (commitRead(result)) result.resumed else null
+        return result.takeIf { commitRead(it) && it.value != null }
     }
 
     fun foregroundPkgsSince(sinceMs: Long): Set<String> {
-        return (readResumed(sinceMs) ?: return emptySet())
-            .filter { it.timeMs >= sinceMs }
-            .mapTo(HashSet()) { it.pkg }
+        return readResumed(sinceMs)?.packages.orEmpty()
     }
 
     fun available(): Boolean = events.available() && lastQuerySucceeded
 
     fun bothResumed(left: String, right: String, sinceMs: Long): Boolean {
-        val resumed = (readResumed(sinceMs) ?: return false)
-            .filter { it.timeMs >= sinceMs }
-            .mapTo(HashSet()) { it.pkg }
+        val resumed = readResumed(sinceMs)?.packages ?: return false
         return left in resumed && right in resumed
     }
 
     fun lastForegroundSince(sinceMs: Long): String? {
-        return (readResumed(sinceMs) ?: return null)
-            .filter { it.timeMs >= sinceMs }
-            .maxByOrNull { it.timeMs }
-            ?.pkg
+        return readResumed(sinceMs)?.latest
     }
 }
 
