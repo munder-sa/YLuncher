@@ -14,9 +14,9 @@
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
 - **正式版: v3.1.1(版100、2026-12-09)**。Task 295〜298 の安定化。main に取り込み・push・GitHub Release(タグ `v3.1.1-release`)。GT8D に導入済み(リリース APK のハッシュ照合済み)。
 - 前の正式版: v3.1.0(版96、2026-12-08)。v3.0.0 の直接分割に、Task 294(権限の自動復旧・失敗時の記録・launcher3 の回復)を加えた。main に取り込み・push・GitHub Release(タグ `v3.1.0-release`)。GT8D に導入済み。
-- **高速化・安定化の[計画](superpowers/plans/2026-12-12-speed-stability.md)の A〜C 実施済み**。作業ブランチ `feat/speed-stability-312`、Task 299・300。3.1.2-beta1 の[実測と注意点](performance/2026-12-12-speed-stability.md)。全テスト成功、再起動3/3と左パネルは正常。**再生中の PiP からセット1を直接開くと分割失敗**。修正範囲を相談中、正式化は保留。
+- **高速化・安定化の[計画](superpowers/plans/2026-12-12-speed-stability.md)の A〜C と PiP の追加修正を実施済み**。ブランチ `feat/speed-stability-312`、Task 299〜301。[実測と注意点](performance/2026-12-12-speed-stability.md)。beta1 は全テスト・再起動3/3・左パネル確認済み。beta2 で再生中の PiP からセット1への分割と再生復帰が3/3成功。次はユーザーによる操作感確認と main 取り込み・正式化前の全テスト。未公開。
 - **v3.0.0 の記録**(Task 293 を完了。ブランチ `feat/direct-split` は main に取り込み済み)。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、指示書は `tasks/293-direct-split-integration.md`(追加1〜10)。
-- **実機の版(2026-12-12 時点)**: 3.1.2-beta1（版101、本体・中継とも、リリース APK とハッシュ一致）。
+- **実機の版(2026-12-12 時点)**: 3.1.2-beta2（版102、本体・中継とも、リリース APK とハッシュ一致）。
 - **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは 2026-12-07 からルーター経由で IP が 192.168.1.13 に固定。ポートは再起動ごとに変わるので、その都度確かめる。
 - **自宅の回線**: PC のホットスポット経由では一部の宛先がつながらないことがある(2026-11-29 の天気の節)。通信の失敗は、先にスマホのテザリング(5G)で再現するか確かめる。
 
@@ -48,6 +48,12 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## Task 301（2026-12-12、3.1.2-beta2、版102）
+
+- ユーザー承認で `bc93299`。小窓の再突入による分割失敗を防ぐため、登録セット（自動オープン含む）で PiP 解除前に再生中の対象だけ一時停止。要求内で対象を保持し、Direct・Vendor とも分割成功時に1回だけ再生要求。同じ番号の再要求は既存の保留判定どおり継続。取消・失敗・別セットやホームへの切替では再開しない。リンクとパネルは既存処理を維持。追加の固定待ちなし。
+- `codex-run tasks/301-pip-set-playback.md` が `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.sets.*' :app:assembleRelease :panelhost:assembleRelease` を1回実行。231件（新規8件）、失敗・スキップ0、両 APK 成功。テスト XML と HTML、4ファイルの差分と allow、git diff --check を照合。コマンド警告は引用符の正規化差で `.codex-bak/20261212-134334/events.jsonl` と原文一致。
+- Windows の adb で本体・中継を `install -r`、版と SHA-256 を照合。GT8D の logcat、am stack list、dumpsys activity activities・media_session・input で[再試験](performance/2026-12-12-speed-stability.md)。再生中から3/3成功。取消後の遅い失敗結果でも再開せず、停止済み・対象外・パネル経由・小窓なしも正常。セット1・右パネル・3:2・動画一時停止で終了。設定ハッシュと SystemUI・launcher3 の PID は不変。新しい ANR・クラッシュなし。beta2 は再起動と全テスト未実施。main 取り込み・push・公開なし。
 
 ## Task 299・300 の追加検証（2026-12-12 午後、3.1.2-beta1、版101）
 
