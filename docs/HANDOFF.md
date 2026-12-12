@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta5（版111、2026-12-13）**。Task 335〜343、`feat/v4-panel-redesign` の `d82cd5f`。横広ホーム右側は再生専用。分割パネルでは「天気＋降雨」を追加し、「アプリ」を幅に応じた全件表示に変更。全5,306件成功。GT8Dに両APKを導入してホームへ復帰。分割の左枠はカレンダー、右枠は天気＋降雨。歌詞オフ。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta4（版110、2026-12-13）**。Task 334、`feat/v4-panel-redesign` の `516e807`。分割の待機・動画時の時計を旧パネルと同じ最大44spに戻した。関連56件成功。GT8Dに本体・中継を導入し、セット1の左をApple Musicに切り替え、右を横長の天気にした元の状態に復帰。次は実際の見やすさをユーザーにも確認してもらう。正式化と公開は未実施。
 - **4.0.0-beta3（版109、2026-12-13）**。[横広ホーム右側](superpowers/plans/2026-12-13-v4-home-board.md)にもボードを適用し、分割とウィジェット配置を共有。Task 330〜333、`feat/v4-panel-redesign` の `58297c9`、全5,234件成功。GT8Dの本体・中継を上書きし、ホームで天気とカレンダーに復元済み。次はホームの見た目・押しやすさをユーザーにも確認してもらう。再生中の負荷と正式化・公開は別途。
 - **4.0.0-beta2（版108、2026-12-13）**。ユーザー承認でタイマーを撤回し、[天気・カレンダー・降雨予報の2枠／横長](superpowers/plans/2026-12-13-v4-board-widgets.md)を実装。[操作デモ](design/yluncher-widget-editor.html)も更新。Task 325〜329、`feat/v4-panel-redesign`。GT8Dに本体・中継を導入済み。最後はセット5、右パネル6対4、天気とカレンダー。次はユーザーの見た目・押しやすさの確認。優先表示・アプリ別補正と⑤の正式化・公開は別途判断。
@@ -55,6 +56,15 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta5　統合予報、再生専用ホーム、分割アプリ一覧（2026-12-13）
+
+- **実装コミット `d82cd5f`**。`env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/342-beta5-integration.md` は本体Releaseテスト中に終了143。再開時はGradleが成功済みの本体Debugと中継を再利用しRelease完走。両構成それぞれ本体2,644件、中継9件、合計5,306件で失敗・スキップ0。assembleDebug 成功。初回ログと最終XML 366ファイルは `.codex-bak/v4-beta5-tests/`。取り込みと照合後に一時worktreeは片付け済み。
+- 起点 `2993aa2`。ユーザーの指示で[天気＋降雨](superpowers/plans/2026-12-13-v4-board-widgets.md)を追加し、ホーム右側を再生専用に変更。分割「アプリ」は全件を利用可能幅に応じて縦に並べる。旧テストの「ホームにウィジェット表示」「アプリは2段横送り」の2仕様だけ新要件へ置き換えることをユーザーが明示承認。旧パネルと登録リスト、既存の天気・降雨単体を維持。
+- `codex-run tasks/335-hourly-icons.md` で同じOpen-Meteo要求に時間別の天気コード・昼夜を追加。336-combined-forecast は現在と未来4件のアイコン＋1時間の雨。337-forecast-choice は配置保存・編集と版。338-forecast-integration で統合開始後、339-home-player-only と340-all-apps-grid を追加。339・340のPanelScreen.ktは `git merge-file` で競合なし、ホームとアプリタブの変更を確認。341-forecast-text で文字枠を確保。342-beta5-integration で検証範囲を統合、343-app-icons-ready で画像テストを修正。各委譲のログは `.codex-bak/v4-335/`、336、337、339、340、341、343。343で照合ツールが引用符を外したGradleコマンドを警告したが、events.jsonlの起動文字列3回を確認し、いずれもallowに指定した引用符付きコマンドと一致。最終差分は26ファイルが342のallowと一致、`cmp` と `git diff --cached --check` 成功。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest` に `--tests` で範囲を指定。weather.* 36件成功。初期統合で設定とボードの42件中1件が旧表示への切替直後に失敗し、HomeBoardBindingTestとBoardEditorTestの17件は成功。339で設定値とUI反映の両方を待つ。BoardCombinedForecastTestとBoardTilesTestの15件中6件で「今」等の段落がはみ出し、341で修正後に統合予報6件成功。ホーム・分割の関連9クラス95件中1件で初回のアイコン表示に失敗。343ではBoardPanelBindingTestの11件中1件が2回失敗。Robolectricのテスト画像生成失敗を特定し、Bitmapから事前生成して画面への反映まで検証。修正後11件成功。失敗時のXMLは `.codex-bak/v4-beta5-tests/`。両APKは `:app:assembleRelease :panelhost:assembleRelease` 成功。
+- `aapt dump badging`、`apksigner verify --print-certs` 後にWindows版ADB `install -r`。両方の `dumpsys package`、`pm path`、`sha256sum` がローカルと一致（本体aa54f671…、中継cc6b3df6…）。更新前と更新直後で歌詞設定だけオンからオフに変化（変更元は未確認）。こちらから歌詞ボタンは押さず、更新後の設定を保持。セット5で右の降雨予報を「天気＋降雨」に変更し、左カレンダーと横長の保存値は維持。6対4の右でアプリが5列、最終行へのスクロール、タブ往復後の位置保持、Apple Musicを押し左側にフォーカス、右パネルの維持を確認。ボードに戻りホームへ復帰しセット番号0。更新直後のファイルで右枠だけを置換した場合のSHA-256と最終値が一致。通知アクセス・ユーザー補助登録とSystemUI・launcher3のPIDは維持。
+- 実機画像は `build/reports/v4-panel-beta5/index.html`（ローカルのみ）。実機ではApple Musicが一時停止中で雨の予報なし。雨量の棒、他の幅の列数、文字倍率、動画と待機は自動テストで確認。再生中の負荷・使用感は未確認。再起動・mainへの取り込み・push・公開はしていない。
 
 ## 4.0.0-beta4　分割パネルの時計を旧表示の大きさに戻す（2026-12-13）
 
