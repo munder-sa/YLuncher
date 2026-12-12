@@ -920,7 +920,9 @@ class SetRunnerTest {
                 assertEquals(expected.first, e.runner.opening.value!!.left)
                 assertEquals(expected.second, e.runner.opening.value!!.right)
                 assertTrue(e.apps.redirectCalls.isEmpty())
+                assertNull(e.runner.panelPartner.value)
                 ready(e, panel != null)
+                assertEquals(if (panel != null) target else null, e.runner.panelPartner.value)
                 assertEquals(listOf(redirect to false), e.apps.redirectCalls)
                 assertEquals(expected, e.runner.lastOpenedPair)
                 e.scheduler.advanceBy(10000)
@@ -1471,10 +1473,14 @@ class SetRunnerTest {
             val pair = e.runner.lastOpenedPair
             e.runner.panelLaunched("com.ds.backcar")
             assertEquals(pair, e.runner.lastOpenedPair)
+            assertEquals("youtube", e.runner.panelPartner.value)
             e.runner.onPanelPlacementChanged(if (panelLeft) PanelPlacement.Right else PanelPlacement.Left)
             advanceUntilIdle()
             assertEquals(original.swapped(), e.config.screenSets.first())
             assertEquals(pair!!.second to pair.first, e.runner.lastOpenedPair)
+            assertEquals("youtube", e.runner.panelPartner.value)
+            e.runner.panelLaunched("maps")
+            assertEquals("maps", e.runner.panelPartner.value)
         }
     }
 
@@ -1505,10 +1511,14 @@ class SetRunnerTest {
             assertEquals(Slot.Panel, e.config.screenSets.first().left)
             resumePanelApp(e, "youtube"); advanceUntilIdle()
             assertEquals(Slot.Panel, e.config.screenSets.first().right)
+            assertEquals("youtube", e.runner.panelPartner.value)
             e.events.events.clear()
             action(e)
+            assertNull(e.runner.panelPartner.value)
             e.runner.onPanelPlacementChanged(PanelPlacement.Left); advanceUntilIdle()
             assertEquals(Slot.Panel, e.config.screenSets.first().right)
+            e.runner.panelLaunched("maps")
+            assertNull(e.runner.panelPartner.value)
         }
     }
     private fun leftPanelEnv() = TestEnv().apply {
@@ -1689,6 +1699,54 @@ class SetRunnerTest {
         assertEquals("1  youtube | パネル", e.curtainView.shownTargets.single().setName)
     }
 
+    @Test fun panelPartner_waitsForBothSides_thenTracksChangesUntilNextSet() {
+        val e = leftPanelEnv()
+        val partner = e.runner.panelPartner
+        assertNull(partner.value)
+        e.runner.open(1)
+        assertEquals("com.gt8d.launcher.panel" to "y", e.runner.lastOpenedPair)
+        e.runner.panelLaunched("maps")
+        e.events.events.add(ResumeEvent("y", e.scheduler.nowMs()))
+        e.scheduler.advanceBy(SetRunner.POLL_MS)
+        assertNull(partner.value)
+        e.runner.panelResumedInSplit()
+        e.scheduler.advanceBy(SetRunner.POLL_MS)
+        assertEquals("y", partner.value)
+        e.runner.panelLaunched("maps")
+        assertEquals("maps", partner.value)
+        e.runner.open(1)
+        assertNull(partner.value)
+        resumePanelApp(e, "y")
+        assertEquals("y", partner.value)
+        e.runner.home()
+        assertNull(partner.value)
+    }
+
+    @Test fun panelPartner_directCancelAndLateSuccess_doNotRestorePreviousPartner() {
+        val e = TestEnv().apply { directAvailable = true }
+        e.runner.open(1)
+        assertNull(e.runner.panelPartner.value)
+        assertTrue(e.reply(DirectSplitOutcome.Ok))
+        assertEquals("youtube", e.runner.panelPartner.value)
+        assertTrue(e.runner.reopenWithApp("maps", Side.Left))
+        assertNull(e.runner.panelPartner.value)
+        val id = e.directClient.lastId()
+        e.runner.cancelOpening()
+        assertTrue(late(e, id))
+        assertNull(e.runner.panelPartner.value)
+    }
+
+    @Test fun panelPartner_invalidReadyPartner_isNotPublished() {
+        for (pkg in listOf(" ", "com.gt8d.launcher", "com.gt8d.launcher.panel", "com.ds.backcar")) {
+            val e = TestEnv()
+            e.installed.add(pkg)
+            assertTrue(e.runner.reopenWithApp(pkg, Side.Right))
+            resumePanelApp(e, pkg)
+            assertEquals(1, e.runner.readyCount)
+            assertNull(e.runner.panelPartner.value)
+        }
+    }
+
     @Test fun panelLaunched_updatesPartner_leftAndRight() {
         val left = leftPanelEnv()
         left.runner.open(1)
@@ -1729,6 +1787,9 @@ class SetRunnerTest {
         assertEquals("com.gt8d.launcher.panel" to "maps", e.runner.lastOpenedPair)
         assertTrue(e.curtainView.shownTargets.isEmpty())
         assertNull(e.runner.opening.value)
+        assertEquals("maps", e.runner.panelPartner.value)
+        e.runner.abortBootToHome()
+        assertNull(e.runner.panelPartner.value)
     }
 
     @Test fun leftPanel_hostResumeAlone_doesNotSkipRetry() {

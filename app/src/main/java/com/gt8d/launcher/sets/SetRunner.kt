@@ -125,6 +125,10 @@ class SetRunner(private val d: SetRunnerDeps) {
     private val _currentIndex = MutableStateFlow(currentIndex)
     val currentIndexFlow: StateFlow<Int> = _currentIndex.asStateFlow()
 
+    // lastOpenedPair には起動要求も入るため、パネルの分割成功後だけ相手を公開する。
+    private val _panelPartner = MutableStateFlow<String?>(null)
+    val panelPartner: StateFlow<String?> = _panelPartner.asStateFlow()
+
     var lastOpenedPair: Pair<String, String>? = null
         private set
 
@@ -434,17 +438,24 @@ class SetRunner(private val d: SetRunnerDeps) {
         }
         DiagLog.d("SetRunner", "panelLaunched pkg=$pkg pair=$lastOpenedPair")
         saver?.partnerChanged(pkg)
+        _panelPartner.value = validPanelPartner(pkg)
+    }
+
+    private fun validPanelPartner(pkg: String): String? = pkg.takeUnless {
+        it.isBlank() || it == d.ownPkg || it == d.panelHostPkg || OneShotApps.contains(it)
     }
 
     private fun onSetReady(set: ScreenSet, partner: String) {
         val side = set.panelSide
         if (side != null) {
             saver?.begin(set, partner)
+            _panelPartner.value = validPanelPartner(partner)
         }
         DiagLog.d("SetRunner", "session ready id=${set.id}")
     }
 
     private fun onSetEnded(reason: String) {
+        _panelPartner.value = null
         stopRedirectWait(reason)
         saver?.end(reason)
         DiagLog.d("SetRunner", "session ended reason=$reason")
