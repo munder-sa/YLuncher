@@ -1,6 +1,6 @@
 # YLuncher
 
-GT8D（Android 15）のための、車載向けカスタムランチャー。v3.1.2。
+GT8D（Android 15）のための、車載向けカスタムランチャー。v3.1.3。
 **いつもの左右の組み合わせを、ひと押しで。確実に、純正と同じ仕上がりで開きます。**
 
 ![ホーム：画面セットも音楽も、ここから。](docs/site/img/home.png)
@@ -56,8 +56,8 @@ v3 で分割の仕組みを作り直し、「開かない」「崩れる」を�
 動作環境は GT8D・Android 15 です。最新の APK は [Releases](https://github.com/munder-sa/YLuncher/releases/latest) にあります。本体 → 中継（panel）の順にインストールし、YLuncher を既定のホームにします。
 
 ```sh
-adb install -r YLuncher-3.1.2.apk
-adb install -r YLuncher-panel-3.1.2.apk
+adb install -r YLuncher-3.1.3.apk
+adb install -r YLuncher-panel-3.1.3.apk
 adb shell cmd notification allow_listener com.gt8d.launcher/com.gt8d.launcher.media.MediaListenerService
 adb shell cmd role add-role-holder android.app.role.HOME com.gt8d.launcher 0
 ```

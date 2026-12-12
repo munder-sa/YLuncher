@@ -12,12 +12,12 @@
 ## 今の状態(2026-12-12 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版 v3.1.2（版104、2026-12-12）**。Task 309、`d5795d8`。GT8D に導入し、セット5の分割と設定保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.2-release) を最新の正式版として公開済み。
-- **3.1.3-beta1（版105、2026-12-12）**。ブランチ `refactor/settings-stability-313`、統合 `0023bea`。Task 310〜316 で[候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と追加承認された中継の再起動制限修正を実施。全5,028件成功。GT8D に導入しセット7に復帰。ユーザーから「特に問題なさそうです」と報告あり。C1・C2 は次段階。正式版の導入・公開は判断待ち。
-- 前の正式版は v3.1.1（版100、2026-12-09）。Task 295〜298 の安定化。タグ `v3.1.1-release`。
+- **正式版 v3.1.3（版106、2026-12-12）**。Task 317 で GT8D に導入し、設定とセット7の保持を確認。ユーザーは main とタグの push、GitHub Release まで承認済み。公開の結果は後続の記録に残す。
+- Task 310〜316 で[リファクタリング候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と中継の再起動制限修正を実施。統合 `0023bea` で全5,028件成功。3.1.3-beta1 の使用感についてユーザーから「特に問題なさそうです」と報告あり。C1・C2 は次段階。
+- 前の正式版は v3.1.2（版104、2026-12-12）。Task 309、`d5795d8`、タグ `v3.1.2-release`。
 - **高速化・安定化の当初9項目を実装済み**。Task 299〜300 で優先度 A、Task 302〜305 で B、Task 306〜307 で C。Task 301 は再生中の PiP、Task 308 は未確定時の通知を追加修正。[計画](superpowers/plans/2026-12-12-speed-stability.md)と[実測・場面試験](performance/2026-12-12-speed-stability.md)を参照。
 - **v3.0.0 の記録**(Task 293 を完了。ブランチ `feat/direct-split` は main に取り込み済み)。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、指示書は `tasks/293-direct-split-integration.md`(追加1〜10)。
-- **実機の版（2026-12-12 時点）**は 3.1.3-beta1（版105、本体・中継とも署名済み確認用 APK とハッシュ一致）。
+- **実機の版（2026-12-12 時点）**は 3.1.3（版106、本体・中継とも正式版 APK とハッシュ一致）。
 - **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは 2026-12-07 からルーター経由で IP が 192.168.1.13 に固定。ポートは再起動ごとに変わるので、その都度確かめる。
 - **自宅の回線**: PC のホットスポット経由では一部の宛先がつながらないことがある(2026-11-29 の天気の節)。通信の失敗は、先にスマホのテザリング(5G)で再現するか確かめる。
 
@@ -49,6 +49,12 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## Task 317 正式版 3.1.3（版106、2026-12-12）
+
+- ユーザーが正式版の導入・main とタグの push・GitHub Release を承認。`codex-run tasks/317-release-313.md` で `gradle.properties` の版2行だけを更新。allow と差分を照合し、`git diff --exit-code 0023bea -- app panelhost` で両モジュールとも検証済みの実装と一致。統合版の全テスト5,028件、失敗・スキップ0件を保存済みの4レポートで再確認。同一コードのテストは再実行していない。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。委譲ログは `.codex-bak/20261212-164243/`。配布物は `build/releases/v3.1.3/`。`apksigner verify --print-certs`、`aapt dump badging` と `sha256sum -c SHA256SUMS.txt` で前版と同じ署名、両アプリの版、ファイルの一致を確認。
+- Windows 版 adb の `install -r` で本体・中継を順に更新。`dumpsys package`、`pm path`、`sha256sum` で本体 b6d99ceb…、中継 9ee313b0… と照合。`settings get secure`、`am stack list` で通知・ユーザー補助の登録とセット7（YouTube Morphe＋moviLink）の分割保持を確認。config.json のハッシュは更新前後で一致。実機の再起動は行っていない。
 
 ## 3.1.3-beta1 のユーザー確認（2026-12-12）
 
