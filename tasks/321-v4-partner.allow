@@ -1,0 +1,3 @@
+write app/src/main/java/com/gt8d/launcher/sets/SetRunner.kt
+write app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt
+write gradle.properties

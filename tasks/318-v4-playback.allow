@@ -1,0 +1,12 @@
+write app/src/main/java/com/gt8d/launcher/media/MediaWatcher.kt
+write app/src/main/java/com/gt8d/launcher/media/MediaSessionCache.kt
+write app/src/main/java/com/gt8d/launcher/media/NowPlaying.kt
+write app/src/main/java/com/gt8d/launcher/media/LyricsMetadataProbe.kt
+create app/src/main/java/com/gt8d/launcher/media/BoardPlayback.kt
+create app/src/main/java/com/gt8d/launcher/media/BoardPlaybackPolicy.kt
+create app/src/test/java/com/gt8d/launcher/media/BoardPlaybackTest.kt
+create app/src/test/java/com/gt8d/launcher/media/BoardPlaybackPolicyTest.kt
+write app/src/test/java/com/gt8d/launcher/media/MediaWatcherTest.kt
+write app/src/test/java/com/gt8d/launcher/media/NowPlayingTest.kt
+write app/src/test/java/com/gt8d/launcher/media/LyricsMetadataProbeTest.kt
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.media.*'

@@ -1,0 +1,5 @@
+create app/src/main/java/com/gt8d/launcher/ui/panel/MusicBoard.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardPlayer.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardWidgets.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/MusicBoardTest.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/BoardWidgetsTest.kt
