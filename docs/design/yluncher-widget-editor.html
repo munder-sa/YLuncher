@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YLuncher 4.0　ウィジェット操作案</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#faf9ff;--soft:#c4c3cd;--accent:#ff846b;--tile:#20202b}
+body{margin:0;min-height:100svh;background:#121218;color:var(--ink);font:16px/1.65 system-ui,"Yu Gothic UI",sans-serif;display:grid;place-items:center}
+main{display:grid;grid-template-columns:minmax(300px,390px) minmax(360px,452px);align-items:center;gap:clamp(32px,7vw,110px);padding:36px 24px}
+aside{max-width:410px}small{color:var(--accent);font:bold 13px system-ui;letter-spacing:.13em}
+h1{font-size:clamp(27px,3.3vw,38px);letter-spacing:-.04em;margin:10px 0 26px;line-height:1.4}
+ol{list-style:none;counter-reset:step;padding:0;margin:0 0 30px}li{position:relative;padding-left:40px;margin:0 0 19px;color:var(--soft)}
+li:before{counter-increment:step;content:counter(step,decimal-leading-zero);position:absolute;left:0;color:var(--accent);font-weight:700}
+strong{display:block;font-size:18px;color:var(--ink)}
+footer{border-top:1px solid #373740;padding-top:18px;color:var(--soft);font-size:14px}
+footer button{font-size:14px;min-height:44px;padding:8px 14px;margin:12px 6px 0 0;background:#292932}
+button{font:inherit;font-size:20px;font-weight:650;cursor:pointer;background:var(--tile);color:var(--ink);border:0;border-radius:16px;min-height:72px;padding:6px;touch-action:manipulation}
+button:enabled:hover{filter:brightness(1.18)}button:enabled:active{transform:scale(.98)}button:disabled{opacity:.42;cursor:default}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+svg{width:30px;height:30px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
+#panel{width:100%;height:585px;background:#09090e;border:1px solid #383840;box-shadow:0 22px 52px #0005;border-radius:28px;padding:20px;display:flex;flex-direction:column;gap:12px;text-align:center;font-variant-numeric:tabular-nums}
+.row,.pair,.slots,.choices{display:grid;gap:8px;align-items:stretch}
+.row{grid-template-columns:1fr 72px;align-items:center;text-align:left}
+.pair,.choices{grid-template-columns:1fr 1fr}
+.slots{grid-template-columns:1fr 72px 1fr;min-height:106px}
+.slots span{display:block;font-size:15px;color:var(--soft)}
+.pair.grow{flex:1}.grow{flex:1;display:grid;align-content:center}
+.pair.grow{align-content:stretch}
+.tile{background:var(--tile);border-radius:16px;font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:500}
+.tile b{font-size:clamp(34px,5vw,53px);line-height:1.2;font-weight:650;letter-spacing:-.04em}
+.tile .day{font-size:76px}.tile svg{color:#ffdf96;width:50px;height:50px}
+.tile .hint,.muted{font-size:16px;color:var(--soft)}
+.timer{box-shadow:inset 0 0 0 1px #ffffff1f}.timer .hint,.accent{color:var(--accent)}
+.empty{border:2px dashed #565661;color:var(--soft);background:#14141c}
+.clock{font:bold clamp(72px,8vw,108px)/1.5 system-ui;letter-spacing:-.06em;text-align:center}
+.selected{box-shadow:inset 0 0 0 3px var(--accent);background:#352523}.selected span,.chosen{color:var(--accent)}
+.primary{color:#210f0d;background:var(--accent)}
+.question{font-size:24px;line-height:1.5;margin:0 0 14px}
+h2{margin:0;font-size:23px}.number{font:bold 88px/1.5 system-ui;letter-spacing:-.05em}
+.status{color:var(--accent);font-size:22px}.space{margin-top:auto}
+@media(max-width:780px){main{grid-template-columns:minmax(0,452px);padding:18px 12px;gap:22px}aside{max-width:none}h1{font-size:26px;margin:4px 0 10px}li{margin:0 0 6px;padding-left:30px;font-size:14px}strong{display:inline;font-size:15px;margin-right:8px}ol{margin-bottom:12px}footer{padding-top:8px}footer button{margin-top:6px}.tile b{font-size:11vw}.clock{font-size:20vw}}
+@media(max-width:420px){#panel{padding:12px;gap:10px}.number{font-size:21vw}button{font-size:17px}.slots{grid-template-columns:1fr 72px 1fr}.tile .hint,.muted{font-size:14px}.tile b{font-size:10vw}}
+.chosen:disabled{opacity:1;background:#352523}
+@media(max-width:780px){.tile b{font-size:min(10vw,53px)}.clock{font-size:min(19vw,100px)}}
+</style>
+<main>
+  <aside>
+    <small>YLUNCHER　/　4.0 β2 操作案</small>
+    <h1>いつものボードに<br>15分タイマーを置く</h1>
+    <ol>
+      <li><strong>時計の横の鉛筆を押す</strong>右枠を選び「タイマー」→「完了」。</li>
+      <li><strong>タイマーを押して「開始」</strong>ボードに戻り、残り時間が見えます。もう一度押すと一時停止できます。</li>
+      <li><strong>計測中に左右を入れ替える</strong>鉛筆 → ⇄ →「完了」。残り時間はそのままです。</li>
+    </ol>
+    <footer>
+      待機中のボード部分を抜き出したデモです。時刻と天気は表示例です。再読み込みで初期状態に戻ります。<br>
+      <button id="skip" disabled>残り3秒に進める</button><button id="resetDemo">最初から試す</button>
+    </footer>
+  </aside>
+  <section id="panel" aria-label="ボードの操作デモ"></section>
+</main>
+<script>
+const panel=document.querySelector('#panel'),skip=document.querySelector('#skip')
+const names={weather:'天気',date:'日付',timer:'タイマー',empty:'空き'}
+const paths={edit:'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4',swap:'M3 7h18l-5-5 M21 17H3l5 5',sun:'M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0M12 1v2 M12 21v2 M1 12h2 M21 12h2 M4 4l1 1 M19 19l1 1 M4 20l1-1 M19 5l1-1'}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
+const button=(action,label,css='',attrs='')=>'<button class="'+css+'" data-do="'+action+'" '+attrs+'>'+label+'</button>'
+const duration=900000,now=()=>performance.now()
+let slots,draft,side,screen,phase,remaining,deadline,tick
+function reset(){phase='ready';remaining=duration;deadline=0}
+function init(){slots=['weather','date'];reset();screen='board';render()}
+function left(){return phase==='running'?Math.max(0,deadline-now()):remaining}
+function sync(){if(phase==='running'&&!left()){phase='ended';remaining=0}}
+function digits(){const s=Math.ceil(left()/1000);return [Math.floor(s/60),s%60].map(v=>String(v).padStart(2,'0')).join(':')}
+function status(){return {ready:'タイマー',running:'計測中',paused:'一時停止中',ended:'終了'}[phase]}
+function tile(k,i){
+  if(k==='weather')return '<div class="tile">'+icon('sun')+'<b>8°C</b>晴れ<span class="hint">湿度 52%<br>雨の心配なし</span></div>'
+  if(k==='date')return '<div class="tile">12月<b class="day">13</b><span class="accent">日曜日</span></div>'
+  if(k==='empty')return button('add'+i,'＋ 追加','tile empty','aria-label="'+(i?'右':'左')+'に追加"')
+  return button('detail','<span class="'+(phase==='ended'?'accent':'')+'">'+status()+'</span><b data-time>'+digits()+'</b><span class="hint">操作する ›</span>','tile timer')
+}
+function render(){
+  sync()
+  if(screen==='board'){
+    panel.innerHTML='<div class="row"><div class="clock">10:08</div>'+button('edit',icon('edit'),'','aria-label="ウィジェットを編集"')+'</div><div class="pair grow">'+slots.map(tile).join('')+'</div>'
+  }else if(screen==='edit'){
+    const choice=k=>button('pick-'+k,k==='empty'?'外す':names[k],draft[side]===k?'chosen':'',draft[side]===k?'disabled':'')
+    const slot=i=>button('slot'+i,'<span>'+(i?'右':'左')+'</span>'+names[draft[i]],side===i?'selected':'','aria-pressed="'+(i===side)+'"')
+    panel.innerHTML='<h2>ウィジェット編集</h2><div class="slots">'+slot(0)+button('swap',icon('swap'),'','aria-label="左右を入れ替え"')+slot(1)+'</div><div>'+(side?'右':'左')+'枠に置くもの</div><div class="choices">'+Object.keys(names).map(choice).join('')+'</div><div class="muted">反対側と同じものを選ぶと入れ替わります</div><div class="pair space">'+button('close','取消')+button('save','完了','primary')+'</div>'
+  }else if(screen==='confirm'){
+    panel.innerHTML='<div class="grow"><h2 class="question">タイマーを終了して<br>枠から外しますか？</h2><div class="muted">計測中または一時停止中の残り時間が失われます。</div></div>'+button('back','編集に戻る','primary')+button('remove','終了して外す')
+  }else{
+    const label={ready:'開始',running:'一時停止',paused:'再開',ended:'もう一度'}[phase]
+    panel.innerHTML='<h2>15分タイマー</h2><div class="grow"><div class="status">'+(phase==='ready'?'開始前':status())+'</div><div class="number" data-time>'+digits()+'</div><div class="muted">終了時は画面に表示します。音は鳴りません。</div></div>'+button('toggle',label,'primary')+'<div class="pair">'+button('reset','リセット','',phase==='paused'||phase==='ended'?'':'disabled')+button('close','閉じる')+'</div>'
+  }
+  schedule()
+}
+function schedule(){
+  clearTimeout(tick)
+  const display=panel.querySelector('[data-time]')
+  skip.disabled=phase!=='running'||!display||left()<=3000
+  if(document.hidden||!display||phase!=='running')return
+  if(!left()){render();return}
+  display.textContent=digits()
+  tick=setTimeout(schedule,(left()-1)%1000+2)
+}
+function commit(){slots=draft.slice();if(!slots.includes('timer'))reset();screen='board'}
+panel.addEventListener('click',event=>{
+  const el=event.target.closest('button')
+  if(!el||el.disabled)return
+  const op=el.dataset.do
+  if(phase==='running'&&!left()&&op==='toggle'){render();return}
+  sync()
+  if(op==='edit'||op.startsWith('add')){draft=slots.slice();side=op==='add1'?1:0;screen='edit'}
+  if(op==='slot0'||op==='slot1')side=Number(op.at(-1))
+  if(op==='swap')draft.reverse()
+  if(op.startsWith('pick-')){
+    const k=op.slice(5)
+    if(k!=='empty'&&draft[1-side]===k)draft.reverse()
+    else draft[side]=k
+  }
+  if(op==='save'){
+    if(!draft.includes('timer')&&['running','paused'].includes(phase))screen='confirm'
+    else commit()
+  }
+  if(op==='remove')commit()
+  if(op==='back')screen='edit'
+  if(op==='close')screen='board'
+  if(op==='detail')screen='timer'
+  if(op==='reset')reset()
+  if(op==='toggle'){
+    if(phase==='running'){remaining=left();phase='paused'}
+    else{deadline=now()+(phase==='paused'?remaining:duration);phase='running'}
+    screen='board'
+  }
+  render()
+})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){screen=screen==='confirm'?'edit':'board';render()}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(tick);else render()})
+skip.onclick=()=>{if(phase==='running'&&left()>3000){deadline=now()+3000;render()}}
+document.querySelector('#resetDemo').onclick=init
+init()
+</script>
+</html>
