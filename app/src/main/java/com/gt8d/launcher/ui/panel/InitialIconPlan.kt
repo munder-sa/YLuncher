@@ -3,6 +3,7 @@ package com.gt8d.launcher.ui.panel
 import com.gt8d.launcher.apps.FrequentApp
 import com.gt8d.launcher.apps.HiddenApps
 import com.gt8d.launcher.apps.dockAppsFor
+import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.LauncherConfig
 import com.gt8d.launcher.config.MAX_PANEL_APPS
 import com.gt8d.launcher.config.PanelView
@@ -22,6 +23,7 @@ internal fun initialIconPlan(
     frequent: List<FrequentApp>?,
     installed: Set<String>,
     settingsPkg: String?,
+    boardTab: BoardTab? = null,
 ): InitialIconPlan {
     val sets = config.screenSets.flatMap {
         listOfNotNull((it.left as? Slot.App)?.pkg, (it.right as? Slot.App)?.pkg)
@@ -29,11 +31,18 @@ internal fun initialIconPlan(
     val dock = dockAppsFor(config.dockMode, config.dockApps, frequent, installed,
         setOfNotNull(settingsPkg) + HiddenApps.packages)
     val foreground = buildSet {
-        if (homeWide || view == PanelView.Sets) addAll(sets)
-        if (homeWide || view == PanelView.Apps) {
-            // Include every page/scroll candidate, just as the content does.
-            addAll(config.panelApps.take(MAX_PANEL_APPS))
-            add(nowPkg ?: config.idleApp)
+        when (boardTab) {
+            BoardTab.Board -> if (nowPkg == null) add(config.idleApp)
+            BoardTab.Apps -> addAll(config.panelApps.take(MAX_PANEL_APPS))
+            BoardTab.Sets -> addAll(sets)
+            null -> {
+                if (homeWide || view == PanelView.Sets) addAll(sets)
+                if (homeWide || view == PanelView.Apps) {
+                    // Include every page/scroll candidate, just as the content does.
+                    addAll(config.panelApps.take(MAX_PANEL_APPS))
+                    add(nowPkg ?: config.idleApp)
+                }
+            }
         }
         addAll(dock)
         settingsPkg?.let(::add)

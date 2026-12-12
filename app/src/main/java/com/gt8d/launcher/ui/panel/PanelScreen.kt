@@ -37,6 +37,8 @@ import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.apps.HiddenApps
 import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.NowPlaying
+import com.gt8d.launcher.media.lyrics.LyricsState
+import com.gt8d.launcher.weather.WeatherState
 import com.gt8d.launcher.split.AndroidActivityLauncher
 import com.gt8d.launcher.split.PanelPlacement
 import com.gt8d.launcher.ui.apps.AppListScreen
@@ -64,6 +66,7 @@ fun PanelScreen(
     onOpenPermissionSettings: () -> Unit = {},
     nowPlaying: StateFlow<NowPlaying?> = MediaWatcher.nowPlaying,
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
+    fromPanelActivity: Boolean = false,
     onLaunchApp: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -72,14 +75,17 @@ fun PanelScreen(
     val apps by key(catalog) { catalog.snapshot.collectAsStateWithLifecycle() }
     val environment = rememberPanelEnvironment(catalog)
     val config = homeConfig ?: latestConfig ?: return
+    val board = if (fromPanelActivity && inSplit && config.boardEnabled) {
+        rememberBoardTabSelection(config.boardTab)
+    } else null
     var pending by rememberSaveable { mutableStateOf<PanelView?>(null) }
     val scope = rememberCoroutineScope()
     val viewSaveMutex = remember { Mutex() }
     LaunchedEffect(config.panelView, pending) {
         if (pending == config.panelView) pending = null
     }
-    val now by nowPlaying.collectAsStateWithLifecycle()
-    val lyrics by AppGraph.lyrics.state.collectAsStateWithLifecycle()
+    val now = if (board == null) nowPlaying.collectAsStateWithLifecycle().value else null
+    val lyrics = if (board == null) AppGraph.lyrics.state.collectAsStateWithLifecycle().value else LyricsState.Off
     var showAppList by rememberSaveable { mutableStateOf(false) }
     val iconPage = rememberSaveable { mutableIntStateOf(0) }
     val frequent by AppGraph.frequentApps.collectAsStateWithLifecycle()
@@ -88,8 +94,10 @@ fun PanelScreen(
         settings?.let { AppInfo(it.packageName, "設定", apps.info(it.packageName).icon, true) }
     }
     val view = pending ?: config.panelView
-    val iconPlan = remember(config, view, homeWide, now?.pkg, frequent, apps.installed, settings) {
-        initialIconPlan(config, view, homeWide, now?.pkg, frequent, apps.installed, settings?.packageName)
+    val tab = board?.selected
+    val iconPkg = if (board == null) now?.pkg else nowPlaying.value?.pkg
+    val iconPlan = remember(config, view, homeWide, iconPkg, frequent, apps.installed, settings, tab) {
+        initialIconPlan(config, view, homeWide, iconPkg, frequent, apps.installed, settings?.packageName, tab)
     }
     LaunchedEffect(catalog, iconPlan.foreground) { catalog.request(iconPlan.foreground) }
     val foregroundReady = apps.ready && apps.infos.keys.containsAll(iconPlan.foreground)
@@ -168,8 +176,6 @@ fun PanelScreen(
         return
     }
 
-    val positionState = rememberPanelPlaybackPosition(now, elapsedRealtime)
-
     val installedPkgs = environment.installedPkgs
     val idleApp = remember(catalog, config.idleApp, installedPkgs, environment.appRevision) {
         apps.info(config.idleApp)
@@ -181,15 +187,18 @@ fun PanelScreen(
         iconPlan.dockPackages.map { apps.info(it) }
     }
 
-    val weatherRepository = AppGraph.weather
-    VisibleUiEffect(weatherRepository) { weatherRepository.whileVisible() }
-    val weather by weatherRepository.state.collectAsStateWithLifecycle()
+    val positionState = if (board == null) rememberPanelPlaybackPosition(now, elapsedRealtime) else null
+    val weather = if (board == null) {
+        val weatherRepository = AppGraph.weather
+        VisibleUiEffect(weatherRepository) { weatherRepository.whileVisible() }
+        weatherRepository.state.collectAsStateWithLifecycle().value
+    } else WeatherState()
     val state = PanelState(
         weather = weather,
         placement = placement,
         now = now,
         idleApp = idleApp,
-        position = { positionState.longValue },
+        position = { positionState?.longValue ?: 0L },
         panelApps = panelApps,
         dockApps = dockApps,
         dockStatus = environment.dockStatus,
@@ -238,16 +247,26 @@ fun PanelScreen(
         },
     )
 
+    val currentIndex by AppGraph.runner.currentIndexFlow.collectAsStateWithLifecycle()
     if (homeWide) {
-        val currentIndex by AppGraph.runner.currentIndexFlow.collectAsStateWithLifecycle()
         HomeWideContent(state, actions, config, { apps.info(it) }, currentIndex,
             onOpen = { AppGraph.runner.open(it) }, onNewSet = onNewSet, homeAppRowState = homeAppRowState)
     } else {
-        val currentIndex by AppGraph.runner.currentIndexFlow.collectAsStateWithLifecycle()
-        PanelContent(iconPage = iconPage, state = state.copy(view = view,
+        val panelState = state.copy(view = view,
             sets = config.screenSets, currentSetIndex = currentIndex,
-            setAppInfo = { apps.info(it) }),
-            actions = actions.copy(onSelectView = { view ->
+            setAppInfo = { apps.info(it) })
+        val panelActions = actions.copy(
+            onOpenSet = { if (AppGraph.runner.opening.value == null) AppGraph.runner.open(it) },
+            onNewSet = { if (AppGraph.runner.opening.value == null) onNewSet() },
+        )
+        if (board != null) {
+            BoardPanelContent(panelState, panelActions, board.selected, board::select, iconPage) {
+                BoundMusicBoard(panelState, panelActions, elapsedRealtime)
+            }
+            return
+        }
+        PanelContent(iconPage = iconPage, state = panelState,
+            actions = panelActions.copy(onSelectView = { view ->
                 pending = view
                 scope.launch {
                     try {
@@ -260,8 +279,7 @@ fun PanelScreen(
                         DiagLog.d("Panel", "panel view save failed: $e")
                     }
                 }
-            }, onOpenSet = { if (AppGraph.runner.opening.value == null) AppGraph.runner.open(it) },
-                onNewSet = { if (AppGraph.runner.opening.value == null) onNewSet() }))
+            }))
     }
 }
 

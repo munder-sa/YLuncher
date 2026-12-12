@@ -179,6 +179,7 @@ class PanelActivity : ComponentActivity() {
                                 } else startActivity(Intent(this@PanelActivity, SettingsActivity::class.java).putExtra("open_route", "permissions"))
                             },
                             onLaunchComponent = ::onLaunchComponent,
+                            fromPanelActivity = true,
                             onLaunchApp = { pkg -> onLaunchApp(pkg) },
                         )
                     }
