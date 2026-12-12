@@ -2,6 +2,7 @@ package com.gt8d.launcher.apps
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -12,8 +13,9 @@ import java.util.concurrent.ConcurrentHashMap
 class AppCatalog(context: Context) {
     private val context = context.applicationContext
     // 共有所有者では例外を空一覧に変えず、最後の成功と未取得を区別する。
-    internal fun readEntries(): List<AppListEntry> {
-        val pm = context.packageManager
+    internal fun readEntries(): List<AppListEntry> = queryEntries(context.packageManager)
+
+    private fun queryEntries(pm: PackageManager): List<AppListEntry> {
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .mapNotNull { resolved ->
                 val activity = resolved.activityInfo ?: return@mapNotNull null
@@ -23,14 +25,18 @@ class AppCatalog(context: Context) {
             }
     }
 
-    internal fun readInfo(pkg: String, installed: Set<String>): AppInfo {
+    internal fun readLabel(pkg: String): String {
         val pm = context.packageManager
-        val label = try {
+        return try {
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().ifBlank { pkg }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (_: Exception) { pkg }
+    }
+
+    internal fun readInfo(pkg: String, installed: Set<String>): AppInfo {
+        val label = readLabel(pkg)
         val image = try {
-            pm.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
+            context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
         } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (_: Exception) { null }
         return AppInfo(pkg, label, image, pkg in installed)
@@ -54,16 +60,7 @@ class AppCatalog(context: Context) {
 
     fun launchables(): List<AppListEntry> {
         val pm = context.packageManager
-        return runCatching {
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            pm.queryIntentActivities(intent, 0).mapNotNull { resolveInfo ->
-                val ai = resolveInfo.activityInfo ?: return@mapNotNull null
-                val pkg = ai.packageName ?: return@mapNotNull null
-                val cls = ai.name ?: return@mapNotNull null
-                val label = resolveInfo.loadLabel(pm)?.toString() ?: pkg
-                AppListEntry(pkg = pkg, cls = cls, label = label)
-            }
-        }.getOrDefault(emptyList())
+        return runCatching { queryEntries(pm) }.getOrDefault(emptyList())
     }
 
     fun label(pkg: String): String {

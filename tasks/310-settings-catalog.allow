@@ -1,0 +1,12 @@
+write app/src/main/java/com/gt8d/launcher/settings/ListsScreen.kt
+write app/src/main/java/com/gt8d/launcher/settings/SettingsScreen.kt
+write app/src/main/java/com/gt8d/launcher/settings/SetsScreen.kt
+write app/src/main/java/com/gt8d/launcher/apps/AppCatalog.kt
+write app/src/main/java/com/gt8d/launcher/apps/AppCatalogState.kt
+create app/src/main/java/com/gt8d/launcher/settings/SettingsCatalog.kt
+write app/src/test/java/com/gt8d/launcher/settings/DailyScreensTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/SetsScreenTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/SettingsScreenTest.kt
+write app/src/test/java/com/gt8d/launcher/apps/AppCatalogStateTest.kt
+create app/src/test/java/com/gt8d/launcher/settings/SettingsCatalogTest.kt
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.settings.*' --tests 'com.gt8d.launcher.apps.*'

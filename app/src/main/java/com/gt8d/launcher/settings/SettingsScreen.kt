@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.AppGraph
-import com.gt8d.launcher.apps.AppCatalog
 import com.gt8d.launcher.diag.DiagLog
 import com.gt8d.launcher.media.lyrics.AppleMusicSession
 import com.gt8d.launcher.safety.SafetyGuard
@@ -83,8 +82,8 @@ fun SettingsHost(
     initialRoute: SettingsRoute? = null,
     onOpenSet: (Int) -> Unit = {},
     setsStore: SetsStore? = null,
-    labelFor: (String) -> String = { AppGraph.catalog.label(it) },
-    launchablePackages: () -> List<String> = { AppGraph.catalog.launchables().map { it.pkg } },
+    labelFor: ((String) -> String)? = null,
+    launchablePackages: (() -> List<String>)? = null,
     iconFor: ((String) -> ImageBitmap?)? = null,
     appleMusic: AppleMusicSession? = null,
     onAppleMusicWebLogin: (() -> Unit)? = null,
@@ -142,12 +141,11 @@ fun SettingsHost(
             } else if (nav.current == SettingsRoute.Sets || nav.current is SettingsRoute.SetEdit) {
                 val context = LocalContext.current
                 val store = setsStore ?: remember { SetsStore.forApp(context) }
-                val catalog = remember(context) { AppCatalog(context.applicationContext) }
                 SetsScreen(nav.current, store,
                     onEdit = { nav = nav.push(SettingsRoute.SetEdit(it)) },
                     onBack = back, onOpenSet = onOpenSet, labelFor = labelFor,
                     onMissing = { nav = SettingsNav(listOf(SettingsRoute.Root, SettingsRoute.Sets)) },
-                    launchablePackages = launchablePackages, iconFor = iconFor ?: catalog::icon)
+                    launchablePackages = launchablePackages, iconFor = iconFor)
             } else if (nav.current == SettingsRoute.AppleMusicLyrics) {
                 if (appleMusic == null) {
                     Text("接続設定を利用できません", color = Palette.Muted, fontSize = Dims.BodyText)

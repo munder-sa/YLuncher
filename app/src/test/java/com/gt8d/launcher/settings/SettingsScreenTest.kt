@@ -1,10 +1,20 @@
 package com.gt8d.launcher.settings
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import com.gt8d.launcher.AppGraph
+import com.gt8d.launcher.apps.AppCatalogState
+import com.gt8d.launcher.ui.panel.CellReader
+import com.gt8d.launcher.ui.panel.WifiReader
 import com.gt8d.launcher.ui.theme.LauncherTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -13,10 +23,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.junit.rules.ExternalResource
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.net.ConnectivityManager
+import android.net.wifi.WifiManager
+import android.os.Handler
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w1280dp-h1000dp")
@@ -50,6 +65,61 @@ class SettingsScreenTest {
         } }
     }
     private fun click(id: String) { rule.onNodeWithTag("settings_$id").performScrollTo().performClick() }
+    @Test fun listsRoute_usesSharedCatalogWithoutRegisteringRadioObservers() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val source = SettingsTestSource().apply { fixed = ComponentName("gamma", "Main") }
+        val state = AppCatalogState(source, Dispatchers.Unconfined)
+        val originalObserve = CellReader.observe
+        val originalWifi = WifiReader.read
+        var registrations = 0
+        var wifiReads = 0
+        val context = object : ContextWrapper(app) {
+            override fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter,
+                permission: String?, scheduler: Handler?, flags: Int): Intent? {
+                if (receiver != null && filter.hasAction(WifiManager.RSSI_CHANGED_ACTION)) registrations++
+                return super.registerReceiver(receiver, filter, permission, scheduler, flags)
+            }
+        }
+        val connectivity = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        val before = connectivity.networkCallbacks.toSet()
+        try {
+            AppGraph.setFrequentAppsForTest(emptyList(), true)
+            AppGraph.init(app)
+            AppGraph.appCatalogStateForTest = state
+            runBlocking { withTimeout(5000) { AppGraph.latestConfig.first { it != null } } }
+            CellReader.observe = { _, _ -> registrations++; { } }
+            WifiReader.read = { wifiReads++; originalWifi(it) }
+            rule.setContent { LauncherTheme {
+                CompositionLocalProvider(LocalContext provides context) {
+                    SettingsHost(SettingsActions({}, {}, { false }, {}, { false }), {}, {})
+                }
+            } }
+            assertEquals(0, source.lists)
+            click("item_lists")
+            rule.onNodeWithTag("lists_dock_settings_row").assertExists()
+            rule.runOnIdle { AppGraph.setFrequentAppsForTest(listOf(com.gt8d.launcher.apps.FrequentApp("beta", 2)), true) }
+            rule.onNodeWithText("1. Apple").assertExists()
+            assertEquals(1, source.lists)
+            assertTrue(source.icons.isEmpty())
+            assertEquals(0, registrations)
+            assertEquals(0, wifiReads)
+            assertEquals(before, connectivity.networkCallbacks.toSet())
+            rule.onNodeWithTag("settings_back").assertIsDisplayed().performClick()
+            click("item_lists")
+            rule.onNodeWithTag("lists_dock_settings_row").assertExists()
+            assertEquals(1, source.lists)
+            assertEquals(0, registrations)
+            assertEquals(0, wifiReads)
+            assertEquals(before, connectivity.networkCallbacks.toSet())
+        } finally {
+            CellReader.observe = originalObserve
+            WifiReader.read = originalWifi
+            AppGraph.clearFrequentAppsForTest()
+            AppGraph.appCatalogStateForTest = null
+            state.close()
+        }
+    }
+
     @Test fun root_listsItemsInSpecOrder() {
         host()
         rule.onNodeWithText("変更は自動で保存されます").assertDoesNotExist()

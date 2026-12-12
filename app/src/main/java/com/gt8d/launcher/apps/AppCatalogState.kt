@@ -20,12 +20,14 @@ import kotlinx.coroutines.launch
 
 internal interface AppCatalogSource {
     suspend fun entries(): List<AppListEntry>
+    suspend fun label(pkg: String, installed: Set<String>): String = info(pkg, installed).label
     suspend fun info(pkg: String, installed: Set<String>): AppInfo
     suspend fun settings(entries: List<AppListEntry>): ComponentName?
 }
 
 private fun sourceFor(context: Context, catalog: AppCatalog): AppCatalogSource = object : AppCatalogSource {
     override suspend fun entries() = catalog.readEntries()
+    override suspend fun label(pkg: String, installed: Set<String>) = catalog.readLabel(pkg)
     override suspend fun info(pkg: String, installed: Set<String>) = catalog.readInfo(pkg, installed)
     override suspend fun settings(entries: List<AppListEntry>): ComponentName? {
         entries.firstOrNull { it.pkg == "com.suding.settings" }?.let { return ComponentName(it.pkg, it.cls) }
@@ -44,7 +46,10 @@ data class AppCatalogSnapshot(
     val loading: Boolean = false,
     val appRevision: Long = 0,
     val failure: String? = null,
+    // 名前だけを要求したパッケージ。パネルのアイコン準備完了判定 (infos) には含めない。
+    val labels: Map<String, String> = emptyMap(),
 ) {
+    fun label(pkg: String): String? = infos[pkg]?.label ?: labels[pkg]
     fun info(pkg: String): AppInfo = infos[pkg] ?: AppInfo(pkg, pkg, null, pkg in installed)
 }
 
@@ -68,6 +73,7 @@ class AppCatalogState internal constructor(
     private var configurationGeneration = 0L
     private val generations = mutableMapOf<String, Long>()
     private val requested = mutableSetOf<String>()
+    private val iconRequested = mutableSetOf<String>()
     private val running = mutableMapOf<String, Pair<Long, Long>>()
     private var configuration = context?.resources?.configuration?.let(::conditions)
     private var registered = false
@@ -103,14 +109,16 @@ class AppCatalogState internal constructor(
         if (closed) return
         if (!started) { start(); return }
         configurationChanged()
-        if (!value.value.ready && !listRunning) refreshList()
+        if ((!value.value.ready || value.value.failure != null) && !listRunning) refreshList()
         if (value.value.ready && !listRunning) requested.toList().forEach(::loadInfo)
     }
 
-    @Synchronized fun request(packages: Set<String>) {
+    @Synchronized fun request(packages: Set<String>, icons: Boolean = true) {
         if (closed) return
-        requested.addAll(packages.filter { it.isNotBlank() })
-        if (value.value.ready) requested.toList().forEach(::loadInfo)
+        val valid = packages.filter { it.isNotBlank() }
+        requested.addAll(valid)
+        if (icons) iconRequested.addAll(valid)
+        if (value.value.ready) valid.forEach(::loadInfo)
     }
 
     @Synchronized fun invalidate(pkg: String) {
@@ -118,7 +126,8 @@ class AppCatalogState internal constructor(
         generations[pkg] = (generations[pkg] ?: 0L) + 1
         running.remove(pkg)
         val old = value.value
-        if (pkg in old.infos) value.value = old.copy(infos = old.infos - pkg, appRevision = old.appRevision + 1)
+        if (pkg in old.infos || pkg in old.labels) value.value = old.copy(
+            infos = old.infos - pkg, labels = old.labels - pkg, appRevision = old.appRevision + 1, loading = true)
         refreshList()
     }
 
@@ -127,7 +136,7 @@ class AppCatalogState internal constructor(
         configurationGeneration++
         running.clear()
         val old = value.value
-        value.value = old.copy(infos = emptyMap(), appRevision = old.appRevision + 1)
+        value.value = old.copy(infos = emptyMap(), labels = emptyMap(), appRevision = old.appRevision + 1, loading = true)
         refreshList()
     }
 
@@ -174,7 +183,7 @@ class AppCatalogState internal constructor(
                         if (result != null) {
                             val installed = result.first.map { it.pkg }.toSet()
                             val changed = old.installed != installed
-                            val infos = old.infos.filter { (pkg, _) -> (pkg in old.installed) == (pkg in installed) }
+                            fun unchanged(pkg: String) = (pkg in old.installed) == (pkg in installed)
                             if (changed) {
                                 (old.installed union installed).filter { (it in old.installed) != (it in installed) }.forEach {
                                     generations[it] = (generations[it] ?: 0L) + 1
@@ -182,9 +191,9 @@ class AppCatalogState internal constructor(
                                 }
                             }
                             val next = old.copy(installed = installed, entries = result.first, settings = result.second,
-                                infos = infos, ready = true, loading = false, failure = null)
+                                infos = old.infos.filterKeys(::unchanged), labels = old.labels.filterKeys(::unchanged),
+                                ready = true, loading = false, failure = null)
                             value.value = next.copy(appRevision = old.appRevision + if (next != old.copy(loading = false)) 1 else 0)
-                            result.second?.packageName?.let { requested.add(it) }
                             requested.toList().forEach(::loadInfo)
                         } else value.value = old.copy(loading = false)
                         listRunning = false
@@ -197,11 +206,15 @@ class AppCatalogState internal constructor(
 
     private fun loadInfo(pkg: String) {
         if (pkg in value.value.infos || pkg in running) return
+        val withIcon = pkg in iconRequested
+        if (!withIcon && pkg in value.value.labels) return
         val token = (generations[pkg] ?: 0L) to configurationGeneration
         running[pkg] = token
         val installed = value.value.installed
         scope.launch {
-            val info = try { source.info(pkg, installed)
+            val info = try {
+                if (withIcon) source.info(pkg, installed)
+                else AppInfo(pkg, source.label(pkg, installed), null, pkg in installed)
             } catch (e: CancellationException) {
                 synchronized(this@AppCatalogState) {
                     if (running[pkg] == token) running.remove(pkg)
@@ -212,7 +225,15 @@ class AppCatalogState internal constructor(
                 if (closed || token != ((generations[pkg] ?: 0L) to configurationGeneration)) return@launch
                 running.remove(pkg)
                 val old = value.value
-                value.value = old.copy(infos = old.infos + (pkg to info), appRevision = old.appRevision + 1)
+                if (withIcon) {
+                    value.value = old.copy(infos = old.infos + (pkg to info),
+                        labels = if (pkg in old.labels) old.labels - pkg else old.labels,
+                        appRevision = old.appRevision + 1)
+                } else {
+                    value.value = old.copy(labels = old.labels + (pkg to info.label))
+                    // 名前の取得中にパネルやセットからアイコンも要求された場合。
+                    if (pkg in iconRequested) loadInfo(pkg)
+                }
             }
         }
     }

@@ -90,6 +90,52 @@ class AppCatalogStateTest {
         assertTrue(state.snapshot.value.ready)
         assertEquals(before.entries, state.snapshot.value.entries)
         assertEquals(before.installed, state.snapshot.value.installed)
+        assertNotNull(state.snapshot.value.failure)
+        source.fail = false
+        source.label = "Updated"
+        state.resume(); advanceUntilIdle()
+        assertNull(state.snapshot.value.failure)
+        assertEquals("Updated", state.snapshot.value.entries.single().label)
+        assertEquals(4, source.lists)
+        state.close()
+    }
+
+    @Test fun labels_shareInvalidation_withoutMarkingIconsReady() = runTest {
+        val source = Source()
+        val state = AppCatalogState(source, StandardTestDispatcher(testScheduler))
+        state.request(setOf("a"), icons = false)
+        state.resume(); advanceUntilIdle()
+        state.request(setOf("a"), icons = false); advanceUntilIdle()
+        assertEquals(1, source.infos)
+        assertEquals("A", state.snapshot.value.label("a"))
+        assertTrue(state.snapshot.value.infos.isEmpty())
+        source.label = "B"
+        state.invalidate("a")
+        assertNull(state.snapshot.value.label("a"))
+        advanceUntilIdle()
+        assertEquals("B", state.snapshot.value.label("a"))
+        source.label = "C"
+        state.invalidateConfiguration(); advanceUntilIdle()
+        assertEquals("C", state.snapshot.value.label("a"))
+        assertTrue(state.snapshot.value.infos.isEmpty())
+        state.request(setOf("a")); advanceUntilIdle()
+        assertEquals("C", state.snapshot.value.infos.getValue("a").label)
+        assertTrue(state.snapshot.value.labels.isEmpty())
+        state.request(setOf("a"), icons = false); advanceUntilIdle()
+        assertEquals(4, source.infos)
+        state.close()
+    }
+
+    @Test fun pendingLabel_doesNotDropIconRequest() = runTest {
+        val source = Source()
+        val state = AppCatalogState(source, StandardTestDispatcher(testScheduler))
+        source.onInfo = { state.request(setOf("a")) }
+        state.resume()
+        state.request(setOf("a"), icons = false)
+        advanceUntilIdle()
+        assertEquals("A", state.snapshot.value.infos.getValue("a").label)
+        assertEquals(2, source.infos)
+        assertEquals(1, source.lists)
         state.close()
     }
 

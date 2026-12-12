@@ -18,11 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.AppGraph
-import com.gt8d.launcher.apps.OwnPackages
 import com.gt8d.launcher.config.ScreenSet
 import com.gt8d.launcher.config.Slot
 import com.gt8d.launcher.config.SplitRatio
@@ -89,18 +87,20 @@ fun SetsScreen(
     onBack: () -> Unit,
     onMissing: () -> Unit,
     onOpenSet: (Int) -> Unit,
-    labelFor: (String) -> String,
-    launchablePackages: () -> List<String>,
-    iconFor: (String) -> ImageBitmap? = { null },
+    labelFor: ((String) -> String)? = null,
+    launchablePackages: (() -> List<String>)? = null,
+    iconFor: ((String) -> ImageBitmap?)? = null,
 ) {
     // null は読み込み中。既存 ID の有無は最初の読み込みが終わってから調べる。
     val sets by store.sets.collectAsState(initial = null)
     val loaded = sets ?: return
+    val catalog = rememberSettingsCatalog(labelFor, launchablePackages, iconFor)
+    catalog.Status()
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val change: ((List<ScreenSet>) -> List<ScreenSet>, (List<ScreenSet>) -> Unit) -> Unit = { transform, done ->
-        if (!busy) {
+        if (!busy && catalog.canChange()) {
             busy = true
             error = false
             scope.launch {
@@ -119,12 +119,14 @@ fun SetsScreen(
     if (error) Text("保存できませんでした。もう一度お試しください", fontSize = Dims.BodyText, color = Palette.Danger)
     when (route) {
         SettingsRoute.Sets -> {
+            catalog.request(loaded.flatMap { listOf(it.left, it.right) }
+                .filterIsInstance<Slot.App>().map { it.pkg }.toSet(), icons = true)
             var deleting by remember { mutableStateOf<String?>(null) }
             if (loaded.isEmpty()) Text("セットがありません", fontSize = Dims.BodyText, color = Color.White)
             loaded.forEachIndexed { index, set ->
                 key(set.id) {
                     var menu by remember { mutableStateOf(false) }
-                    fun name(slot: Slot) = if (slot is Slot.App) labelFor(slot.pkg) else "パネル"
+                    fun name(slot: Slot) = if (slot is Slot.App) catalog.label(slot.pkg) else "パネル"
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
                         .background(Palette.Panel), verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).heightIn(min = Dims.MinTouch)
@@ -135,7 +137,7 @@ fun SetsScreen(
                             listOf(set.left, set.right).forEachIndexed { side, slot ->
                                 val modifier = Modifier.padding(start = if (side == 0) 16.dp else 4.dp).testTag("set_icon_${set.id}_$side")
                                 if (slot == Slot.Panel) PanelIcon(modifier.size(48.dp), mirrored = side == 0)
-                                else SettingsAppIcon(name(slot), iconFor((slot as Slot.App).pkg), modifier)
+                                else SettingsAppIcon(name(slot), catalog.icon((slot as Slot.App).pkg), modifier)
                             }
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 OneLineText("${name(set.left)} | ${name(set.right)}", color = Color.White, fontSize = Dims.BodyText)
@@ -143,15 +145,15 @@ fun SetsScreen(
                             }
                         }
                         Box {
-                            IconButton({ menu = true }, Modifier.size(Dims.MinTouch).testTag("set_menu_${set.id}"), enabled = !busy) {
+                            IconButton({ menu = true }, Modifier.size(Dims.MinTouch).testTag("set_menu_${set.id}"), enabled = !busy && catalog.editable) {
                                 Icon(Icons.Default.MoreVert, "メニュー", tint = Color.White)
                             }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem(text = { Text("上へ") }, modifier = Modifier.heightIn(min = Dims.MinTouch).testTag("set_up_${set.id}"), enabled = !busy && index > 0,
+                                DropdownMenuItem(text = { Text("上へ") }, modifier = Modifier.heightIn(min = Dims.MinTouch).testTag("set_up_${set.id}"), enabled = !busy && catalog.editable && index > 0,
                                     onClick = { menu = false; change({ SetsEdit.moveUp(it, set.id) }, {}) })
-                                DropdownMenuItem(text = { Text("下へ") }, modifier = Modifier.heightIn(min = Dims.MinTouch).testTag("set_down_${set.id}"), enabled = !busy && index < loaded.lastIndex,
+                                DropdownMenuItem(text = { Text("下へ") }, modifier = Modifier.heightIn(min = Dims.MinTouch).testTag("set_down_${set.id}"), enabled = !busy && catalog.editable && index < loaded.lastIndex,
                                     onClick = { menu = false; change({ SetsEdit.moveDown(it, set.id) }, {}) })
-                                DropdownMenuItem(text = { Text("削除", color = Palette.Danger) }, modifier = Modifier.heightIn(min = Dims.MinTouch).testTag("set_delete_${set.id}"), enabled = !busy,
+                                DropdownMenuItem(text = { Text("削除", color = Palette.Danger) }, modifier = Modifier.heightIn(min = Dims.MinTouch).testTag("set_delete_${set.id}"), enabled = !busy && catalog.editable,
                                     onClick = { menu = false; deleting = set.id })
                             }
                         }
@@ -162,7 +164,7 @@ fun SetsScreen(
             deleting?.let { id ->
                 AlertDialog(onDismissRequest = { deleting = null },
                     text = { Text("このセットを削除しますか?", fontSize = Dims.BodyText) },
-                    confirmButton = { SettingsButton("はい", "set_delete_yes", kind = SettingsButtonKind.Danger) {
+                    confirmButton = { SettingsButton("はい", "set_delete_yes", kind = SettingsButtonKind.Danger, enabled = catalog.editable) {
                         deleting = null
                         change({ SetsEdit.delete(it, id) }, {})
                     } },
@@ -203,18 +205,20 @@ fun SetsScreen(
                         }
                     },
                     confirmButton = { SettingsButton("保存", "set_unsaved_save", kind = SettingsButtonKind.Primary,
-                        enabled = !busy && draft.canSave, onClick = save) },
+                        enabled = !busy && catalog.editable && draft.canSave, onClick = save) },
                 )
                 if (pickingLeft != null) {
-                    val ownPkg = LocalContext.current.packageName
                     SetButton("アプリの選択を戻る", "set_pick_back") { pickingLeft = null }
-                    launchablePackages().distinct().filterNot { it == ownPkg || it == OwnPackages.PANEL_HOST }.sortedBy(labelFor).forEach { pkg ->
-                        SettingsRow(labelFor(pkg), "set_pick_$pkg", onClick = {
+                    catalog.candidates().forEach { pkg ->
+                        SettingsRow(catalog.label(pkg), "set_pick_$pkg", onClick = {
+                            if (!catalog.canChange()) return@SettingsRow
                             draft = if (pickingLeft == true) draft.withLeft(Slot.App(pkg)) else draft.withRight(Slot.App(pkg))
                             pickingLeft = null
                         })
                     }
                 } else {
+                    catalog.request(setOfNotNull((draft.left as? Slot.App)?.pkg, (draft.right as? Slot.App)?.pkg),
+                        icons = true)
                     val sideEditor: @Composable (Boolean) -> Unit = { left ->
                         val slot = if (left) draft.left else draft.right
                         val title = if (left) "左" else "右"
@@ -232,7 +236,7 @@ fun SetsScreen(
                         val app: @Composable () -> Unit = {
                             if (slot != Slot.Panel) Column {
                                 val pkg = (slot as? Slot.App)?.pkg
-                                SettingsAppRow(pkg?.let(labelFor) ?: "", pkg?.let(iconFor), tag,
+                                SettingsAppRow(pkg?.let(catalog::label) ?: "", pkg?.let(catalog::icon), tag,
                                     placeholder = if (pkg == null) "アプリを選んでください" else null,
                                     highlighted = highlighted, onClick = { if (!busy) pickingLeft = left })
                                 if (highlighted) OneLineText("反対側のアプリを選んでください", fontSize = Dims.BodyText, color = Palette.Muted)
@@ -264,7 +268,7 @@ fun SetsScreen(
                     Text("分割に対応していないアプリは、分割できないことがあります",
                         Modifier.padding(vertical = 8.dp).testTag("set_unresizeable_note"), fontSize = Dims.BodyText, color = Palette.Muted)
                     SettingsButton("保存", "set_save", Modifier.fillMaxWidth(), kind = SettingsButtonKind.Primary,
-                        enabled = !busy && draft.canSave, onClick = save)
+                        enabled = !busy && catalog.editable && draft.canSave, onClick = save)
                 }
             }
         }

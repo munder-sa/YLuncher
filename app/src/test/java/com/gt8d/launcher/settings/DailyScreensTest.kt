@@ -13,10 +13,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import com.gt8d.launcher.AppGraph
+import com.gt8d.launcher.apps.AppCatalogState
+import com.gt8d.launcher.apps.FrequentApp
+import com.gt8d.launcher.apps.OwnPackages
 import com.gt8d.launcher.config.*
+import com.gt8d.launcher.ui.apps.AppListEntry
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.LauncherTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.rules.ExternalResource
@@ -73,6 +84,125 @@ class DailyScreensTest {
         } } }
     }
     private fun click(tag: String) { rule.onNodeWithTag(tag).performScrollTo().performClick() }
+    @After fun clearCatalog() {
+        AppGraph.appCatalogStateForTest?.close()
+        AppGraph.appCatalogStateForTest = null
+    }
+
+    @Test fun lists_sharedCatalog_blocksWritesWhileLoadingAndRetriesFailureOnResume() {
+        val source = SettingsTestSource().apply {
+            fixed = ComponentName("alpha", "First")
+            fail = true
+        }
+        val dispatcher = StandardTestDispatcher()
+        val state = AppCatalogState(source, dispatcher)
+        AppGraph.appCatalogStateForTest = state
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry.createUnsafe(this)
+        }
+        owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        fun resume() = rule.runOnIdle {
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            dispatcher.scheduler.runCurrent()
+        }
+        config = config.copy(dockMode = DockMode.Manual, dockApps = listOf("alpha", "gamma"))
+        val before = config
+        rule.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+            LauncherTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+                ListsScreen(config, update)
+            } }
+        } }
+        rule.onNodeWithText("読み込み中").assertExists()
+        rule.onNodeWithTag("lists_dock_add").assertIsNotEnabled()
+        rule.onNodeWithTag("lists_dock_remove_gamma").assertIsNotEnabled()
+        rule.onNodeWithTag("lists_dock_mode_auto").assertIsNotEnabled()
+        rule.runOnIdle { dispatcher.scheduler.runCurrent() }
+        rule.onNodeWithText("アプリ一覧を取得できませんでした").assertExists()
+        rule.onNodeWithTag("lists_dock_add").assertIsNotEnabled()
+        source.fail = false
+        resume()
+        rule.onNodeWithTag("lists_dock_settings_row").assertExists()
+        rule.onNodeWithTag("lists_dock_row_alpha").assertDoesNotExist()
+        click("lists_dock_add")
+        rule.runOnIdle { dispatcher.scheduler.runCurrent() }
+        rule.onNodeWithTag("lists_dock_pick_alpha").assertDoesNotExist()
+        rule.onNodeWithTag("lists_dock_pick_beta").assertIsEnabled()
+        rule.onNodeWithTag("lists_dock_pick_gamma").assertIsNotEnabled()
+        assertFalse("alpha" in source.labels)
+        rule.runOnIdle {
+            source.fixed = ComponentName("beta", "Main")
+            state.invalidate("beta")
+        }
+        rule.onNodeWithTag("lists_dock_pick_beta").assertDoesNotExist()
+        rule.onNodeWithText("読み込み中").assertExists()
+        rule.runOnIdle { dispatcher.scheduler.runCurrent() }
+        rule.runOnIdle { dispatcher.scheduler.runCurrent() }
+        rule.onNodeWithTag("lists_dock_pick_beta").assertDoesNotExist()
+        rule.onNodeWithTag("lists_dock_pick_alpha").assertIsNotEnabled()
+        rule.runOnIdle {
+            source.fixed = null
+            source.fail = true
+            state.invalidate("beta")
+            dispatcher.scheduler.runCurrent()
+        }
+        rule.onNodeWithText("アプリ一覧を取得できませんでした").assertExists()
+        rule.onNodeWithTag("lists_dock_pick_beta").assertDoesNotExist()
+        source.fail = false
+        resume()
+        rule.onNodeWithTag("lists_dock_pick_beta").assertIsEnabled()
+        click("lists_dock_pick_back")
+        rule.onNodeWithTag("lists_dock_settings_row").assertDoesNotExist()
+        assertEquals(before, config)
+        assertEquals(0, writes)
+        assertEquals(5, source.lists)
+        assertTrue(source.icons.isEmpty())
+    }
+
+    @Test fun lists_sharedAutoAndPicker_useAppLabelsAndDoNotQueryOnRedraw() {
+        val own = ApplicationProvider.getApplicationContext<Application>().packageName
+        val source = SettingsTestSource().apply {
+            entries = entries + AppListEntry(own, "Home", "Home")
+            fixed = ComponentName("gamma", "Main")
+        }
+        val state = AppCatalogState(source, Dispatchers.Unconfined)
+        AppGraph.appCatalogStateForTest = state
+        config = config.copy(dockApps = listOf("missing", "beta", "gamma"), idleApp = "missing")
+        var count by mutableIntStateOf(3)
+        rule.setContent { LauncherTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
+            ListsScreen(config, update, frequent = listOf(FrequentApp("alpha", count)), usageAvailable = true)
+        } } }
+        rule.onNodeWithText("1. Zoo").assertExists()
+        rule.onNodeWithText("2. Apple").assertExists()
+        rule.onNodeWithTag("lists_dock_auto_row_gamma").assertDoesNotExist()
+        rule.onNodeWithTag("lists_dock_auto_row_missing").assertDoesNotExist()
+        rule.onNodeWithTag("lists_idle_row_missing").assertTextEquals("missing")
+        assertEquals(setOf("alpha", "beta", "missing"), source.labels.toSet())
+        rule.runOnIdle { count++ }
+        rule.onNodeWithText("7日で 4 回").assertExists()
+        click("lists_panel_add")
+        val alpha = rule.onNodeWithTag("lists_panel_pick_alpha").assertTextContains("Zoo")
+        val beta = rule.onNodeWithTag("lists_panel_pick_beta").assertTextContains("Apple")
+        assertTrue(beta.fetchSemanticsNode().positionInRoot.y < alpha.fetchSemanticsNode().positionInRoot.y)
+        rule.onNodeWithTag("lists_panel_pick_gamma").assertIsEnabled()
+        rule.onNodeWithTag("lists_panel_pick_$own").assertDoesNotExist()
+        rule.onNodeWithTag("lists_panel_pick_${OwnPackages.PANEL_HOST}").assertDoesNotExist()
+        rule.runOnIdle { config = config.copy(panelApps = listOf("alpha")) }
+        alpha.assertIsNotEnabled()
+        assertEquals(1, source.lists)
+        assertEquals(4, source.labels.size)
+        assertTrue(source.icons.isEmpty())
+        rule.runOnIdle {
+            source.entries = source.entries.filterNot { it.pkg == "beta" }
+            state.invalidate("beta")
+        }
+        beta.assertDoesNotExist()
+        click("lists_panel_pick_gamma")
+        assertEquals(listOf("alpha", "gamma"), config.panelApps)
+        assertEquals(1, writes)
+        assertEquals(2, source.lists)
+    }
+
     private fun hostDock(frequent: List<com.gt8d.launcher.apps.FrequentApp>?, available: Boolean,
                          settings: com.gt8d.launcher.ui.panel.AppInfo? = com.gt8d.launcher.ui.panel.AppInfo("settings", "設定", null, true)) {
         rule.setContent { LauncherTheme { Column(Modifier.verticalScroll(rememberScrollState())) {

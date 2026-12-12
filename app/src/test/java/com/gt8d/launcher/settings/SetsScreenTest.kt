@@ -22,9 +22,12 @@ import org.robolectric.annotation.TextLayoutMode
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import com.gt8d.launcher.AppGraph
+import com.gt8d.launcher.apps.AppCatalogState
 import com.gt8d.launcher.config.*
 import com.gt8d.launcher.ui.theme.LauncherTheme
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.Dispatchers
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.rules.ExternalResource
@@ -56,6 +59,64 @@ class SetsScreenTest {
     private val opened = mutableListOf<Int>()
     private lateinit var activity: ComponentActivity
     private lateinit var view: android.view.View
+    @After fun clearCatalog() {
+        AppGraph.appCatalogStateForTest?.close()
+        AppGraph.appCatalogStateForTest = null
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun sharedCatalog_loadsSlotIconsOnly_andKeepsDraftAcrossPackageChanges() {
+        val source = SettingsTestSource().apply {
+            image = ImageBitmap(48, 48).also {
+                androidx.compose.ui.graphics.Canvas(it).drawRect(0f, 0f, 48f, 48f,
+                    androidx.compose.ui.graphics.Paint().apply { color = Color.Red })
+            }
+        }
+        val state = AppCatalogState(source, Dispatchers.Unconfined)
+        AppGraph.appCatalogStateForTest = state
+        val store = SetsStore(sets, { error("unexpected write") }, { current }, {})
+        rule.setContent { LauncherTheme {
+            view = LocalView.current
+            SettingsHost(SettingsActions({}, {}, { false }, {}, { false }), {}, {},
+                initialRoute = SettingsRoute.Sets, setsStore = store)
+        } }
+        rule.onNodeWithText("Apple | Zoo", useUnmergedTree = true).assertExists()
+        val pixels = rule.onNodeWithTag("set_icon_b_0", useUnmergedTree = true).drawPixels(rule, view)
+        assertEquals(Color.Red, pixels[pixels.width / 2, pixels.height / 2])
+        assertEquals(listOf("alpha", "beta"), source.icons)
+        click("set_row_a")
+        click("set_ratio_5:5")
+        click("set_left_app")
+        rule.onNodeWithTag("set_pick_alpha").assertTextContains("Zoo")
+        rule.onNodeWithTag("set_pick_gamma").assertTextContains("Map")
+        assertEquals(listOf("gamma"), source.labels)
+        assertEquals(listOf("alpha", "beta"), source.icons)
+        assertEquals(1, source.lists)
+        rule.runOnIdle {
+            source.names["gamma"] = "Maps"
+            state.invalidate("gamma")
+        }
+        rule.onNodeWithTag("set_pick_gamma").assertTextContains("Maps")
+        click("set_pick_gamma")
+        rule.onNodeWithTag("set_left_label", useUnmergedTree = true).assertTextEquals("Maps")
+        rule.onNodeWithTag("set_ratio_5:5").assertIsSelected()
+        assertEquals(listOf("alpha", "beta", "gamma"), source.icons)
+        assertEquals(2, source.lists)
+        rule.runOnIdle {
+            source.entries = source.entries.filterNot { it.pkg == "gamma" }
+            source.names.remove("gamma")
+            source.image = null
+            state.invalidate("gamma")
+        }
+        rule.onNodeWithTag("set_left_label", useUnmergedTree = true).assertTextEquals("gamma")
+        rule.onNodeWithTag("set_ratio_5:5").assertIsSelected()
+        rule.onNodeWithTag("set_save").assertIsEnabled()
+        click("set_left_app")
+        rule.onNodeWithTag("set_pick_gamma").assertDoesNotExist()
+        assertEquals(3, source.lists)
+        assertEquals(listOf(a, b), sets.value)
+    }
+
     private fun host(route: SettingsRoute = SettingsRoute.Sets, scale: Float = 1f,
         labels: (String) -> String = { if (it == "alpha") "アルファ" else "ベータ" },
         icons: (String) -> ImageBitmap? = { null },
