@@ -7,10 +7,10 @@ import com.gt8d.launcher.selfcare.DiagCapture
 import com.gt8d.launcher.time.Cancellable
 import com.gt8d.launcher.time.Scheduler
 
-/** NotRun は「何も動かさなかった」= 次の方式(Vendor)へ回してよい。Fail(期限切れを含む)は回さない(分割の二重実行を防ぐ)。 */
-enum class DirectOutcome { Ok, Fail, NotRun }
+/** NotRun だけ Vendor に回せる。Uncertain は S の解除・起動指示後で、画面遷移が続く可能性がある。 */
+enum class DirectOutcome { Ok, Fail, NotRun, Uncertain }
 
-/** 直接分割を R → S の順に試す。not_run のときだけ次へ進み、fail と期限切れでは止まる。 */
+/** 直接分割を R → S の順に試す。R の not_run では S に進み、fail と期限切れでは止まる。 */
 class DirectSplitRunner(
     private val client: DirectSplitClient,
     private val scheduler: Scheduler,
@@ -20,6 +20,12 @@ class DirectSplitRunner(
 ) {
     companion object {
         const val LATE_RESULT_WINDOW_MS = DirectSplitScript.RECENTS_DEADLINE_MS + DirectSplitScript.SWAP_DEADLINE_MS
+
+        // シェルの not_run のうち、既に exitSplitScreen または am start を呼んだもの。
+        private val SWAP_STARTED_REASONS = setOf(
+            "exit_not_idle", "split_still_active", "start_right", "start_left",
+            "targets_not_fullscreen", "idle_timeout_before_split", "task_unknown_to_shell",
+        )
     }
 
     // SystemUI を落とした方式は、プロセスが生きている間は使わない(保存しない)
@@ -65,7 +71,10 @@ class DirectSplitRunner(
                         diag?.capture(r.reason, recoverLauncher = r.reason == "launcher_stuck")
                         finish(DirectOutcome.Fail)
                     }
-                    DirectSplitOutcome.NotRun -> next()
+                    DirectSplitOutcome.NotRun -> {
+                        if (!recents && r.reason in SWAP_STARTED_REASONS) finish(DirectOutcome.Uncertain)
+                        else next()
+                    }
                 }
             }
             pendingId = id

@@ -59,6 +59,49 @@ class DirectSplitRunnerTest {
         assertEquals(listOf(DirectOutcome.Ok), done)
     }
 
+    @Test fun onlySwapNotRunAfterCommand_isUncertainAndFinishesOnce() {
+        val reasons = listOf(
+            "exit_not_idle", "split_still_active", "start_right", "start_left",
+            "targets_not_fullscreen", "idle_timeout_before_split", "task_unknown_to_shell",
+        )
+        val runner = runner()
+        for ((index, reason) in reasons.withIndex()) {
+            val result = DirectSplitResult(DirectSplitOutcome.NotRun, reason, 0)
+            runner.run("com.a", "com.b", SplitRatio.R5_5) { done.add(it) }
+            assertTrue(isRecents(client.scripts.last()))
+            // 同じ理由でも R の not_run は従来どおり S に進む。
+            assertTrue(DirectSplitPending.deliver(client.lastId(), result))
+            assertEquals(index, done.size)
+            assertTrue(client.scripts.last().contains("switchSplitPosition"))
+            assertTrue(DirectSplitPending.deliver(client.lastId(), result))
+            assertEquals(reason, DirectOutcome.Uncertain, done.last())
+            assertEquals(false, DirectSplitPending.deliver(client.lastId(), result))
+            sched.advanceBy(60_000)
+            assertEquals(index + 1, done.size)
+            assertEquals(2 * (index + 1), client.scripts.size)
+            assertTrue(diagClient.scripts.isEmpty())
+        }
+    }
+
+    @Test fun swapWithoutExitTask_keepsNotRunButStartCommandIsUncertain() {
+        installed = emptySet()
+        for (reason in listOf("exit_not_idle_no_task", "split_still_active_no_task", "start_right")) {
+            start()
+            assertTrue(client.scripts.last().contains("switchSplitPosition"))
+            assertTrue(DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.NotRun, reason, 0)))
+        }
+        assertEquals(listOf(DirectOutcome.NotRun, DirectOutcome.NotRun, DirectOutcome.Uncertain), done)
+        assertEquals(3, client.scripts.size)
+    }
+
+    @Test fun swapFailWithSameReason_staysConfirmedFailure() {
+        installed = emptySet()
+        start()
+        assertTrue(DirectSplitPending.deliver(client.lastId(), DirectSplitResult(DirectSplitOutcome.Fail, "start_left", 0)))
+        assertEquals(listOf(DirectOutcome.Fail), done)
+        assertEquals(1, diagClient.scripts.size)
+    }
+
     @Test fun fail_never_starts_another_method() {
         start()
         reply(DirectSplitOutcome.Fail)

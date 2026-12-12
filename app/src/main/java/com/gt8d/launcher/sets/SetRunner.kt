@@ -158,6 +158,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     private var hasProgress: ((Set<String>) -> Boolean)? = null
     private var startLateRedirect: ((Long) -> Unit)? = null
     private var openingForBoot = false // 完了直後にも起動の期限が来るので、次の操作か取消まで起動元を保つ
+    private var bootSwapUncertain = false
     private var monitoringAvailable: Boolean = true
     private var expectedDelayMs: Long = WarmTracker.COLD_MS
     private val activeTimers = mutableListOf<Cancellable>()
@@ -365,7 +366,7 @@ class SetRunner(private val d: SetRunnerDeps) {
 
     fun abortBootToHome(timedOut: Boolean = false) {
         if (operationGeneration != 0L && !openingForBoot) return
-        if (timedOut && directOpId == operationGeneration) return
+        if (timedOut && (directOpId == operationGeneration || bootSwapUncertain)) return
         if (timedOut) requestRewarmOnTimeout()
         if (_opening.value != null && d.curtain.isShowing) {
             cancelOpening()
@@ -526,6 +527,7 @@ class SetRunner(private val d: SetRunnerDeps) {
 
     private fun openSet(set: ScreenSet, target: CurtainTarget, useCurtain: Boolean, registeredSet: Boolean = false) {
         homeNoted = false
+        bootSwapUncertain = false
         panelSessionReady = false
         onSetEnded("open ${set.id}")
         val forLink = linkFallback != null
@@ -772,6 +774,14 @@ class SetRunner(private val d: SetRunnerDeps) {
                                 DirectOutcome.Ok -> onOk()
                                 DirectOutcome.Fail -> onFail()
                                 DirectOutcome.NotRun -> startVendor()
+                                DirectOutcome.Uncertain -> {
+                                    if (failureAfterHomeStaysHome()) return@run
+                                    // 自動オープンの期限が後から来ても、明示取消以外でホームへ戻さない。
+                                    bootSwapUncertain = forBoot
+                                    d.messenger.show(Notice.SplitFailed(appLabel(appPkg)))
+                                    // Direct は起動時も幕あり。待機解除・リンク・次の要求は onCurtainHidden に任せる。
+                                    d.curtain.fail()
+                                }
                             }
                         }
                         activeTimers.add(handle)

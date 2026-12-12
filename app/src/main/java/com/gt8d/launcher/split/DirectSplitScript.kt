@@ -186,9 +186,15 @@ getlock || { rep fail busy 0; exit 0; }
 if ws | grep -q "isSplitActive=true"; then
   ex_t=§(am stack list | grep -E "taskId=[0-9]+" | grep -v "{FULL}" | grep -v "\[0,0\]\[0,0\]" | sed -E 's/.*taskId=([0-9]+).*/\1/' | head -1)
   [ -n "§ex_t" ] && ws splitscreen exitSplitScreen §ex_t >/dev/null 2>&1
-  waitidle || { rep not_run exit_not_idle 0; exit 0; }
+  waitidle || {
+    if [ -n "§ex_t" ]; then rep not_run exit_not_idle 0; else rep not_run exit_not_idle_no_task 0; fi
+    exit 0
+  }
   sleep 0.5
-  ws | grep -q "isSplitActive=true" && { rep not_run split_still_active 0; exit 0; }
+  ws | grep -q "isSplitActive=true" && {
+    if [ -n "§ex_t" ]; then rep not_run split_still_active 0; else rep not_run split_still_active_no_task 0; fi
+    exit 0
+  }
 fi
 setprop persist.splitscreen.percent "{RVP}"
 out=§(am start -n {RC} 2>&1); case "§out" in *Error*|*Exception*) rep not_run start_right 0; exit 0;; esac

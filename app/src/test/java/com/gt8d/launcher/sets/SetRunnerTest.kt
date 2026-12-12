@@ -2695,6 +2695,165 @@ class SetRunnerTest {
     private fun TestEnv.reply(outcome: DirectSplitOutcome) =
         DirectSplitPending.deliver(directClient.lastId(), DirectSplitResult(outcome, "x", 960))
 
+    private fun TestEnv.notRun(reason: String, id: String = directClient.lastId()) =
+        DirectSplitPending.deliver(id, DirectSplitResult(DirectSplitOutcome.NotRun, reason, 0))
+
+    private fun TestEnv.advanceToSwap() {
+        assertTrue(notRun("idle_timeout_start"))
+        assertEquals(2, directClient.scripts.size)
+        assertTrue(directClient.scripts.last().contains("switchSplitPosition"))
+    }
+
+    @Test fun swapUncertain_closesImmediatelyWithoutRetryPlaybackOrFailureCountChange() {
+        for (reason in listOf(
+            "exit_not_idle", "split_still_active", "start_right", "start_left",
+            "targets_not_fullscreen", "idle_timeout_before_split", "task_unknown_to_shell",
+        )) {
+            val e = playingPipEnv(direct = true)
+            e.stockState.warmedBootId = null
+            e.selector.onFailure(FailReason.Exception, countable = true)
+            val before = e.selector.state
+            e.runner.open(1)
+            e.clearPip()
+            e.advanceToSwap()
+            assertTrue(e.notRun(reason))
+            assertFalse(reason, e.curtain.isShowing)
+            assertNull(e.runner.opening.value)
+            assertEquals(listOf(HideReason.Failed), e.curtainView.hiddenReasons)
+            assertFalse(e.reply(DirectSplitOutcome.Ok))
+            e.scheduler.advanceBy(60_000)
+            assertEquals(2, e.directClient.scripts.size)
+            assertTrue(e.vendor.calls.isEmpty())
+            assertTrue(e.appPair.calls.isEmpty())
+            assertEquals(0, e.stockStarts)
+            assertTrue(e.events.queries.isEmpty())
+            assertTrue(e.apps.startAppCalls.isEmpty())
+            assertTrue(e.apps.redirectCalls.isEmpty())
+            assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
+            assertEquals(listOf(Notice.SplitFailed("youtube")), e.messenger.notices)
+            assertEquals(before, e.selector.state)
+            assertTrue(e.diagClient.scripts.isEmpty())
+            assertEquals(0, e.startHomeCount)
+            assertEquals(0, e.runner.readyCount)
+            assertNull(e.runner.lastReadyAtMs)
+            assertEquals(1, e.lastIndex.lastSetIndex)
+        }
+    }
+
+    @Test fun swapSkippedExit_canStillUseVendorOnce() {
+        for (reason in listOf("exit_not_idle_no_task", "split_still_active_no_task")) {
+            val e = directEnv(false)
+            e.runner.open(2)
+            e.advanceToSwap()
+            assertTrue(e.notRun(reason))
+            assertEquals(listOf(SplitCall("youtube", "applemusic", SplitRatio.R6_4)), e.vendor.calls)
+            finishApps(e)
+            assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+            assertTrue(e.messenger.notices.isEmpty())
+        }
+    }
+
+    @Test fun swapUncertain_linkFallsBackOnlyOnceUnlessCancelledOrHomeVisibleAfterIntent() {
+        for (action in listOf("none", "cancel", "home", "next")) {
+            val e = directEnv(action == "home")
+            var ready = 0
+            var fallback = 0
+            assertTrue(e.runner.openForLink("youtube", "maps", { ready++ }, { fallback++ }))
+            e.advanceToSwap()
+            val id = e.directClient.lastId()
+            when (action) {
+                "cancel" -> e.runner.cancelOpening()
+                "home" -> e.runner.onHomeIntent()
+                "next" -> e.runner.open(2)
+            }
+            assertTrue(e.notRun("start_left", id))
+            assertFalse(e.notRun("start_left", id))
+            if (action == "next") {
+                assertEquals(2, e.runner.currentIndex)
+                assertTrue(e.reply(DirectSplitOutcome.Ok))
+            }
+            e.scheduler.advanceBy(60_000)
+            assertEquals(0, ready)
+            assertEquals(action, if (action == "none") 1 else 0, fallback)
+            val cancelled = action == "cancel" || action == "home"
+            assertEquals(if (cancelled) HideReason.Cancelled else HideReason.Failed, e.curtainView.hiddenReasons.first())
+            assertEquals(if (cancelled) 0 else 1, e.messenger.splitUnavailableCount)
+            assertTrue(e.apps.startAppCalls.isEmpty())
+            assertTrue(e.vendor.calls.isEmpty())
+            assertEquals(0, e.selector.state.consecutiveFailures)
+            assertNull(e.runner.opening.value)
+        }
+    }
+
+    @Test fun swapUncertain_pendingSetOrHomeRunsOnceAndOldResultCannotAffectIt() {
+        for (next in listOf(3, SetNavigator.HOME)) {
+            val e = directEnv(false)
+            e.runner.open(2)
+            e.advanceToSwap()
+            val id = e.directClient.lastId()
+            e.runner.open(next)
+            assertEquals(2, e.directClient.scripts.size)
+            assertTrue(e.notRun("exit_not_idle", id))
+            assertEquals(next, e.runner.currentIndex)
+            assertFalse(late(e, id))
+            if (next == 3) {
+                assertEquals("youtube" to "maps", e.runner.lastOpenedPair)
+                assertTrue(e.curtain.isShowing)
+                assertTrue(e.reply(DirectSplitOutcome.Ok))
+            }
+            e.scheduler.advanceBy(60_000)
+            assertEquals(if (next == 3) 3 else 2, e.directClient.scripts.size)
+            assertEquals(if (next == 3) 0 else 1, e.startHomeCount)
+            assertEquals(listOf(HideReason.Failed, HideReason.Ready), e.curtainView.hiddenReasons)
+            assertTrue(e.vendor.calls.isEmpty())
+            assertTrue(e.apps.startAppCalls.isEmpty())
+        }
+    }
+
+    @Test fun swapCancelled_lateUncertainOnlyGuardsHomeUntilNextOperation() {
+        for (newSet in listOf(false, true)) {
+            val e = directEnv(false)
+            e.runner.open(2)
+            e.advanceToSwap()
+            val id = e.directClient.lastId()
+            e.runner.next()
+            e.runner.cancelOpening()
+            assertEquals(1, e.startHomeCount)
+            assertEquals(2, e.directClient.scripts.size)
+            if (newSet) e.runner.open(1)
+            assertTrue(e.notRun("task_unknown_to_shell", id))
+            assertFalse(late(e, id))
+            assertEquals(if (newSet) 1 else 2, e.startHomeCount)
+            assertEquals(listOf(HideReason.Cancelled), e.curtainView.hiddenReasons)
+            if (newSet) assertTrue(e.reply(DirectSplitOutcome.Ok))
+            assertTrue(e.messenger.notices.isEmpty())
+            assertTrue(e.apps.startAppCalls.isEmpty())
+            assertTrue(e.vendor.calls.isEmpty())
+            assertEquals(0, e.selector.state.consecutiveFailures)
+        }
+    }
+
+    @Test fun swapUncertain_bootTimeoutBeforeOrAfterResultDoesNotForceHome() {
+        for (timeoutFirst in listOf(false, true)) {
+            val e = directEnv(false)
+            e.runner.openForBoot(2)
+            e.advanceToSwap()
+            if (timeoutFirst) {
+                e.scheduler.advanceBy(14_000)
+                e.runner.abortBootToHome(timedOut = true)
+                assertTrue(e.curtain.isShowing)
+            }
+            assertTrue(e.notRun("idle_timeout_before_split"))
+            if (!timeoutFirst) e.runner.abortBootToHome(timedOut = true)
+            assertEquals(0, e.startHomeCount)
+            assertEquals(2, e.lastIndex.lastSetIndex)
+            assertNull(e.runner.opening.value)
+            assertEquals(listOf(HideReason.Failed), e.curtainView.hiddenReasons)
+            e.runner.abortBootToHome(timedOut = false)
+            assertEquals(1, e.startHomeCount)
+        }
+    }
+
     @Test fun direct_resultWithoutMonitoring_skipsHistoryEvenAfterThirteenSeconds() {
         for (outcome in listOf(DirectSplitOutcome.Ok, DirectSplitOutcome.Fail)) {
             val e = directEnv(false)

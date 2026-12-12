@@ -77,6 +77,30 @@ class DirectSplitScriptTest {
         assertEquals(1, count(s, "ws splitscreen switchSplitPosition"))
     }
 
+    @Test fun swap_distinguishesSkippedExitAndKeepsNotRunReasonsAfterCommands() {
+        val s = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
+        val exit = "[ -n \"\$ex_t\" ] && ws splitscreen exitSplitScreen \$ex_t >/dev/null 2>&1"
+        assertEquals(1, count(s, "exitSplitScreen"))
+        assertTrue(s.contains(exit))
+        val checks = s.substringAfter(exit).substringBefore("\nfi")
+        assertTrue(checks.contains("waitidle || {"))
+        assertTrue(checks.contains("sleep 0.5\n  ws | grep -q \"isSplitActive=true\" && {"))
+        for (reason in listOf("exit_not_idle", "split_still_active")) {
+            assertTrue(checks.contains(
+                "if [ -n \"\$ex_t\" ]; then rep not_run $reason 0; else rep not_run ${reason}_no_task 0; fi\n    exit 0",
+            ))
+        }
+        val starts = s.substringAfter(checks).substringBefore("moveToSideStage")
+        for ((component, reason) in listOf(r to "start_right", l to "start_left")) {
+            assertTrue(starts.lineSequence().single { it.contains("am start -n $component ") }
+                .contains("rep not_run $reason 0; exit 0"))
+        }
+        val afterStarts = starts.substringAfter("rep not_run start_left 0")
+        for (reason in listOf("targets_not_fullscreen", "idle_timeout_before_split", "task_unknown_to_shell")) {
+            assertTrue(afterStarts.contains("rep not_run $reason 0; exit 0"))
+        }
+    }
+
     @Test fun swap_fullscreen_snapshot_extracts_task_and_package_together_even_in_background() {
         val s = DirectSplitScript.build(l, r, SplitRatio.R4_6, "id-1")!!
         val snapshot = s.substringAfter("fl_snapshot(){").substringBefore("\n}")
