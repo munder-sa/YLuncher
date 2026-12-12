@@ -88,7 +88,7 @@ fun ListsScreen(
             .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 OneLineText("新しいパネル")
-                Text("分割時はオンでボード、オフで従来のパネルを表示します。",
+                Text("オンにすると、分割画面と横広のホーム右側にボードを表示します。オフで従来の表示に戻ります。",
                     color = Palette.Muted, fontSize = Dims.BodyText)
             }
             Switch(config.boardEnabled, onCheckedChange = null)

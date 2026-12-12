@@ -122,12 +122,17 @@ internal class BoardPanelBinding(
 }
 
 @Composable
-internal fun rememberBoardBinding(): State<BoardPanelBinding?> {
-    val partner = AppGraph.runner.panelPartner
-    val binding = remember { mutableStateOf<BoardPanelBinding?>(null) }
+internal fun rememberBoardBinding(home: Boolean = false): State<BoardPanelBinding?> {
+    val partner = if (home) null else AppGraph.runner.panelPartner
+    val binding = remember(partner) { mutableStateOf<BoardPanelBinding?>(null) }
     VisibleUiEffect(partner) {
-        val playback = MediaWatcher.boardPlayback(this, partner.value)
-        launch { partner.collect { playback.updatePartner(it) } }
+        val playback = if (partner == null) {
+            MediaWatcher.homeBoardPlayback(this)
+        } else {
+            MediaWatcher.boardPlayback(this, partner.value).also { board ->
+                launch { partner.collect { board.updatePartner(it) } }
+            }
+        }
         try {
             playback.state.collect { binding.value = BoardPanelBinding(it, playback::send) }
         } finally {
@@ -154,12 +159,18 @@ internal fun BoundMusicBoard(
     elapsedRealtime: () -> Long,
     layout: BoardLayout = BoardLayout(),
     onEdit: (Boolean) -> Unit = {},
-    playback: State<BoardPanelBinding?> = rememberBoardBinding(),
+    playback: State<BoardPanelBinding?>,
+    homeAppInfo: ((String) -> AppInfo)? = null,
 ) {
     val binding = playback.value ?: return
     val now = binding.now
     val position = rememberPanelPlaybackPosition(now, elapsedRealtime)
-    val forecast = if (layout.needsWeather) {
+    if (homeAppInfo != null && now != null) {
+        // 初期表示後に再生アプリが変わっても、親で再生位置まで購読しない。
+        val catalog = AppGraph.appCatalogState
+        LaunchedEffect(catalog, now.pkg) { catalog.request(setOf(now.pkg)) }
+    }
+    val forecast = if (homeAppInfo != null) state.weather else if (layout.needsWeather) {
         val weather = AppGraph.weather
         VisibleUiEffect(weather) { weather.whileVisible() }
         weather.state.collectAsStateWithLifecycle().value
@@ -188,6 +199,7 @@ internal fun BoundMusicBoard(
         itemKey = binding.playback.displayItemKey,
         layout = layout,
         onEdit = onEdit,
+        homeAppInfo = homeAppInfo,
         modifier = Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

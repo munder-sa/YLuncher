@@ -76,6 +76,149 @@ class BoardPlaybackTest {
         sessions.forEach { it.release() }
     }
 
+    @Test fun homeRestoresCachedPauseOnReturnAndRejectsCancelledSubscription() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val scope = CoroutineScope(coroutineContext + Job())
+        try {
+            val home = MediaWatcher.homeBoardPlayback(scope)
+            val playing = home.state.value.key!!
+            val displayed = home.state.value.displayItemKey!!
+            home.updatePartner(tver)
+            song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+            assertSame(displayed, home.state.value.displayItemKey)
+            assertFalse(home.send(playing, BoardAction.Pause))
+            val paused = home.state.value.key!!
+            scope.cancel()
+            assertFalse(home.send(paused, BoardAction.Play))
+            runCurrent()
+            assertEquals(BoardPlaybackState(), home.state.value)
+
+            val returned = MediaWatcher.homeBoardPlayback(backgroundScope)
+            assertEquals(BoardKind.Music, returned.state.value.kind)
+            assertEquals(MediaWatcher.nowPlaying.value, returned.state.value.nowPlaying)
+            assertFalse(returned.state.value.nowPlaying!!.playing)
+            assertFalse(returned.send(paused, BoardAction.Play))
+            val restored = returned.state.value.key!!
+            assertFalse(returned.send(restored, BoardAction.Pause))
+            assertTrue(returned.send(restored, BoardAction.Play))
+            song.callback.onPlaybackStateChanged(playback())
+            assertFalse(returned.send(restored, BoardAction.Play))
+            assertEquals(BoardPlaybackState(), home.state.value)
+            assertEquals(listOf("play"), song.sent)
+            assertEquals(1, song.callbacks.size)
+            assertEquals(1, song.metadataReads)
+            assertEquals(1, song.stateReads)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun homeTracksExactPickEvenWhenSamePackageSnapshotsAreEqual() = runTest {
+        val paused = playback(PlaybackState.STATE_PAUSED)
+        val first = add(apple, paused)
+        val second = add(apple)
+        val video = add(netflix, paused)
+        MediaWatcher.start(app)
+        val home = MediaWatcher.homeBoardPlayback(backgroundScope)
+        val original = home.state.value.key!!
+        video.callback.onPlaybackStateChanged(playback())
+        val split = MediaWatcher.boardPlayback(backgroundScope, netflix)
+        assertEquals(netflix, split.state.value.nowPlaying!!.pkg)
+        assertEquals(apple, home.state.value.nowPlaying!!.pkg)
+        assertSame(original, home.state.value.key)
+        assertTrue(home.send(original, BoardAction.Pause))
+
+        // 同じ曲・同じ状態でも pickSession は先頭の再生中セッションに切り替わる。
+        first.callback.onPlaybackStateChanged(playback())
+        val switched = home.state.value.key!!
+        assertNotSame(original.session, switched.session)
+        assertFalse(home.send(original, BoardAction.Seek, 100))
+        assertTrue(home.send(switched, BoardAction.Seek, 200))
+        first.callback.onPlaybackStateChanged(paused)
+        assertFalse(home.send(original, BoardAction.Pause))
+        assertFalse(home.send(switched, BoardAction.Pause))
+        second.callback.onPlaybackStateChanged(paused)
+        assertEquals(netflix, home.state.value.nowPlaying!!.pkg)
+        val movie = home.state.value.key!!
+        video.callback.onSessionDestroyed()
+        assertEquals(apple, MediaWatcher.nowPlaying.value!!.pkg)
+        assertEquals(BoardPlaybackState(), home.state.value)
+        assertFalse(home.send(movie, BoardAction.Pause))
+        assertEquals(listOf("seek:200"), first.sent)
+        assertEquals(listOf("pause"), second.sent)
+        assertTrue(video.sent.isEmpty())
+    }
+
+    @Test fun homeSwitchesToAppleVideoAndNeverRevivesAnotherPausedItem() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val home = MediaWatcher.homeBoardPlayback(backgroundScope)
+        val music = home.state.value.key!!
+        assertEquals(BoardKind.Music, home.state.value.kind)
+        song.callback.onMetadataChanged(metadata(type = 2))
+        assertEquals(BoardKind.Video, home.state.value.kind)
+        assertFalse(home.send(music, BoardAction.Seek, 100))
+        song.callback.onPlaybackStateChanged(playback(actions = PlaybackState.ACTION_SEEK_TO))
+        val pv = home.state.value.key!!
+        assertFalse(home.send(pv, BoardAction.Next))
+        assertTrue(home.send(pv, BoardAction.Seek, 42000))
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        val paused = home.state.value.key!!
+        song.callback.onMetadataChanged(metadata("456"))
+        assertEquals(BoardPlaybackState(), home.state.value)
+        song.callback.onMetadataChanged(metadata(type = 2))
+        assertEquals(BoardPlaybackState(), home.state.value)
+        assertFalse(home.send(paused, BoardAction.Play))
+        assertEquals(listOf("seek:42000"), song.sent)
+    }
+
+    @Test fun homeDisablesHeldCommandsAndExpiresMissingDataAt500ms() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val home = MediaWatcher.homeBoardPlayback(backgroundScope)
+        val original = home.state.value.key!!
+        val displayed = home.state.value.displayItemKey!!
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_BUFFERING))
+        advanceTimeBy(600)
+        assertSame(displayed, home.state.value.displayItemKey)
+        assertNull(home.state.value.key)
+        song.callback.onMetadataChanged(MediaMetadata.Builder(metadata())
+            .putLong("android.media.metadata.ADVERTISEMENT", 1).build())
+        song.callback.onPlaybackStateChanged(playback())
+        assertSame(displayed, home.state.value.displayItemKey)
+        assertTrue(home.state.value.actions.isEmpty())
+        assertFalse(home.send(original, BoardAction.Pause))
+        song.callback.onMetadataChanged(metadata())
+        val recovered = home.state.value.key!!
+        assertFalse(home.send(original, BoardAction.Seek, 100))
+        song.callback.onMetadataChanged(null)
+        advanceTimeBy(499)
+        song.callback.onPlaybackStateChanged(playback(position = 123))
+        assertSame(displayed, home.state.value.displayItemKey)
+        assertNull(home.state.value.key)
+        assertFalse(home.send(recovered, BoardAction.Seek, 100))
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(BoardPlaybackState(), home.state.value)
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED))
+        song.callback.onMetadataChanged(metadata())
+        assertEquals(BoardPlaybackState(), home.state.value)
+        for (status in listOf(PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR)) {
+            song.callback.onPlaybackStateChanged(playback())
+            val active = home.state.value.key!!
+            song.callback.onPlaybackStateChanged(playback(status))
+            assertEquals(BoardPlaybackState(), home.state.value)
+            assertFalse(home.send(active, BoardAction.Next))
+        }
+        song.callback.onPlaybackStateChanged(playback())
+        val latest = home.state.value.key!!
+        MediaWatcher.stop()
+        assertEquals(BoardPlaybackState(), home.state.value)
+        assertFalse(home.send(latest, BoardAction.Pause))
+        assertTrue(song.sent.isEmpty())
+    }
+
     @Test fun distinctHomeAndBoardTargetsAndCachedFlagsControlEverySend() = runTest {
         val song = add(apple)
         val video = add(netflix, playback(actions = 875))

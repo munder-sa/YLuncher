@@ -2,6 +2,7 @@ package com.gt8d.launcher.ui.panel
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -16,7 +17,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,6 +31,7 @@ import com.gt8d.launcher.media.lyricsQuery
 import com.gt8d.launcher.ui.home.LyricsPane
 import com.gt8d.launcher.ui.home.LyricsToggle
 import com.gt8d.launcher.ui.layout.MarqueeText
+import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.panel.MediaAction.*
 import com.gt8d.launcher.ui.theme.Dims
 import java.time.LocalDateTime
@@ -46,6 +50,7 @@ internal fun BoardPlayer(
     lyrics: LyricsState = LyricsState.Off,
     lyricsEnabled: Boolean = false,
     onEdit: () -> Unit = {},
+    homeApp: AppInfo? = null,
 ) {
     val canToggle = expanded && now.lyricsQuery != null
     val showLyrics = canToggle && lyricsEnabled &&
@@ -80,7 +85,13 @@ internal fun BoardPlayer(
         ) {
             if (!video) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BoardClock(time, Dims.MinTouch, Modifier.weight(1f), compact = true)
+                    if (homeApp == null) {
+                        BoardClock(time, Dims.MinTouch, Modifier.weight(1f), compact = true)
+                    } else {
+                        key(now.pkg) {
+                            BoardMusicApp(homeApp, Modifier.weight(1f)) { actions.onLaunch(now.pkg) }
+                        }
+                    }
                     if (!expanded) BoardEditButton(onEdit)
                     if (canToggle) {
                         val description = when {
@@ -98,12 +109,14 @@ internal fun BoardPlayer(
                     }
                 }
                 if (showLyrics) {
-                    val reserved = if (duration != null) 360.dp else 264.dp
+                    // ホームでは曲名・歌手・経過時間の文字が大きくなる分を歌詞欄から引く。
+                    val extra = if (homeApp != null) (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) else 0f
+                    val reserved = if (duration != null) 360.dp + 96.dp * extra else 264.dp + 72.dp * extra
                     LyricsPane(lyrics, now, Modifier.fillMaxWidth().height(maxOf(120.dp, height - reserved)))
                 }
             }
             Column {
-                BoardMetadata(now, video, expanded, actions.onMediaAction)
+                BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
                 if (duration != null) {
                     // 同じ曲のままでも再登録などで表示時のキーを持つ送信先が変わる。
                     // 拡大状態は親の itemKey で維持し、進行中のドラッグだけを破棄する。
@@ -123,6 +136,22 @@ internal fun BoardPlayer(
 }
 
 @Composable
+private fun BoardMusicApp(app: AppInfo, modifier: Modifier, onClick: () -> Unit) {
+    val label = app.boardLabel
+    val launch = if (app.installed) {
+        Modifier.clip(BoardShape).clickable(role = Role.Button, onClickLabel = "${label}を開く", onClick = onClick)
+    } else Modifier
+    Row(
+        modifier.heightIn(min = Dims.MinTouch).testTag("board_app").then(launch),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(BoardGap),
+    ) {
+        app.icon?.let { Image(it, null, Modifier.size(40.dp).testTag("board_app_icon")) }
+        OneLineText(label, Modifier.weight(1f).testTag("board_app_name"), fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
 internal fun BoardEditButton(onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(Dims.MinTouch).testTag("board_edit")) {
         Icon(Icons.Default.Edit, "ウィジェットを編集", Modifier.size(32.dp), tint = Color.White)
@@ -130,11 +159,14 @@ internal fun BoardEditButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun BoardMetadata(now: NowPlaying, video: Boolean, expanded: Boolean, onAction: (MediaAction) -> Unit) {
-    val app = if (video) videoAppName(now.pkg) else null
+private fun BoardMetadata(
+    now: NowPlaying, video: Boolean, expanded: Boolean, onAction: (MediaAction) -> Unit, homeApp: AppInfo?,
+) {
+    // ホームの動画は上段にアプリ名があるので、小型プレーヤーでは繰り返さない。
+    val app = if (video && homeApp == null) videoAppName(now.pkg) else null
     val title = now.title.ifBlank { app ?: if (video) "タイトル未取得" else "曲名未取得" }
     val subtitle = (app?.takeUnless { it == title } ?: now.artist)
-        ?.takeIf { it.isNotBlank() && (!video || it != title) }
+        ?.takeIf { it.isNotBlank() && (!video || (it != title && it != homeApp?.boardLabel)) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             MarqueeText(title, Modifier.fillMaxWidth(), tag = "board_title",

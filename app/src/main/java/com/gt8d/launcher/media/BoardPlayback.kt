@@ -28,6 +28,7 @@ internal class BoardPlayback(
     private val scope: CoroutineScope,
     partnerPkg: String?,
     private val cache: MediaSessionCache<MediaController>,
+    private val home: Boolean = false,
 ) {
     private val output = MutableStateFlow(BoardPlaybackState())
     val state = output.asStateFlow()
@@ -54,7 +55,7 @@ internal class BoardPlayback(
     }
 
     fun updatePartner(partnerPkg: String?) {
-        if (partnerPkg == partner || !scope.isActive) return
+        if (home || partnerPkg == partner || !scope.isActive) return
         // 初回の相手情報は遅れて届き得る。確定後の交換・失効で初回復元は終了。
         if (partner != null) allowRestore = false
         val confirmedCurrent = partner == null && partnerPkg == selection?.target?.pkg
@@ -64,10 +65,20 @@ internal class BoardPlayback(
 
     private fun refresh(partnerChanged: Boolean) {
         if (!scope.isActive) return
-        val candidates = cache.boardCandidates()
         val old = selection
-        val next = selectBoardPlayback(candidates, partner, old, partnerChanged, allowRestore)
-        if (next != null || candidates.any { it.snapshot.playing }) allowRestore = false
+        val next = if (home) {
+            cache.selectedBoardCandidate()?.let { current ->
+                // 初回の選択のみ復元し、失効後は再生が始まるまで待つ。
+                val keepPaused = allowRestore || old != null
+                allowRestore = false
+                resolveBoardPlayback(current, old, keepPaused, partnerChanged = false)
+            }
+        } else {
+            val candidates = cache.boardCandidates()
+            val selected = selectBoardPlayback(candidates, partner, old, partnerChanged, allowRestore)
+            if (selected != null || candidates.any { it.snapshot.playing }) allowRestore = false
+            selected
+        }
         selection = next
         if (next?.hold != BoardHold.Missing) {
             expiry?.cancel()
@@ -115,7 +126,7 @@ internal class BoardPlayback(
         val shown = output.value
         if (!scope.isActive || shown.key !== key || action !in shown.actions) return false
         val target = selection?.target ?: return false
-        val (controller, favorite) = cache.boardController(target) ?: return false
+        val (controller, favorite) = cache.boardController(target, requireSelected = home) ?: return false
         return try {
             val controls = controller.transportControls
             when (action) {

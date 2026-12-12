@@ -72,21 +72,29 @@ internal class MediaSessionCache<C : Any>(
     fun addBoardObserver(observer: () -> Unit) { boardObservers.add(observer) }
     fun removeBoardObserver(observer: () -> Unit) { boardObservers.remove(observer) }
 
-    fun boardCandidates(): List<BoardCandidate> = entries.mapNotNull { entry ->
-        if (!entry.active || !entry.registered) return@mapNotNull null
-        val controller = entry.controller ?: return@mapNotNull null
-        val snapshot = entry.snapshot ?: return@mapNotNull null
-        val item = entry.item ?: return@mapNotNull null
+    fun boardCandidates(): List<BoardCandidate> = entries.mapNotNull(::boardCandidate)
+
+    fun selectedBoardCandidate(): BoardCandidate? = selected?.let(::boardCandidate)
+
+    private fun boardCandidate(entry: Entry): BoardCandidate? {
+        if (!entry.active || !entry.registered) return null
+        val controller = entry.controller ?: return null
+        val snapshot = entry.snapshot ?: return null
+        val item = entry.item ?: return null
         val session = entry.sessionKey ?: access.sessionKey(controller).also { entry.sessionKey = it }
-        BoardCandidate(
+        return BoardCandidate(
             session, entry.registration, snapshot, item,
             entry.queueId, entry.state, entry.advertised, entry.actions,
         )
     }
 
-    fun boardController(target: BoardCandidate): Pair<C, PlaybackState.CustomAction?>? {
+    fun boardController(
+        target: BoardCandidate,
+        requireSelected: Boolean = false,
+    ): Pair<C, PlaybackState.CustomAction?>? {
         val entry = entries.singleOrNull {
-            it.active && it.registered && it.registration === target.registration && it.snapshot === target.snapshot
+            (!requireSelected || it === selected) && it.active && it.registered &&
+                it.registration === target.registration && it.snapshot === target.snapshot
         } ?: return null
         return (entry.controller ?: return null) to entry.favorite
     }

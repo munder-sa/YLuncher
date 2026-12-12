@@ -1,0 +1,6 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelScreen.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelBinding.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelContent.kt
+write app/src/main/java/com/gt8d/launcher/settings/ListsScreen.kt
+write gradle.properties
+create app/src/test/java/com/gt8d/launcher/ui/panel/HomeBoardBindingTest.kt

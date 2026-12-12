@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,14 +51,25 @@ internal fun EditableBoardPanel(
     board: @Composable (onEdit: (Boolean) -> Unit) -> Unit,
 ) {
     val index = state.currentSetIndex
-    var draft by rememberBoardDraft(index, state.sets.getOrNull(index - 1)?.id)
+    val draft = rememberBoardDraft(index, state.sets.getOrNull(index - 1)?.id)
+    EditableBoard(draft, layout, onSave) { edit ->
+        BoardPanelContent(state, actions, tab, onSelect, iconPage) { board(edit) }
+    }
+}
+
+@Composable
+internal fun EditableBoard(
+    draftState: MutableState<BoardDraft?>,
+    layout: BoardLayout,
+    onSave: suspend (BoardLayout) -> Unit,
+    content: @Composable (onEdit: (Boolean) -> Unit) -> Unit,
+) {
+    var draft by draftState
     val current = draft
     if (current == null) {
-        BoardPanelContent(state, actions, tab, onSelect, iconPage) {
-            board { right -> draft = BoardDraft(layout, !layout.wide && right) }
-        }
+        content { right -> draft = BoardDraft(layout, !layout.wide && right) }
     } else {
-        // 背面のドック・タブ・再生操作をタッチ対象に残さない。
+        // 分割ではドック・タブを含む全体、ホームでは右側だけを置き換える。
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             BoardEditor(current, layout, onChange = { draft = it }, onClose = { draft = null }, onSave = onSave)
         }

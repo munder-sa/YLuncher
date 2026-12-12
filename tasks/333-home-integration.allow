@@ -1,0 +1,14 @@
+write app/src/main/java/com/gt8d/launcher/media/MediaWatcher.kt
+write app/src/main/java/com/gt8d/launcher/media/MediaSessionCache.kt
+write app/src/main/java/com/gt8d/launcher/media/BoardPlayback.kt
+write app/src/main/java/com/gt8d/launcher/media/BoardPlaybackPolicy.kt
+write app/src/test/java/com/gt8d/launcher/media/BoardPlaybackTest.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/MusicBoard.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPlayer.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/HomeBoardLayoutTest.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelScreen.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelBinding.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelContent.kt
+write app/src/main/java/com/gt8d/launcher/settings/ListsScreen.kt
+write gradle.properties
+create app/src/test/java/com/gt8d/launcher/ui/panel/HomeBoardBindingTest.kt

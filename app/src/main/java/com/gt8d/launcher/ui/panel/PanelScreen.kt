@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.LauncherConfig
 import com.gt8d.launcher.config.MAX_PANEL_APPS
@@ -85,9 +86,11 @@ fun PanelScreen(
     LaunchedEffect(config.panelView, pending) {
         if (pending == config.panelView) pending = null
     }
-    val now = if (board == null) nowPlaying.collectAsStateWithLifecycle().value else null
-    val lyrics = if (board == null) AppGraph.lyrics.state.collectAsStateWithLifecycle().value else LyricsState.Off
     var showAppList by rememberSaveable { mutableStateOf(false) }
+    val homeBoard = homeWide && config.boardEnabled
+    val legacyPlayer = board == null && !homeBoard && !showAppList
+    val now = if (legacyPlayer) nowPlaying.collectAsStateWithLifecycle().value else null
+    val lyrics = if (legacyPlayer) AppGraph.lyrics.state.collectAsStateWithLifecycle().value else LyricsState.Off
     val iconPage = rememberSaveable { mutableIntStateOf(0) }
     val frequent by AppGraph.frequentApps.collectAsStateWithLifecycle()
     val settings = apps.settings
@@ -96,7 +99,7 @@ fun PanelScreen(
     }
     val view = pending ?: config.panelView
     val tab = board?.selected
-    val iconPkg = if (board == null) now?.pkg else nowPlaying.value?.pkg
+    val iconPkg = if (legacyPlayer) now?.pkg else nowPlaying.value?.pkg
     val iconPlan = remember(config, view, homeWide, iconPkg, frequent, apps.installed, settings, tab) {
         initialIconPlan(config, view, homeWide, iconPkg, frequent, apps.installed, settings?.packageName, tab)
     }
@@ -148,6 +151,12 @@ fun PanelScreen(
         }
     }
 
+    // ホームでは編集中もドックから一覧を開ける。下書きだけを一覧の背後に残す。
+    val indexFlow = AppGraph.runner.currentIndexFlow
+    val currentIndex = if (showAppList) indexFlow.value else indexFlow.collectAsStateWithLifecycle().value
+    val homeDraft = if (homeBoard) {
+        rememberBoardDraft(currentIndex, config.screenSets.getOrNull(currentIndex - 1)?.id)
+    } else null
     if (showAppList) {
         LaunchedEffect(catalog, apps.entries) { catalog.request(apps.entries.map { it.pkg }.toSet()) }
         AppListScreen(
@@ -188,7 +197,7 @@ fun PanelScreen(
         iconPlan.dockPackages.map { apps.info(it) }
     }
 
-    val positionState = if (board == null) rememberPanelPlaybackPosition(now, elapsedRealtime) else null
+    val positionState = if (legacyPlayer) rememberPanelPlaybackPosition(now, elapsedRealtime) else null
     val weather = if (board == null) {
         val weatherRepository = AppGraph.weather
         VisibleUiEffect(weatherRepository) { weatherRepository.whileVisible() }
@@ -248,10 +257,20 @@ fun PanelScreen(
         },
     )
 
-    val currentIndex by AppGraph.runner.currentIndexFlow.collectAsStateWithLifecycle()
     if (homeWide) {
-        HomeWideContent(state, actions, config, { apps.info(it) }, currentIndex,
-            onOpen = { AppGraph.runner.open(it) }, onNewSet = onNewSet, homeAppRowState = homeAppRowState)
+        val appInfo: (String) -> AppInfo = { apps.info(it) }
+        val boardContent: (@Composable () -> Unit)? = if (homeDraft == null) null else {
+            {
+                val playback = rememberBoardBinding(home = true)
+                EditableBoard(homeDraft, config.boardLayout, ::saveBoardLayout) { onEdit ->
+                    BoundMusicBoard(state, actions, elapsedRealtime, config.boardLayout, onEdit, playback,
+                        homeAppInfo = appInfo)
+                }
+            }
+        }
+        HomeWideContent(state, actions, config, appInfo, currentIndex,
+            onOpen = { AppGraph.runner.open(it) }, onNewSet = onNewSet, homeAppRowState = homeAppRowState,
+            boardContent = boardContent)
     } else {
         val panelState = state.copy(view = view,
             sets = config.screenSets, currentSetIndex = currentIndex,
@@ -265,7 +284,7 @@ fun PanelScreen(
             val playback = if (board.selected == BoardTab.Board) rememberBoardBinding() else null
             EditableBoardPanel(
                 panelState, panelActions, board.selected, board::select, iconPage, config.boardLayout,
-                onSave = { value -> AppGraph.config.update { it.copy(boardLayout = value) } },
+                onSave = ::saveBoardLayout,
             ) { onEdit ->
                 if (playback != null) {
                     BoundMusicBoard(panelState, panelActions, elapsedRealtime, config.boardLayout, onEdit, playback)
@@ -291,6 +310,10 @@ fun PanelScreen(
     }
 }
 
+private suspend fun saveBoardLayout(layout: BoardLayout) {
+    AppGraph.config.update { it.copy(boardLayout = layout) }
+}
+
 internal val LocalClockCompositionObserver = androidx.compose.runtime.staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
@@ -303,6 +326,7 @@ internal fun HomeWideContent(
     onOpen: (Int) -> Unit,
     onNewSet: () -> Unit,
     homeAppRowState: LazyListState = rememberLazyListState(),
+    boardContent: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val playerWidth = PanelLayout.homePlayerWidthDp(maxWidth.value)
@@ -323,9 +347,14 @@ internal fun HomeWideContent(
                         Modifier.fillMaxWidth(), state = homeAppRowState)
                 }
             }
-            HomeMiniPlayer(state.now, state.idleApp, state.position, appInfo, actions.onMediaAction,
-                actions.onSeek, actions.onLaunch, Modifier.width(playerWidth.dp).fillMaxHeight(),
-                lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled, onToggleLyrics = actions.onToggleLyrics)
+            val player = Modifier.width(playerWidth.dp).fillMaxHeight()
+            if (boardContent != null) {
+                Box(player.testTag("home_player")) { boardContent() }
+            } else {
+                HomeMiniPlayer(state.now, state.idleApp, state.position, appInfo, actions.onMediaAction,
+                    actions.onSeek, actions.onLaunch, player, lyrics = state.lyrics,
+                    lyricsEnabled = state.lyricsEnabled, onToggleLyrics = actions.onToggleLyrics)
+            }
             Dock(state.dockStatus, state.dockApps, state.showCar, showHome = false, actions.onHome,
                 actions.onCar, actions.onAppList, actions.onAppListLongPress, actions.onLaunch,
                 state.settingsApp, actions.onSettings)

@@ -114,6 +114,10 @@ object MediaWatcher {
     internal fun boardPlayback(scope: CoroutineScope, partnerPkg: String?): BoardPlayback =
         BoardPlayback(scope, partnerPkg, cache)
 
+    /** ホーム表示中だけ、既存の pickSession の選択に追従する。 */
+    internal fun homeBoardPlayback(scope: CoroutineScope): BoardPlayback =
+        BoardPlayback(scope, partnerPkg = null, cache = cache, home = true)
+
     fun start(context: Context) {
         stop()
         val ctx = context.applicationContext

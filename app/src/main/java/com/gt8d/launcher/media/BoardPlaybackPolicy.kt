@@ -91,6 +91,16 @@ internal fun selectBoardPlayback(
     val continuing = previous != null && previous.target.sameSession(current)
     val keepPaused = (!continuing || (previous.keepPaused && !partnerChanged)) &&
         (partnerPkg != "jp.hamitv.hamiand1" || partnerPkg == current.pkg)
+    return resolveBoardPlayback(current, previous, keepPaused, partnerChanged)
+}
+
+/** 選択経路によらず、同じセッションだけを保留し、一時停止中の別項目には移らない。 */
+internal fun resolveBoardPlayback(
+    current: BoardCandidate,
+    previous: BoardSelection?,
+    keepPaused: Boolean,
+    partnerChanged: Boolean,
+): BoardSelection? {
     if (current.snapshot.paused && !keepPaused) return null
     val hold = when {
         current.state == PlaybackState.STATE_STOPPED || current.state == PlaybackState.STATE_ERROR -> return null
@@ -101,9 +111,9 @@ internal fun selectBoardPlayback(
         else -> return null
     }
     if (hold != null) {
-        if (!continuing || partnerChanged) return null
+        if (previous == null || !previous.target.sameSession(current) || partnerChanged) return null
         return previous.copy(keepPaused = keepPaused, hold = hold)
     }
-    if (current.snapshot.paused && last != null && !last.sameItem(current)) return null
+    if (current.snapshot.paused && previous != null && !previous.target.sameItem(current)) return null
     return BoardSelection(current, keepPaused)
 }
