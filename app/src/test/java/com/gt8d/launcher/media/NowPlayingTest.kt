@@ -5,6 +5,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NowPlayingTest {
+    @Test fun appleItemTypeDoesNotChangeLyricsOrHomeSelection() {
+        val pkg = "com.apple.android.music"
+        val ids = LyricsMetadataProbe.readValues { "123" }
+        val song = snapshot(pkg = pkg, playing = true).copy(lyricsIdentity = lyricsIdentity(pkg, ids))
+        val pv = song.copy(lyricsIdentity = lyricsIdentity(pkg, ids.copy(appleItemType = 2L)))
+        assertEquals("123", pv.toNowPlaying().lyricsRequest!!.identity.appleMusicId)
+        assertEquals(song.toNowPlaying(), pv.toNowPlaying())
+        val other = snapshot(pkg = "other", playing = true)
+        assertEquals(other, pickSession(listOf(pv, other), "other"))
+    }
+
     @Test fun identitySurvivesSnapshotMapping() {
         val identity = com.gt8d.launcher.media.lyrics.LyricsIdentity(appleMusicId = "123")
         val now = snapshot().copy(lyricsIdentity = identity).toNowPlaying()

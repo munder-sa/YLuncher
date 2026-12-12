@@ -33,6 +33,34 @@ class MediaWatcherTest {
     private val apple = "com.apple.android.music"
     private val favorite = "com.apple.android.music.playback.action.FAVORITE"
 
+    @Test fun boardUsesLatestRegisteredEntryWithoutChangingHomeOrReadingControllers() {
+        val first = Controller(apple, metadata("Song", "123"), state())
+        val second = Controller("com.netflix.mediaclient", metadata("Episode"), state())
+        val h = Harness()
+        h.cache.replaceControllers(listOf(first, second))
+        val old = h.cache.boardCandidates().last()
+        val callback = second.callback
+        assertSame(first, h.cache.selectedController)
+        assertSame(second, h.cache.boardController(old)!!.first)
+        callback.onPlaybackStateChanged(state(position = 5000))
+        assertNull(h.cache.boardController(old))
+        val changed = h.cache.boardCandidates().last()
+        assertEquals(5000L, changed.snapshot.positionMs)
+        assertSame(second, h.cache.boardController(changed)!!.first)
+        assertEquals(1, second.metadataReads)
+        assertEquals(1, second.stateReads)
+        h.cache.replaceControllers(listOf(first, second))
+        assertNull(h.cache.boardController(changed))
+        callback.onSessionDestroyed()
+        assertEquals(2, h.cache.boardCandidates().size)
+        assertSame(first, h.cache.selectedController)
+        assertEquals("123", h.now!!.lyricsIdentity.appleMusicId)
+        second.callback.onSessionDestroyed()
+        assertEquals(apple, h.cache.boardCandidates().single().pkg)
+        h.cache.clear()
+        assertTrue(h.cache.boardCandidates().isEmpty())
+    }
+
     @Test fun validatedNetworkTrackerRetriesOnAvailableAndValidatedRisingEdgeOnly() {
         var retries = 0
         val tracker = ValidatedNetworkTracker<String> { retries++ }
@@ -646,13 +674,14 @@ class MediaWatcherTest {
     /** The session/controller construction is real; these shadows model remote callbacks and IPC. */
     @Implements(MediaController::class)
     class ControllerShadow {
+        var pkg: String = ApplicationProvider.getApplicationContext<Application>().packageName
         var metadataValue: MediaMetadata? = null
         var state: PlaybackState? = null
         var metadataReads = 0
         var stateReads = 0
         val callbacks = mutableListOf<MediaController.Callback>()
         val controls: MediaController.TransportControls = Shadow.newInstanceOf(MediaController.TransportControls::class.java)
-        @Implementation fun getPackageName(): String = ApplicationProvider.getApplicationContext<Application>().packageName
+        @Implementation fun getPackageName(): String = pkg
         @Implementation fun getMetadata(): MediaMetadata? { metadataReads++; return metadataValue }
         @Implementation fun getPlaybackState(): PlaybackState? { stateReads++; return state }
         @Implementation fun getTransportControls() = controls
@@ -665,6 +694,7 @@ class MediaWatcherTest {
         val actions = mutableListOf<String>()
         @Implementation fun play() { actions += "play" }
         @Implementation fun pause() { actions += "pause" }
+        @Implementation fun stop() { actions += "stop" }
         @Implementation fun skipToNext() { actions += "next" }
         @Implementation fun skipToPrevious() { actions += "previous" }
         @Implementation fun seekTo(position: Long) { actions += "seek:$position" }

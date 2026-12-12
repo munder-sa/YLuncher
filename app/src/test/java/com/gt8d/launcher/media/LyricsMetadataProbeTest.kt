@@ -14,6 +14,39 @@ import org.robolectric.annotation.Config
 class LyricsMetadataProbeTest {
     private val standard = MediaMetadata.METADATA_KEY_MEDIA_ID
     private val apple = "com.apple.android.music.playback.metadata.METADATA_KEY_MEDIA_ID"
+    private val itemType = "com.apple.android.music.playback.metadata.MEDIA_ITEM_TYPE"
+
+    @Test fun privateLongIsReadOnlyForAppleAndCannotBreakIds() {
+        val keys = mutableListOf<String>()
+        val other = LyricsMetadataProbe.readValues("com.spotify.music") { key ->
+            keys += key
+            2L
+        }
+        assertNull(other.appleItemType)
+        assertEquals(listOf(standard, apple), keys)
+        val pkg = "com.apple.android.music"
+        val failed = LyricsMetadataProbe.readValues(pkg) { key ->
+            if (key == itemType) error("bad type")
+            "123"
+        }
+        assertEquals("123", lyricsIdentity(pkg, failed).appleMusicId)
+        assertNull(failed.appleItemType)
+        for (raw in listOf(2L, 1L, 99L, "2", 2, null)) {
+            val data = metadata(Bundle().apply {
+                putString(standard, "123")
+                putString(apple, "123")
+                when (raw) {
+                    is Long -> putLong(itemType, raw)
+                    is String -> putString(itemType, raw)
+                    is Int -> putInt(itemType, raw)
+                }
+            })
+            assertNull(LyricsMetadataProbe.read(data).appleItemType)
+            val result = LyricsMetadataProbe.read(data, pkg)
+            assertEquals(raw as? Long, result.appleItemType)
+            assertEquals("123", lyricsIdentity(pkg, result).appleMusicId)
+        }
+    }
 
     @Test fun readsOnlyTwoAllowedKeys() {
         val keys = mutableListOf<String>()

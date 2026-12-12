@@ -17,8 +17,9 @@ internal class MediaSessionCache<C : Any>(
     // Preserve existing MediaSessionCache(access) { ... } call sites.
     constructor(access: Access<C>, onChanged: (NowPlaying?) -> Unit) : this(access, onChanged, null)
 
-    internal interface Access<C> {
+    internal interface Access<C : Any> {
         fun packageName(controller: C): String
+        fun sessionKey(controller: C): Any = controller
         fun metadata(controller: C): MediaMetadata?
         fun playbackState(controller: C): PlaybackState?
         fun appLabel(pkg: String): String
@@ -29,6 +30,14 @@ internal class MediaSessionCache<C : Any>(
     private inner class Entry(controller: C) {
         var controller: C? = controller
         val pkg = access.packageName(controller)
+        val registration = Any()
+        var sessionKey: Any? = null
+        var item: BoardItem? = null
+        var advertised = false
+        var state: Int? = null
+        var actions = 0L
+        var queueId = -1L
+        var favorite: PlaybackState.CustomAction? = null
         var active = true
         var registered = false
         var snapshot: SessionSnapshot? = null
@@ -40,7 +49,7 @@ internal class MediaSessionCache<C : Any>(
         var fallbackCancel: ArtworkFallback.Cancel? = null
         val callback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) {
-                update(this@Entry) { it.withPlaybackState(state) }
+                update(this@Entry) { it.withPlaybackState(this@Entry, state) }
             }
 
             override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -58,6 +67,30 @@ internal class MediaSessionCache<C : Any>(
     }
 
     private val entries = mutableListOf<Entry>()
+    private val boardObservers = mutableSetOf<() -> Unit>()
+
+    fun addBoardObserver(observer: () -> Unit) { boardObservers.add(observer) }
+    fun removeBoardObserver(observer: () -> Unit) { boardObservers.remove(observer) }
+
+    fun boardCandidates(): List<BoardCandidate> = entries.mapNotNull { entry ->
+        if (!entry.active || !entry.registered) return@mapNotNull null
+        val controller = entry.controller ?: return@mapNotNull null
+        val snapshot = entry.snapshot ?: return@mapNotNull null
+        val item = entry.item ?: return@mapNotNull null
+        val session = entry.sessionKey ?: access.sessionKey(controller).also { entry.sessionKey = it }
+        BoardCandidate(
+            session, entry.registration, snapshot, item,
+            entry.queueId, entry.state, entry.advertised, entry.actions,
+        )
+    }
+
+    fun boardController(target: BoardCandidate): Pair<C, PlaybackState.CustomAction?>? {
+        val entry = entries.singleOrNull {
+            it.active && it.registered && it.registration === target.registration && it.snapshot === target.snapshot
+        } ?: return null
+        return (entry.controller ?: return null) to entry.favorite
+    }
+
     private val labels = mutableMapOf<String, String>()
     // Preserve the previous watcher's package preference across stop/start.
     private var lastActivePkg: String? = null
@@ -92,6 +125,7 @@ internal class MediaSessionCache<C : Any>(
 
     fun clear() {
         discardEntries()
+        boardObservers.toList().forEach { it() }
         onChanged(null)
     }
 
@@ -122,6 +156,9 @@ internal class MediaSessionCache<C : Any>(
         val controller = entry.controller
         // Queued callbacks may still own Entry: release its bitmap and controller references too.
         entry.snapshot = null
+        entry.sessionKey = null
+        entry.item = null
+        entry.favorite = null
         entry.controller = null
         entry.lastTitle = null
         entry.lastArtworkDiag = null
@@ -155,12 +192,13 @@ internal class MediaSessionCache<C : Any>(
 
     private fun readSnapshot(entry: Entry, controller: C) =
         withMetadata(entry, emptySnapshot(entry), access.metadata(controller))
-            .withPlaybackState(access.playbackState(controller))
+            .withPlaybackState(entry, access.playbackState(controller))
 
     private fun publish() {
         val picked = pickSession(entries.mapNotNull { it.snapshot }, lastActivePkg)
         selected = if (picked == null) null else entries.firstOrNull { it.snapshot === picked }
         if (picked?.playing == true) lastActivePkg = picked.pkg
+        if (boardObservers.isNotEmpty()) boardObservers.toList().forEach { it() }
         onChanged(picked?.toNowPlaying())
     }
 
@@ -210,14 +248,21 @@ internal class MediaSessionCache<C : Any>(
             entry.lastArtworkDiag = diag
             DiagLog.d("Artwork", diag)
         }
-        return snapshot.copy(
+        val ids = LyricsMetadataProbe.read(metadata, entry.pkg)
+        val updated = snapshot.copy(
             title = title,
             artist = metadata?.getText(MediaMetadata.METADATA_KEY_ARTIST)?.toString(),
             artwork = artwork(entry, metadata),
             durationMs = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L,
             album = metadata?.getText(MediaMetadata.METADATA_KEY_ALBUM)?.toString(),
-            lyricsIdentity = lyricsIdentity(entry.pkg, LyricsMetadataProbe.read(metadata)),
+            lyricsIdentity = lyricsIdentity(entry.pkg, ids),
         )
+        entry.item = BoardItem(
+            ids.standard.value, ids.apple.value, ids.appleItemType, title,
+            updated.artist, updated.album, updated.durationMs,
+        )
+        entry.advertised = metadata?.getLong("android.media.metadata.ADVERTISEMENT") == 1L
+        return updated
     }
 
     private fun clearFallback(entry: Entry) {
@@ -259,14 +304,20 @@ internal class MediaSessionCache<C : Any>(
         return entry.fallbackBitmap
     }
 
-    private fun SessionSnapshot.withPlaybackState(state: PlaybackState?) = copy(
-        positionMs = state?.position ?: 0L,
-        positionUpdatedAt = state?.lastPositionUpdateTime ?: 0L,
-        speed = state?.playbackSpeed ?: 1f,
-        playing = state?.state == PlaybackState.STATE_PLAYING,
-        paused = state?.state == PlaybackState.STATE_PAUSED,
-        hasFavoriteAction = state?.customActions?.any { it.action in FAVORITE_ACTION_IDS } == true,
-    )
+    private fun SessionSnapshot.withPlaybackState(entry: Entry, state: PlaybackState?): SessionSnapshot {
+        entry.state = state?.state
+        entry.actions = state?.actions ?: 0L
+        entry.queueId = state?.activeQueueItemId ?: -1L
+        entry.favorite = state?.customActions?.firstOrNull { it.action in FAVORITE_ACTION_IDS }
+        return copy(
+            positionMs = state?.position ?: 0L,
+            positionUpdatedAt = state?.lastPositionUpdateTime ?: 0L,
+            speed = state?.playbackSpeed ?: 1f,
+            playing = state?.state == PlaybackState.STATE_PLAYING,
+            paused = state?.state == PlaybackState.STATE_PAUSED,
+            hasFavoriteAction = entry.favorite != null,
+        )
+    }
 
     companion object {
         val FAVORITE_ACTION_IDS: Set<String> = setOf("com.apple.android.music.playback.action.FAVORITE")

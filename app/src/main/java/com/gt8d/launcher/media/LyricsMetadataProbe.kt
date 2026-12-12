@@ -3,10 +3,11 @@ package com.gt8d.launcher.media
 import android.media.MediaMetadata
 import android.os.Parcel
 
-/** 指定した2キーだけを返す。IDとして取得できるのはStringの場合だけ。ログは出さない。 */
+/** ID は String のみ。Apple Music の種別も必要な場合だけ同じ Parcel で読む。 */
 object LyricsMetadataProbe {
     private const val APPLE_MEDIA_ID =
         "com.apple.android.music.playback.metadata.METADATA_KEY_MEDIA_ID"
+    private const val APPLE_ITEM_TYPE = "com.apple.android.music.playback.metadata.MEDIA_ITEM_TYPE"
 
     data class Value(
         val value: String?,
@@ -14,9 +15,9 @@ object LyricsMetadataProbe {
         val diagnosticValue: String?,
     )
 
-    data class Result(val standard: Value, val apple: Value)
+    data class Result(val standard: Value, val apple: Value, val appleItemType: Long? = null)
 
-    fun read(metadata: MediaMetadata?): Result {
+    fun read(metadata: MediaMetadata?, pkg: String? = null): Result {
         if (metadata == null) return readValues { null }
         val parcel = Parcel.obtain()
         return try {
@@ -25,7 +26,7 @@ object LyricsMetadataProbe {
             parcel.setDataPosition(0)
             val bundle = parcel.readBundle(MediaMetadata::class.java.classLoader)
             @Suppress("DEPRECATION")
-            readValues { key -> bundle?.get(key) }
+            readValues(pkg) { key -> bundle?.get(key) }
         } catch (_: RuntimeException) {
             unreadableResult()
         } finally {
@@ -33,9 +34,16 @@ object LyricsMetadataProbe {
         }
     }
 
-    internal fun readValues(readValue: (String) -> Any?): Result = Result(
+    internal fun readValues(pkg: String? = null, readValue: (String) -> Any?): Result = Result(
         readValueSafely(MediaMetadata.METADATA_KEY_MEDIA_ID, readValue),
         readValueSafely(APPLE_MEDIA_ID, readValue),
+        if (pkg == APPLE_MUSIC_PACKAGE) {
+            try {
+                readValue(APPLE_ITEM_TYPE) as? Long
+            } catch (_: RuntimeException) {
+                null
+            }
+        } else null,
     )
 
     private fun readValueSafely(key: String, readValue: (String) -> Any?): Value = try {

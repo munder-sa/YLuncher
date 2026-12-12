@@ -100,6 +100,7 @@ object MediaWatcher {
     private val validatedNetworkTracker = ValidatedNetworkTracker<Network> { artworkLoader.onNetworkAvailable() }
     private val cache = MediaSessionCache(object : MediaSessionCache.Access<MediaController> {
         override fun packageName(controller: MediaController) = controller.packageName
+        override fun sessionKey(controller: MediaController) = controller.sessionToken
         override fun metadata(controller: MediaController) = controller.metadata
         override fun playbackState(controller: MediaController) = controller.playbackState
         override fun appLabel(pkg: String) = resolveAppLabel(pkg)
@@ -108,6 +109,10 @@ object MediaWatcher {
         override fun unregister(controller: MediaController, callback: MediaController.Callback) =
             controller.unregisterCallback(callback)
     }, onChanged = { _nowPlaying.value = it }, artworkFallback = artworkLoader)
+
+    /** 表示中だけ有効な Main スコープを渡す。相手変更は同じ購読の updatePartner へ。 */
+    internal fun boardPlayback(scope: CoroutineScope, partnerPkg: String?): BoardPlayback =
+        BoardPlayback(scope, partnerPkg, cache)
 
     fun start(context: Context) {
         stop()

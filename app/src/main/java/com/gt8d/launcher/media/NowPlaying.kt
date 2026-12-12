@@ -54,11 +54,13 @@ fun SessionSnapshot.toNowPlaying(): NowPlaying = NowPlaying(
     lyricsIdentity = lyricsIdentity,
 )
 
+internal const val APPLE_MUSIC_PACKAGE = "com.apple.android.music"
+
 internal fun lyricsIdentity(pkg: String, ids: LyricsMetadataProbe.Result): LyricsIdentity {
     val standard = ids.standard.value
     val apple = ids.apple
     val id = standard?.takeIf {
-        pkg == "com.apple.android.music" && it.isNotEmpty() &&
+        pkg == APPLE_MUSIC_PACKAGE && it.isNotEmpty() &&
             it.all { c -> c in '0'..'9' } && it.any { c -> c != '0' } &&
             (apple.type == null || apple.value == it)
     }
