@@ -12,11 +12,12 @@
 ## 今の状態(2026-12-12 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版 v3.1.2（版104、2026-12-12）**。Task 309、`d5795d8`。GT8D に導入し、セット5の分割と設定保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.2-release) を最新の正式版として公開済み。今回の依頼に残作業なし。
+- **正式版 v3.1.2（版104、2026-12-12）**。Task 309、`d5795d8`。GT8D に導入し、セット5の分割と設定保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.2-release) を最新の正式版として公開済み。
+- **3.1.3-beta1（版105、2026-12-12）**。ブランチ `refactor/settings-stability-313`、統合 `0023bea`。Task 310〜316 で[候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と追加承認された中継の再起動制限修正を実施。全5,028件成功。GT8D に導入しセット7に復帰。次はユーザーによる操作感・普段使いの確認。C1・C2 は次段階。main への取り込み・配布は未実施。
 - 前の正式版は v3.1.1（版100、2026-12-09）。Task 295〜298 の安定化。タグ `v3.1.1-release`。
 - **高速化・安定化の当初9項目を実装済み**。Task 299〜300 で優先度 A、Task 302〜305 で B、Task 306〜307 で C。Task 301 は再生中の PiP、Task 308 は未確定時の通知を追加修正。[計画](superpowers/plans/2026-12-12-speed-stability.md)と[実測・場面試験](performance/2026-12-12-speed-stability.md)を参照。
 - **v3.0.0 の記録**(Task 293 を完了。ブランチ `feat/direct-split` は main に取り込み済み)。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、指示書は `tasks/293-direct-split-integration.md`(追加1〜10)。
-- **実機の版（2026-12-12 時点）**は 3.1.2（版104、本体・中継とも配布 APK とハッシュ一致）。
+- **実機の版（2026-12-12 時点）**は 3.1.3-beta1（版105、本体・中継とも署名済み確認用 APK とハッシュ一致）。
 - **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは 2026-12-07 からルーター経由で IP が 192.168.1.13 に固定。ポートは再起動ごとに変わるので、その都度確かめる。
 - **自宅の回線**: PC のホットスポット経由では一部の宛先がつながらないことがある(2026-11-29 の天気の節)。通信の失敗は、先にスマホのテザリング(5G)で再現するか確かめる。
 
@@ -48,6 +49,23 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## Task 310〜316 リファクタリング第2弾（2026-12-12、3.1.3-beta1）
+
+- 統合後の全テストは `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/316-beta-313.md` で完了（8分23秒）。`test assembleDebug` 成功。XML 集計は本体 Debug・Release 各2,505件、中継各9件、計5,028件、失敗・エラー・スキップ0。テスト報告を `build/verification/313-beta1/test-reports-0023bea.tar.gz` に保存し、統合済みの一時 worktree と補助ブランチを整理済み。
+- A・B 全9件、パネル中継の再現試験、全テスト、実機確認をユーザーが承認。C1・C2 は対象外。各タスクは `codex-run tasks/NNN-xxx.md` で委譲。並行分は別 worktree を使用。統合 `0023bea`、`git diff --check 9a7901f HEAD` 通過。36ファイルすべてが allow 内。Gradle の引用符を外した警告は events.jsonl の実行文字列を照合した。
+- Task 310（A1・B1、`c25d636`）。設定は共有カタログから固定の設定先・候補名・必要なアイコンを取得する。初回・一覧更新・取得失敗時の書き込みを保護。`:app:testDebugUnitTest` の settings・apps 計278件中、新規の固定ヘッダーをスクロールする操作だけが失敗。表示を検証して直接押す形に直した後、委譲が再試験中に900秒で終了。司令塔が `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.settings.SettingsScreenTest.listsRoute_usesSharedCatalogWithoutRegisteringRadioObservers'` で1件成功。無線監視なし・再入場で一覧の再取得なしを確認。
+- Task 311（A2〜A4、`0d79f5f`）。表示比率と LRC 時刻を共通化、歌詞の計算14件と描画1件を分離。指定6クラス44件成功。Task 312（B2、`004a87b`）は再生位置の時計と購読元を注入。実画面の単独1件と関連3クラス一括54件成功。過去の AppNotIdleException の原因は未特定。
+- Task 313（B3〜B5、`da4282c`、`a7eb547`、`d8b0898`）。左右の帯の着脱、よく使うアプリの公開と破棄、テスト専用の同期照会を分離。Task 314 と一緒に `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :panelhost:testDebugUnitTest --tests 'com.gt8d.launcher.panelhost.PanelHostActivityTest' :app:testDebugUnitTest --tests 'com.gt8d.launcher.edge.*' --tests 'com.gt8d.launcher.apps.FrequentApps*' --tests 'com.gt8d.launcher.foreground.*' --tests 'com.gt8d.launcher.sets.*' --continue` を実施。本体359件成功、中継9件中1件失敗。
+- Task 314・315（`958f5d7`）。再生成後に10秒ちょうどで4回目を抑止できないことを再現。ユーザーの追加承認で直近の再起動時刻も保存・復元。テストの期待値を変えず中継9件すべて成功。Task 310〜312・315 の対象コマンド全文は各 .allow を参照。
+- Task 316（`958c3a9`）で両方を版105に設定。`/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。`apksigner verify --print-certs`、`aapt dump badging`、`sha256sum` で正式版と同じ証明書、版とハッシュを照合。本体 83045374…、中継 d6fa4a30…。全テスト初回は Kotlin デーモン接続待ちを jcmd で確認し、テスト開始前にクライアントだけを終了（143）。
+- GT8D は Windows 版 adb の `install -r` で本体・中継を上書き。`dumpsys package`、`pm path`、`sha256sum`、`settings get secure` で両 APK の一致とユーザー補助・通知登録を確認。ホーム、設定の「パネルとホーム」、自動ドック4件・設定固定行、停止中アプリの候補、セット7組の一覧、セット1の編集とアプリ選択を開き、保存せず戻った。uiautomator はアイドル待ちに失敗し、画面を screencap で確認。一時画像は削除した。
+- `logcat -s GT8D:D` と `am stack list` でセット1（YouTube Morphe＋パネル、16:34:15.162〜23.501）、元のセット7（YouTube Morphe＋moviLink、16:34:35.185〜38.257）の両方が Ready、左1152px、matched=true。更新前後と試験後の config.json の SHA-256 は一致。SystemUI・launcher3 の PID に変化なし、更新後の events・crash に対象 ANR とクラッシュなし。速度の比較と再起動試験は未実施。見た目と普段使いはユーザー確認待ち。
+
+## v3.1.2 後のリファクタリング調査（2026-12-12）
+
+- 依頼は候補の洗い出し。Task 309 後の main `9a7901f` で第1弾の残候補と直近の変更を照合し、候補11件に根拠・リスク・試験条件を記載した。中継の画面再生成時に再起動制限が維持されるかは未検証のため別記した。
+- `git status -sb`、`git log -3 --oneline`、`git diff d5795d8 HEAD --stat`（差分は引き継ぎのみ）、`rg`、`sed`、Python で本体・中継・テストの参照と重複を調査。文書のみのローカル作業で新規 Task・コミット・ビルド・試験・実機操作なし。GT8D は前回確認時の v3.1.2（版104）。実測値や試験ログの追加なし。
 
 ## Task 309 正式版 3.1.2（版104、2026-12-12）
 
