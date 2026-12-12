@@ -85,6 +85,8 @@ data class SetRunnerDeps(
     val pip: PipDetector = PipDetector { false },
     val direct: DirectSplitRunner? = null,
     val diag: DiagCapture? = null,
+    val pauseIfPlaying: (String) -> Boolean = { false },
+    val playPackage: (String) -> Unit = {},
 )
 
 class SetRunner(private val d: SetRunnerDeps) {
@@ -514,10 +516,17 @@ class SetRunner(private val d: SetRunnerDeps) {
 
         currentIndex = index
 
-        openSet(set, targetFor(index, cfg), useCurtain)
+        openSet(set, targetFor(index, cfg), useCurtain, registeredSet = true)
     }
 
-    private fun openSet(set: ScreenSet, target: CurtainTarget, useCurtain: Boolean) {
+    private fun pausePip(pkg: String): Boolean = try {
+        d.pauseIfPlaying(pkg)
+    } catch (e: Exception) {
+        DiagLog.d("SetRunner", "pip pause failed pkg=$pkg error=${e.javaClass.simpleName}")
+        false
+    }
+
+    private fun openSet(set: ScreenSet, target: CurtainTarget, useCurtain: Boolean, registeredSet: Boolean = false) {
         homeNoted = false
         panelSessionReady = false
         onSetEnded("open ${set.id}")
@@ -537,10 +546,10 @@ class SetRunner(private val d: SetRunnerDeps) {
         }
         val pinned = listOfNotNull(leftApp, leftRedirect?.targetPkg, rightApp, rightRedirect?.targetPkg)
             .distinct().filter(d.pip::isInPip)
-        fun launch() {
+        fun launch(pausedPip: List<String> = emptyList()) {
             waitingBeforeLaunch = null
             launchSet(set, target, useCurtain || (d.direct != null && d.selector.directUsable()),
-                forBoot = !useCurtain, forLink, leftRedirect, rightRedirect, coldMapsRedirect)
+                forBoot = !useCurtain, forLink, leftRedirect, rightRedirect, coldMapsRedirect, pausedPip)
         }
         if (pinned.isEmpty()) {
             launch()
@@ -555,10 +564,15 @@ class SetRunner(private val d: SetRunnerDeps) {
         _opening.value = Opening(
             leftRedirect?.targetPkg ?: originalLeft, rightRedirect?.targetPkg ?: originalRight, startedAt,
         )
+        val pausedPip = mutableListOf<String>()
         for (pkg in pinned) {
             if (id != operationGeneration) return
+            val paused = registeredSet && pausePip(pkg)
+            if (id != operationGeneration) return
+            if (paused) pausedPip.add(pkg)
             val sent = d.pip.expand(pkg)
-            DiagLog.d("SetRunner", "pip expand pkg=$pkg sent=$sent")
+            val playback = if (registeredSet) " paused=$paused" else ""
+            DiagLog.d("SetRunner", "pip expand pkg=$pkg sent=$sent$playback")
         }
         fun poll() {
             if (id != operationGeneration) return
@@ -574,7 +588,7 @@ class SetRunner(private val d: SetRunnerDeps) {
                 for (pkg in stillPinned) {
                     DiagLog.d("SetRunner", "pip still pinned pkg=$pkg waited=$waited")
                 }
-                if (id == operationGeneration) launch()
+                if (id == operationGeneration) launch(pausedPip)
             })
         }
         poll()
@@ -583,6 +597,7 @@ class SetRunner(private val d: SetRunnerDeps) {
     private fun launchSet(
         set: ScreenSet, target: CurtainTarget, useCurtain: Boolean, forBoot: Boolean, forLink: Boolean,
         leftRedirect: SplitRedirect?, rightRedirect: SplitRedirect?, coldMapsRedirect: SplitRedirect?,
+        pausedPip: List<String>,
     ) {
         val panelSide = set.panelSide
         val originalLeft = set.appPkgAt(Side.Left) ?: d.panelHostPkg
@@ -697,7 +712,7 @@ class SetRunner(private val d: SetRunnerDeps) {
                 }
                 if (id != operationGeneration || _opening.value == null) return
                 waitBoth(left, right, panelSide, set, set.ratio, launcher, splitStartMs,
-                    useCurtain, appPkg, redirects, coldMapsRedirect, vendor = true,
+                    useCurtain, appPkg, redirects, coldMapsRedirect, pausedPip, vendor = true,
                     initialRequest = { launcher.open(left, right, set.ratio) })
             }
             fun startVendor() {
@@ -725,7 +740,7 @@ class SetRunner(private val d: SetRunnerDeps) {
                 d.curtain.showPreparing(target, DirectSplitScript.DIRECT_CURTAIN_SAFETY_MS)
                 if (id != operationGeneration || _opening.value == null) return
                 waitBoth(left, right, panelSide, set, set.ratio, launcher, d.clock.nowMs(),
-                    useCurtain, appPkg, redirects, coldMapsRedirect,
+                    useCurtain, appPkg, redirects, coldMapsRedirect, pausedPip,
                     directStart = { onOk, onFail ->
                         directOpId = id
                         val handle = direct.run(left, right, set.ratio, onLate = { onDirectLateResult(id, it) }) { outcome ->
@@ -767,6 +782,7 @@ class SetRunner(private val d: SetRunnerDeps) {
                     originalAppPkg = appPkg,
                     redirects = redirects,
                     coldMapsRedirect = coldMapsRedirect,
+                    pausedPip = pausedPip,
                 )
             }
         }
@@ -822,6 +838,7 @@ class SetRunner(private val d: SetRunnerDeps) {
         originalAppPkg: String,
         redirects: List<SplitRedirect>,
         coldMapsRedirect: SplitRedirect?,
+        pausedPip: List<String>,
         vendor: Boolean = false,
         initialRequest: (() -> LaunchResult)? = null,
         directStart: ((onOk: () -> Unit, onFail: () -> Unit) -> Unit)? = null,
@@ -908,6 +925,17 @@ class SetRunner(private val d: SetRunnerDeps) {
             if (panelSide != null) {
                 panelSessionReady = true
                 onSetReady(set, appPkg)
+            }
+            // runPendingIfNeeded と同じく、同じ番号の再要求では切り替わらない。
+            for (pkg in pausedPip) {
+                val next = pending
+                if (next != null && next.index != currentIndex) break
+                try {
+                    d.playPackage(pkg)
+                    DiagLog.d("SetRunner", "pip resume requested pkg=$pkg")
+                } catch (e: Exception) {
+                    DiagLog.d("SetRunner", "pip resume failed pkg=$pkg error=${e.javaClass.simpleName}")
+                }
             }
             redirectWhenReady(readyAtMs, "redirect")
             if (useCurtain) d.curtain.ready() else finishWithoutCurtain()

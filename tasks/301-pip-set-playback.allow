@@ -1,0 +1,5 @@
+write app/src/main/java/com/gt8d/launcher/sets/SetRunner.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt
+write gradle.properties
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.sets.*' :app:assembleRelease :panelhost:assembleRelease

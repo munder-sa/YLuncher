@@ -58,10 +58,14 @@ class SetRunnerTest {
     private class FakePip(vararg packages: String) : PipDetector {
         val pinned = packages.toMutableSet()
         val expanded = mutableListOf<String>()
+        val actions = mutableListOf<String>()
+        var pauseIfPlaying: (String) -> Boolean = { false }
+        var playPackage: (String) -> Unit = {}
         var expandSent = true
 
         override fun isInPip(pkg: String) = pkg in pinned
         override fun expand(pkg: String): Boolean {
+            actions.add("expand $pkg")
             expanded.add(pkg)
             return expandSent
         }
@@ -74,6 +78,134 @@ class SetRunnerTest {
         assertTrue(pip.expanded.isEmpty())
         assertEquals(listOf(SplitCall("youtube", "com.gt8d.launcher.panel", SplitRatio.R6_4)), e.vendor.calls)
         assertTrue(e.curtain.isShowing)
+        resumePanelApp(e, "youtube")
+        assertTrue(pip.actions.isEmpty())
+    }
+
+    private fun playingPipEnv(direct: Boolean = false) = TestEnv(pip = FakePip("youtube")).apply {
+        directAvailable = direct
+        pip.pauseIfPlaying = { it == "youtube" }
+    }
+
+    private fun TestEnv.clearPip() {
+        pip.pinned.clear()
+        scheduler.advanceBy(100)
+    }
+
+    @Test fun pip_direct_pausesBeforeExpandAndResumesOnceOnOk() {
+        val e = playingPipEnv(direct = true)
+        e.runner.open(1)
+        assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
+        assertTrue(e.directClient.scripts.isEmpty())
+        e.clearPip()
+        assertEquals(1, e.directClient.scripts.size)
+        assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
+        assertTrue(e.reply(DirectSplitOutcome.Ok))
+        assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+        assertFalse(e.reply(DirectSplitOutcome.Ok))
+        e.scheduler.advanceBy(10_000)
+        assertEquals(listOf("pause youtube", "expand youtube", "play youtube"), e.pip.actions)
+    }
+
+    @Test fun pip_vendorBoot_resumesOnlyPlayingPackageOnceAfterBothReady() {
+        val e = playingPipEnv()
+        e.pip.pinned.add("applemusic")
+        e.runner.openForBoot(2)
+        val beforeReady = listOf("pause youtube", "expand youtube", "pause applemusic", "expand applemusic")
+        assertEquals(beforeReady, e.pip.actions)
+        e.clearPip()
+        assertEquals(1, e.vendor.calls.size)
+        assertFalse(e.curtain.isShowing)
+        e.events.events.add(ResumeEvent("youtube", e.scheduler.nowMs()))
+        e.scheduler.advanceBy(200)
+        assertEquals(beforeReady, e.pip.actions)
+        e.events.events.add(ResumeEvent("applemusic", e.scheduler.nowMs()))
+        e.scheduler.advanceBy(200)
+        assertEquals(1, e.runner.readyCount)
+        assertEquals(beforeReady + "play youtube", e.pip.actions)
+        e.scheduler.advanceBy(10_000)
+        assertEquals(beforeReady + "play youtube", e.pip.actions)
+    }
+
+    @Test fun pip_alreadyPaused_staysPausedAfterSuccessfulSplit() {
+        val e = TestEnv(pip = FakePip("youtube"))
+        e.runner.open(2)
+        e.clearPip()
+        finishApps(e)
+        assertEquals(1, e.runner.readyCount)
+        assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
+    }
+
+    @Test fun pip_linkAndPanelReopen_expandWithoutMediaOperations() {
+        for (link in listOf(true, false)) {
+            val e = playingPipEnv(direct = true)
+            if (link) assertTrue(e.runner.openForLink("youtube", "maps", {}, {}))
+            else assertTrue(e.runner.reopenWithApp("youtube", Side.Right))
+            e.clearPip()
+            assertTrue(e.reply(DirectSplitOutcome.Ok))
+            assertEquals(listOf("expand youtube"), e.pip.actions)
+        }
+    }
+
+    @Test fun pip_cancelThenNewSet_neitherLateOkNorNewSuccessResumesOldPackage() {
+        val e = playingPipEnv(direct = true)
+        e.runner.open(1)
+        e.clearPip()
+        val id = e.directClient.lastId()
+        e.runner.cancelOpening()
+        e.runner.open(2)
+        assertTrue(late(e, id))
+        assertTrue(e.reply(DirectSplitOutcome.Ok))
+        assertEquals(listOf(HideReason.Cancelled, HideReason.Ready), e.curtainView.hiddenReasons)
+        assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
+    }
+
+    @Test fun pip_pendingSetOrHome_skipsResumeWhenCurrentSplitSucceeds() {
+        for (next in listOf(2, SetNavigator.HOME)) {
+            val e = playingPipEnv(direct = true)
+            e.runner.open(1)
+            e.clearPip()
+            e.runner.open(next)
+            assertTrue(e.reply(DirectSplitOutcome.Ok))
+            assertEquals(next, e.runner.currentIndex)
+            if (next == 2) assertTrue(e.reply(DirectSplitOutcome.Ok))
+            assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
+        }
+    }
+
+    @Test fun pip_failureSingleLaunchAndTimeout_doNotResume() {
+        for (reason in listOf("failure", "single", "timeout")) {
+            val e = playingPipEnv()
+            if (reason == "failure") e.vendor.result = LaunchResult.Failed(FailReason.Exception)
+            if (reason == "single") e.apps.unresizeablePkgs.add("youtube")
+            e.runner.open(2)
+            e.clearPip()
+            val expected = when (reason) {
+                "failure" -> HideReason.Failed
+                "single" -> {
+                    e.events.events.add(ResumeEvent("youtube", e.scheduler.nowMs()))
+                    HideReason.Ready
+                }
+                else -> HideReason.Safety
+            }
+            e.scheduler.advanceBy(CurtainController.SAFETY_MS)
+            assertEquals(listOf(expected), e.curtainView.hiddenReasons)
+            assertEquals(listOf("pause youtube", "expand youtube"), e.pip.actions)
+        }
+    }
+
+    @Test fun pip_mediaExceptions_doNotBlockExpandOrCurtainCleanup() {
+        for (pauseFails in listOf(true, false)) {
+            val e = playingPipEnv()
+            if (pauseFails) e.pip.pauseIfPlaying = { error("pause") }
+            else e.pip.playPackage = { error("play") }
+            e.runner.open(2)
+            e.clearPip()
+            finishApps(e)
+            assertEquals(listOf(HideReason.Ready), e.curtainView.hiddenReasons)
+            val expected = listOf("pause youtube", "expand youtube")
+            assertEquals(if (pauseFails) expected else expected + "play youtube", e.pip.actions)
+        }
     }
 
     @Test fun pip_waitsForBothAppsAndRedirectTargetBeforeShowingCurtainAndLaunching() {
@@ -117,6 +249,7 @@ class SetRunnerTest {
 
     @Test fun pip_newSetSupersedesWait_withoutLaunchingOldSet() {
         val pip = FakePip("maps")
+        pip.pauseIfPlaying = { true }
         val e = TestEnv(pip = pip)
         e.runner.openForBoot(3)
         e.scheduler.advanceBy(50)
@@ -127,6 +260,8 @@ class SetRunnerTest {
         pip.pinned.clear()
         e.scheduler.advanceBy(1500)
         assertEquals(expected, e.vendor.calls)
+        finishApps(e)
+        assertEquals(listOf("pause maps", "expand maps"), pip.actions)
     }
 
     @Test fun pip_homeAndCancellationDiscardWait() {
@@ -476,7 +611,7 @@ class SetRunnerTest {
 
     private fun mapsEnv(
         panel: Boolean = true,
-        pip: PipDetector = FakePip(),
+        pip: FakePip = FakePip(),
         source: String = MapsFreeDrive.DRIVE_MODE_LAUNCHER,
     ) = TestEnv(pip = pip).apply {
         val partner = if (panel) Slot.Panel else Slot.App("youtube")
@@ -2463,7 +2598,7 @@ class SetRunnerTest {
         var loading: Boolean = false,
         private val scope: CoroutineScope? = null,
         private val homeVisible: () -> Boolean = { false },
-        private val pip: PipDetector = PipDetector { false },
+        val pip: FakePip = FakePip(),
         private val directScheduler: FakeScheduler? = null,
     ) {
         val ownPkg = "com.gt8d.launcher"
@@ -2522,6 +2657,14 @@ class SetRunnerTest {
                 apps = apps,
                 redirects = SplitRedirects { redirects.forPackage(it) },
                 pip = pip,
+                pauseIfPlaying = { pkg ->
+                    pip.actions.add("pause $pkg")
+                    pip.pauseIfPlaying(pkg)
+                },
+                playPackage = { pkg ->
+                    pip.actions.add("play $pkg")
+                    pip.playPackage(pkg)
+                },
                 direct = DirectSplitRunner(directClient, directScheduler ?: scheduler, { "$it/.Main" }, { true }),
                 diag = com.gt8d.launcher.selfcare.DiagCapture(diagClient, scheduler),
                 watcher = watcher,

@@ -311,6 +311,8 @@ object AppGraph {
                     app.packageManager::hasLauncherActivity,
                 ),
                 pip = AndroidPipDetector,
+                pauseIfPlaying = MediaWatcher::pauseIfPlaying,
+                playPackage = MediaWatcher::playPackage,
                 direct = DirectSplitRunner(
                     directSplitClient, scheduler,
                     launchComponent = { app.packageManager.getLaunchIntentForPackage(it)?.component?.flattenToString() },
