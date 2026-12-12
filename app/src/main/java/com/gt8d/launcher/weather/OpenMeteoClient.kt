@@ -1,6 +1,8 @@
 package com.gt8d.launcher.weather
 
 import java.io.IOException
+import java.time.LocalDateTime
+import java.time.format.DateTimeParseException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
@@ -8,6 +10,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
@@ -24,19 +28,40 @@ class OpenMeteoClient(private val baseUrl: HttpUrl = "https://api.open-meteo.com
             .addQueryParameter("latitude", roundedCoordinate(lat))
             .addQueryParameter("longitude", roundedCoordinate(lon))
             .addQueryParameter("current", "temperature_2m,relative_humidity_2m,weather_code,is_day")
+            .addQueryParameter("hourly", "temperature_2m")
+            .addQueryParameter("forecast_hours", "14")
             .addQueryParameter("timezone", "auto")
             .build()
-        val current = fetchWeatherJson(url)?.get("current") as? JsonObject
+        val response = fetchWeatherJson(url)
+        val current = response?.get("current") as? JsonObject
         fun number(key: String) = (current?.get(key) as? JsonPrimitive)?.takeUnless { it.isString }
         val isDay = number("is_day")?.intOrNull
         val icon = number("weather_code")?.intOrNull
             ?.takeIf { it !in 0..2 || isDay == 0 || isDay == 1 }
             ?.let { weatherIconFor(it, isDay == 1) }
-        return CurrentWeather(
-            icon,
-            number("temperature_2m")?.doubleOrNull?.takeIf { it.isFinite() },
-            number("relative_humidity_2m")?.intOrNull?.takeIf { it in 0..100 },
-        )
+        val temperature = current?.get("temperature_2m").temperatureC()
+        val humidity = number("relative_humidity_2m")?.intOrNull?.takeIf { it in 0..100 }
+        // WeatherRepository は全項目が欠損した CurrentWeather との一致で再試行を決める。
+        if (icon == null && temperature == null && humidity == null) return CurrentWeather(null, null, null)
+        return CurrentWeather(icon, temperature, humidity, parseHourly(response?.get("hourly")))
+    }
+
+    private fun JsonElement?.temperatureC(): Double? =
+        (this as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull?.takeIf { it.isFinite() }
+
+    private fun parseHourly(hourly: JsonElement?): List<HourlyTemperature> {
+        if (hourly !is JsonObject) return emptyList()
+        val times = hourly["time"] as? JsonArray ?: return emptyList()
+        val temperatures = hourly["temperature_2m"] as? JsonArray ?: return emptyList()
+        if (times.size != temperatures.size) return emptyList()
+        return try {
+            times.mapIndexed { index, element ->
+                if (element !is JsonPrimitive || !element.isString) return emptyList()
+                HourlyTemperature(LocalDateTime.parse(element.content), temperatures[index].temperatureC())
+            }
+        } catch (_: DateTimeParseException) {
+            emptyList()
+        }
     }
 }
 

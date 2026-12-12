@@ -1,0 +1,165 @@
+package com.gt8d.launcher.ui.panel
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gt8d.launcher.ui.theme.Palette
+import com.gt8d.launcher.weather.HourlyTemperature
+import com.gt8d.launcher.weather.RainOutlook
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+
+private const val YAHOO_CREDIT = "Web Services by Yahoo! JAPAN"
+
+@Composable
+internal fun BoardHourly(
+    time: LocalDateTime, hourly: List<HourlyTemperature>, tile: BoardTileSize, modifier: Modifier,
+) {
+    // 直近の正時も「今」なら含めない。欠測で後ろの時刻が前に詰まらないようにする。
+    val first = time.truncatedTo(ChronoUnit.HOURS).plusHours(3L - time.hour % 3)
+    val columns = if (tile.narrow) 2 else 4
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(BoardGap)) {
+        repeat(4 / columns) { row ->
+            Row(Modifier.fillMaxWidth()) {
+                repeat(columns) { column ->
+                    val index = row * columns + column
+                    val target = first.plusHours(3L * index)
+                    val degrees = boardDegrees(hourly.firstOrNull { it.time == target }?.temperatureC)
+                    val day = if (target.toLocalDate() == time.toLocalDate()) "今日" else "明日"
+                    val hour = "${target.hour}時"
+                    Column(
+                        Modifier.weight(1f).testTag("board_hour_$index").semantics(mergeDescendants = true) {
+                            contentDescription = "$day$hour、気温${degrees ?: "不明"}"
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(if (tile.narrow) 0.dp else 4.dp),
+                    ) {
+                        if (tile.narrow) {
+                            Text("$day $hour", color = BoardCaption, fontSize = 14.sp, lineHeight = 18.sp)
+                        } else {
+                            Text(day, color = BoardCaption, fontSize = 13.sp, lineHeight = 16.sp)
+                            Text(hour, color = BoardCaption, fontSize = 16.sp, lineHeight = 18.sp)
+                        }
+                        BoardNumber(degrees ?: "—", if (tile.large) 20 else 18)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun validOutlook(rain: RainOutlook): RainOutlook {
+    val minutes = when (rain) {
+        is RainOutlook.StartsIn -> rain.minutes
+        is RainOutlook.StopsIn -> rain.minutes
+        else -> null
+    }
+    if (minutes != null && (minutes !in 10..60 || minutes % 10 != 0)) return RainOutlook.Unknown
+    val values = rain.nextMmH ?: return RainOutlook.Unknown
+    if (values.size != 6 || values.any { !it.isFinite() || it < 0.0 }) return RainOutlook.Unknown
+    return rain
+}
+
+private fun rainSummary(rain: RainOutlook): String = when (rain) {
+    is RainOutlook.StartsIn -> "${rain.minutes}分後に雨"
+    is RainOutlook.StopsIn -> "あと${rain.minutes}分でやむ"
+    is RainOutlook.AllHour -> "1時間以上雨"
+    is RainOutlook.None -> "雨の予報なし"
+    RainOutlook.Unknown -> "雨予報不明"
+}
+
+@Composable
+internal fun BoardRainSummary(outlook: RainOutlook) {
+    Text(rainSummary(validOutlook(outlook)), Modifier.fillMaxWidth().testTag("board_rain"), color = BoardCaption,
+        fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+    BoardCredit(YAHOO_CREDIT)
+}
+
+@Composable
+internal fun BoardRain(outlook: RainOutlook, tile: BoardTileSize) {
+    val rain = validOutlook(outlook)
+    val wide = tile.wide
+    val small = tile.small
+    val values = rain.nextMmH
+    val peak = values?.maxOrNull()
+    // 出典・要約・目盛を配置する高さを先に確保する。
+    val reserved = when {
+        wide && !small -> 116.dp
+        wide -> 98.dp
+        small -> 76.dp
+        else -> 96.dp
+    }
+    val graphHeight = (tile.height - reserved * tile.scale).coerceIn(18.dp, 124.dp)
+    val title = when {
+        wide && !small -> 26.sp
+        wide -> 20.sp
+        small -> 17.sp
+        else -> 20.sp
+    }
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(if (small) 1.dp else 4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+            Text(rainSummary(rain), Modifier.weight(1f, fill = false).testTag("board_rain"),
+                color = Color.White, fontSize = title, lineHeight = title,
+                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            if (wide) Text("mm/h", color = BoardCaption, fontSize = 14.sp, lineHeight = 16.sp)
+        }
+        if (!wide && peak != null) {
+            Text("最大 $peak mm/h", color = BoardCaption, fontSize = 14.sp, lineHeight = 16.sp)
+        }
+        val description = values?.mapIndexed { index, amount -> "${(index + 1) * 10}分後 $amount mm/h" }
+            ?.joinToString("、") ?: "降雨強度のデータなし"
+        Column(Modifier.fillMaxWidth().testTag("board_rain_graph").semantics { contentDescription = description }) {
+            if (wide) RainLabels { index -> values?.get(index)?.toString() ?: "—" }
+            if (values == null) {
+                if (!wide) Text("—", Modifier.fillMaxWidth(), color = BoardCaption, textAlign = TextAlign.Center)
+            } else {
+                // 6本で共通の線形目盛。0は基線だけにし、正の値だけを描く。
+                val ceiling = maxOf(1.0, peak ?: 0.0)
+                val pixel = with(LocalDensity.current) { 1.toDp() }
+                Row(Modifier.fillMaxWidth().height(graphHeight)) {
+                    values.forEachIndexed { index, amount ->
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                            if (amount > 0.0) {
+                                val bar = graphHeight * (amount / ceiling).toFloat()
+                                Spacer(Modifier.fillMaxWidth(.64f).height(maxOf(pixel, bar))
+                                    .background(Color(0xFF92C7EB)).testTag("board_rain_bar_${(index + 1) * 10}"))
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
+            }
+            if (wide) RainLabels { index -> "+${(index + 1) * 10}分" }
+        }
+        BoardCredit(YAHOO_CREDIT)
+    }
+}
+
+@Composable
+private fun RainLabels(label: (Int) -> String) {
+    Row(Modifier.fillMaxWidth()) {
+        repeat(6) { index ->
+            Text(label(index), Modifier.weight(1f), color = BoardCaption, fontSize = 13.sp,
+                lineHeight = 16.sp, textAlign = TextAlign.Center)
+        }
+    }
+}

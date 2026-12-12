@@ -1,0 +1,330 @@
+package com.gt8d.launcher.ui.panel
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.gt8d.launcher.config.BoardLayout
+import com.gt8d.launcher.config.BoardTab
+import com.gt8d.launcher.config.BoardWidget
+import com.gt8d.launcher.config.ScreenSet
+import com.gt8d.launcher.config.Slot
+import com.gt8d.launcher.media.NowPlaying
+import com.gt8d.launcher.split.PanelPlacement
+import com.gt8d.launcher.ui.theme.LauncherTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.TextLayoutMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w900dp-h1000dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
+class BoardEditorTest {
+    @get:Rule(order = 0) val register = object : ExternalResource() {
+        override fun before() {
+            val app = ApplicationProvider.getApplicationContext<Application>()
+            val component = ComponentName(app, ComponentActivity::class.java)
+            shadowOf(app.packageManager).addOrUpdateActivity(ActivityInfo().apply {
+                name = component.className
+                packageName = component.packageName
+            })
+            shadowOf(app.packageManager).addIntentFilterForActivity(component,
+                IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        }
+    }
+    @get:Rule(order = 1) val rule = createComposeRule()
+
+    private val song = NowPlaying("music", "曲名", "歌手", null, 120_000L, playing = true, hasFavorite = false)
+    private var state by mutableStateOf(PanelState(
+        now = song, idleApp = null, panelApps = emptyList(), dockApps = emptyList(),
+        dockStatus = DockStatus(false, false), showCar = false, needsPermission = false,
+        placement = PanelPlacement.Right, currentSetIndex = 1,
+        sets = listOf(ScreenSet("a", Slot.App("a"), Slot.Panel), ScreenSet("b", Slot.Panel, Slot.App("b"))),
+    ))
+    private val actions = PanelActions(
+        onMediaAction = {}, onSeek = {}, onLaunch = {}, onAdd = {}, onHome = {}, onCar = {},
+        onAppList = {}, onAppListLongPress = {}, onOpenPermissions = {},
+    )
+    private var video by mutableStateOf(false)
+    private var saved by mutableStateOf(BoardLayout())
+    private val attempts = mutableListOf<BoardLayout>()
+    private lateinit var dispatcher: OnBackPressedDispatcher
+    private val restoration by lazy { StateRestorationTester(rule) }
+
+    private fun panel(width: Int = 506, height: Int = 641, scale: Float = 1f, save: suspend () -> Unit = {}) {
+        restoration.setContent {
+            dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            LauncherTheme {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(LocalDensity.current.density, scale),
+                    LocalLayoutDirection provides LayoutDirection.Rtl,
+                ) {
+                    Box(Modifier.size(width.dp, height.dp)) {
+                        EditableBoardPanel(
+                            state, actions, BoardTab.Board, {}, remember { mutableIntStateOf(0) }, saved,
+                            onSave = { value ->
+                                attempts += value
+                                save()
+                                saved = value
+                            },
+                        ) { edit ->
+                            MusicBoard(state, actions, video, BoardControls(true, true, true, true, true),
+                                state.now?.title, layout = saved, onEdit = edit)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun node(tag: String) = rule.onNodeWithTag(tag)
+    private fun bounds(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot
+    private fun click(text: String) = rule.onNodeWithText(text).performClick()
+    private fun edit() = node("board_edit").assertContentDescriptionEquals("ウィジェットを編集")
+        .assertIsDisplayed().assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp).performClick()
+    private fun update(change: () -> Unit) = rule.runOnIdle {
+        change()
+        Snapshot.sendApplyNotifications()
+    }
+    private fun back() = update { dispatcher.onBackPressed() }
+
+    @Test fun pencilFollowsPlaybackAndEditingReplacesTheWholePanelUntilCancelled() {
+        panel()
+        assertTrue(bounds("board_clock").right <= bounds("board_edit").left)
+        assertTrue(bounds("board_edit").right <= bounds("board_expand").left)
+        node("board_expand").performClick()
+        node("board_edit").assertDoesNotExist()
+        node("board_expand").performClick()
+        edit()
+        rule.onNodeWithText("ウィジェット編集").assertIsDisplayed()
+        for (tag in listOf("music_board", "board_play", "board_tabs", "dock")) {
+            node(tag).assertDoesNotExist()
+        }
+        node("board_slot_left").assertIsSelected()
+        node("board_slot_right").performClick()
+        node("board_pick_rain").performClick()
+        update {
+            state = state.copy(now = song.copy(title = "動画"))
+            video = true
+        }
+        node("board_slot_right").assertIsSelected().assertTextContains("降雨予報")
+        click("取消")
+        node("board_video").assertIsDisplayed()
+        assertTrue(bounds("board_clock").right <= bounds("board_edit").left)
+        edit()
+        node("board_slot_right").assertTextContains("カレンダー")
+        node("board_pick_empty").performClick()
+        update { state = state.copy(now = null) }
+        node("board_slot_left").assertTextContains("空き")
+        back()
+        node("board_weather").assertIsDisplayed()
+        node("dock").assertIsDisplayed()
+        node("board_tabs").assertIsDisplayed()
+        assertTrue(bounds("board_clock").right <= bounds("board_edit").left)
+        edit()
+        node("board_slot_left").assertTextContains("天気")
+        click("完了")
+        node("board_editor").assertDoesNotExist()
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun oppositeChoiceSwapsAndSwapButtonKeepsSelectionAndRestoresOriginalWithoutWriting() {
+        panel()
+        edit()
+        node("board_pick_calendar").performClick()
+        node("board_slot_left").assertIsSelected().assertTextContains("カレンダー")
+        node("board_slot_right").assertTextContains("天気")
+        rule.onNodeWithContentDescription("左右を入れ替え")
+            .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp).performClick()
+        node("board_slot_left").assertIsSelected().assertTextContains("天気")
+        node("board_slot_right").assertTextContains("カレンダー")
+        click("完了")
+        node("music_board").assertIsDisplayed()
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun modesRetainIndependentPlacementsAndSavingWideWritesBothOnce() {
+        panel()
+        edit()
+        node("board_slot_right").performClick()
+        node("board_pick_rain").performClick()
+        click("横長")
+        node("board_slot_left").assertDoesNotExist()
+        node("board_slot_right").assertDoesNotExist()
+        node("board_slot_single").assertIsSelected().assertTextContains("天気")
+        node("board_pick_calendar").performClick()
+        click("2枠")
+        node("board_slot_right").assertIsSelected().assertTextContains("降雨予報")
+        node("board_slot_left").assertTextContains("天気")
+        click("横長")
+        node("board_slot_single").assertTextContains("カレンダー")
+        assertTrue(attempts.isEmpty())
+        click("完了")
+        node("board_date").assertIsDisplayed()
+        node("board_weather").assertDoesNotExist()
+        assertEquals(listOf(BoardLayout(wide = true, right = BoardWidget.Rain, single = BoardWidget.Calendar)), attempts)
+        edit()
+        rule.onNodeWithText("横長").assertIsSelected()
+        node("board_slot_single").assertTextContains("カレンダー")
+    }
+
+    @Test fun addOpensTheEmptySlotInBothPlayerLayouts() {
+        panel()
+        edit()
+        node("board_slot_right").performClick()
+        node("board_pick_empty").performClick()
+        click("完了")
+        val add = hasClickAction() and (hasText("追加", substring = true) or
+            hasContentDescription("追加", substring = true))
+        rule.onNode(add).performScrollTo().performClick()
+        node("board_slot_right").assertIsSelected().assertTextContains("空き")
+        node("board_pick_rain").performClick()
+        node("board_slot_left").performClick()
+        node("board_pick_empty").performClick()
+        click("完了")
+        update { state = state.copy(now = null) }
+        rule.onNode(add).performScrollTo().performClick()
+        node("board_slot_left").assertIsSelected().assertTextContains("空き")
+        node("board_slot_right").assertTextContains("降雨予報")
+        click("横長")
+        node("board_pick_empty").performClick()
+        click("完了")
+        rule.onNode(add).performScrollTo().performClick()
+        node("board_slot_single").assertIsSelected().assertTextContains("空き")
+        val pair = BoardLayout(left = BoardWidget.Empty, right = BoardWidget.Rain)
+        assertEquals(listOf(BoardLayout(right = BoardWidget.Empty), pair,
+            pair.copy(wide = true, single = BoardWidget.Empty)), attempts)
+    }
+
+    @Test fun failureKeepsDraftForRetryOrCancellation() {
+        panel { if (attempts.size != 2) throw java.io.IOException() }
+        edit()
+        node("board_pick_rain").performClick()
+        click("完了")
+        rule.onNodeWithText("配置を保存できませんでした").assertIsDisplayed()
+        node("board_slot_left").assertIsSelected().assertTextContains("降雨予報")
+        assertEquals(BoardLayout(), saved)
+        click("再試行")
+        node("board_editor").assertDoesNotExist()
+        val changed = BoardLayout(left = BoardWidget.Rain)
+        assertEquals(listOf(changed, changed), attempts)
+        assertEquals(changed, saved)
+        edit()
+        node("board_pick_weather").performClick()
+        click("完了")
+        rule.onNodeWithText("再試行").assertIsDisplayed()
+        click("取消")
+        node("music_board").assertIsDisplayed()
+        assertEquals(listOf(changed, changed, BoardLayout()), attempts)
+        assertEquals(changed, saved)
+    }
+
+    @Test fun cancelledSaveDoesNotReportAnErrorOrLoseTheDraft() {
+        panel { throw CancellationException() }
+        edit()
+        node("board_pick_empty").performClick()
+        node("board_slot_right").performClick()
+        node("board_pick_empty").performClick()
+        click("完了")
+        rule.onNodeWithText("配置を保存できませんでした").assertDoesNotExist()
+        rule.onNodeWithText("完了").assertIsEnabled()
+        node("board_slot_left").assertTextContains("空き")
+        node("board_slot_right").assertIsSelected().assertTextContains("空き")
+        assertEquals(listOf(BoardLayout(left = BoardWidget.Empty, right = BoardWidget.Empty)), attempts)
+        back()
+        node("music_board").assertIsDisplayed()
+        assertEquals(BoardLayout(), saved)
+    }
+
+    @Test fun doubleSubmitAndBackCannotInterruptPendingSave() {
+        val gate = CompletableDeferred<Unit>()
+        panel { gate.await() }
+        edit()
+        node("board_pick_rain").performClick()
+        val submit = rule.onNodeWithText("完了").fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action!!
+        update {
+            submit()
+            submit()
+            dispatcher.onBackPressed()
+        }
+        rule.onNodeWithText("保存中").assertIsNotEnabled()
+        rule.onNodeWithText("取消").assertIsNotEnabled()
+        node("board_pick_calendar").assertIsNotEnabled()
+        back()
+        node("board_slot_left").assertTextContains("降雨予報")
+        val expected = BoardLayout(left = BoardWidget.Rain)
+        assertEquals(listOf(expected), attempts)
+        update { gate.complete(Unit) }
+        node("board_editor").assertDoesNotExist()
+        assertEquals(expected, saved)
+        assertEquals(listOf(expected), attempts)
+    }
+
+    @Test fun recreationRestoresSelectionAndBothModesButSwitchingSetsDiscardsDraft() {
+        panel()
+        edit()
+        node("board_slot_right").performClick()
+        node("board_pick_rain").performClick()
+        click("横長")
+        node("board_pick_empty").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        node("board_slot_single").assertTextContains("空き")
+        click("2枠")
+        node("board_slot_right").assertIsSelected().assertTextContains("降雨予報")
+        update { state = state.copy(currentSetIndex = 2) }
+        node("board_editor").assertDoesNotExist()
+        edit()
+        node("board_slot_left").assertIsSelected()
+        node("board_slot_right").assertTextContains("カレンダー")
+        update { state = state.copy(sets = state.sets.reversed()) }
+        node("board_editor").assertDoesNotExist()
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun narrowLeftPanelWithLargeTextKeepsOrderAndReachableTouchTargets() {
+        state = state.copy(placement = PanelPlacement.Left, now = null)
+        panel(width = 405, height = 388, scale = 1.5f)
+        edit()
+        assertTrue(bounds("board_slot_left").right < bounds("board_slot_right").left)
+        for (tag in listOf("board_slot_left", "board_slot_right", "board_pick_weather",
+            "board_pick_calendar", "board_pick_rain", "board_pick_empty")) {
+            node(tag).performScrollTo().assertIsDisplayed()
+                .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+        }
+        rule.onNodeWithText("完了").assertIsDisplayed().assertHeightIsAtLeast(72.dp)
+        click("取消")
+        node("music_board").assertIsDisplayed()
+        assertTrue(attempts.isEmpty())
+    }
+}

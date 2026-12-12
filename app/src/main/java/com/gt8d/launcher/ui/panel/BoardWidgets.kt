@@ -2,6 +2,7 @@ package com.gt8d.launcher.ui.panel
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -9,24 +10,30 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gt8d.launcher.config.BoardLayout
+import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.ui.layout.FitClock
 import com.gt8d.launcher.ui.layout.MarqueeText
 import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
-import com.gt8d.launcher.weather.RainOutlook
 import com.gt8d.launcher.weather.WeatherIcon
 import com.gt8d.launcher.weather.WeatherIcon.*
 import com.gt8d.launcher.weather.WeatherState
@@ -37,9 +44,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val BoardTimeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.JAPAN)
-private val WeekdayFormat = DateTimeFormatter.ofPattern("EEEE", Locale.JAPAN)
-private val WeekdayColor = Color(0xFFFF846B)
-private val CaptionColor = Color(0xFFC4C3CD)
+internal val BoardCaption = Color(0xFFC4C3CD)
 
 @Composable
 internal fun BoardClock(time: LocalDateTime, height: Dp, modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -54,93 +59,119 @@ internal fun BoardClock(time: LocalDateTime, height: Dp, modifier: Modifier = Mo
     }
 }
 
+internal class BoardTileSize(val width: Dp, val height: Dp, val idle: Boolean, val wide: Boolean, val scale: Float) {
+    val room = height / scale
+    val small = room < 160.dp
+    val large = idle && room >= 260.dp
+    val narrow = width / scale < 380.dp
+}
+
 @Composable
-internal fun BoardWidgets(date: LocalDate, weather: WeatherState, idle: Boolean, height: Dp) {
-    // 大きな文字で天気が複数行になったら、日付も同じだけ伸ばす。
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = height).height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(BoardGap),
-    ) {
-        val tile = Modifier.weight(1f).fillMaxHeight().background(BoardTile, BoardShape)
-        val large = idle && height >= 260.dp
-        val small = !idle && height < 144.dp
-        Column(
-            tile.testTag("board_weather").padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (large) 6.dp else 2.dp, Alignment.CenterVertically),
-        ) {
-            BoardWeather(weather, idle, large, small)
-        }
-        Column(
-            tile.testTag("board_date").padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (idle) 8.dp else 2.dp, Alignment.CenterVertically),
-        ) {
-            val caption = if (idle) 26.sp else 20.sp
-            Text("${date.monthValue}月", Modifier.fillMaxWidth(), color = Color.White, fontSize = caption,
-                lineHeight = caption, textAlign = TextAlign.Center)
-            BoardNumber(date.dayOfMonth.toString(), when {
-                large -> 88
-                idle -> 72
-                small -> 40
-                else -> 56
-            })
-            Text(date.format(WeekdayFormat), Modifier.fillMaxWidth(), color = WeekdayColor, fontSize = caption,
-                lineHeight = caption, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+internal fun BoardWidgets(
+    date: LocalDate,
+    weather: WeatherState,
+    idle: Boolean,
+    height: Dp,
+    layout: BoardLayout = BoardLayout(),
+    onAdd: (rightSlot: Boolean) -> Unit = {},
+    time: LocalDateTime = date.atStartOfDay(),
+) {
+    val slots = if (layout.wide) listOf(layout.single) else listOf(layout.left, layout.right)
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val size = BoardTileSize(maxWidth, height, idle, layout.wide, scale)
+            // 文字が折り返されたら左右とも同じ高さに伸ばし、親の縦スクロールで読めるようにする。
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = height).height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(BoardGap),
+            ) {
+                slots.forEachIndexed { index, widget ->
+                    val right = index == 1
+                    val tile = Modifier.weight(1f).fillMaxHeight().background(BoardTile, BoardShape)
+                    val padding = Modifier.padding(horizontal = 8.dp, vertical = if (size.small) 4.dp else 8.dp)
+                    when (widget) {
+                        BoardWidget.Empty -> Box(
+                            tile.testTag(if (right) "board_add_right" else "board_add_left")
+                                .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
+                                .clip(BoardShape).clickable(role = Role.Button) { onAdd(right) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("＋ 追加", color = Color.White, fontSize = Dims.BodyText, textAlign = TextAlign.Center)
+                        }
+                        BoardWidget.Weather -> Row(
+                            tile.testTag("board_weather").then(padding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(
+                                Modifier.weight(if (layout.wide) .36f else 1f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(if (size.large) 4.dp else 2.dp),
+                            ) {
+                                BoardWeather(weather, size, showRain = !layout.wide && BoardWidget.Rain !in slots)
+                            }
+                            if (layout.wide) BoardHourly(time, weather.current.hourly, size, Modifier.weight(.64f))
+                        }
+                        BoardWidget.Calendar -> BoardCalendar(date, size, tile.testTag("board_date").then(padding))
+                        BoardWidget.Rain -> Box(tile.testTag("board_rain_tile").then(padding), Alignment.Center) {
+                            BoardRain(weather.rain, size)
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun BoardNumber(value: String, size: Int, modifier: Modifier = Modifier) {
+internal fun BoardNumber(value: String, size: Int, modifier: Modifier = Modifier) {
     Text(value, modifier.fillMaxWidth(), color = Color.White, fontWeight = FontWeight.ExtraBold,
         fontSize = size.sp, lineHeight = size.sp, textAlign = TextAlign.Center)
 }
 
 @Composable
-private fun BoardWeather(state: WeatherState, idle: Boolean, large: Boolean, small: Boolean) {
+private fun BoardWeather(state: WeatherState, tile: BoardTileSize, showRain: Boolean) {
     val (icon, temperature, humidity) = state.current
-    val degrees = temperature?.takeIf { it.isFinite() }?.roundToInt()?.let { "${it}℃" }
-    val symbolSize = when {
-        large -> 56.dp
-        small -> 32.dp
-        else -> 44.dp
+    val degrees = boardDegrees(temperature)
+    val size = when {
+        tile.small -> 28
+        tile.idle && tile.room < 232.dp -> 36
+        tile.large && !tile.wide -> 52
+        tile.wide -> 40
+        else -> 44
     }
     val condition = weatherName(icon)
     val (symbol, tint) = when (icon) {
         CLEAR_DAY, MAINLY_CLEAR_DAY -> Icons.Default.WbSunny to Color(0xFFFFCD62)
         CLEAR_NIGHT, MAINLY_CLEAR_NIGHT, PARTLY_CLOUDY_NIGHT -> Icons.Default.NightsStay to Color(0xFFFFE8A8)
         PARTLY_CLOUDY_DAY, OVERCAST -> Icons.Default.Cloud to Color(0xFFDCE4EE)
-        FOG, FREEZING_FOG -> Icons.Default.Air to CaptionColor
+        FOG, FREEZING_FOG -> Icons.Default.Air to BoardCaption
         DRIZZLE, FREEZING_DRIZZLE, RAIN, FREEZING_RAIN, RAIN_SHOWERS -> Icons.Default.Umbrella to Color(0xFF92C7EB)
         SNOW, SNOW_GRAINS, SNOW_SHOWERS -> Icons.Default.AcUnit to Color.White
         THUNDERSTORM, THUNDERSTORM_WITH_HAIL -> Icons.Default.FlashOn to Color(0xFFFFCD62)
         null -> Icons.Default.HelpOutline to Palette.Muted
     }
-    Icon(symbol, null, Modifier.size(symbolSize), tint = tint)
-    BoardNumber(degrees ?: "—", when {
-        large -> 52
-        small -> 32
-        else -> 44
-    }, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
-    Text(condition, Modifier.fillMaxWidth(), color = CaptionColor, fontSize = 20.sp, lineHeight = 22.sp,
-        textAlign = TextAlign.Center)
-    if (idle) {
+    Icon(symbol, null, Modifier.size(if (tile.large) 56.dp else size.dp), tint = tint)
+    BoardNumber(degrees ?: "—", size, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
+    val caption = if (tile.small || tile.wide) 16.sp else 20.sp
+    Text(condition, Modifier.fillMaxWidth(), color = BoardCaption, fontSize = caption,
+        lineHeight = caption, textAlign = TextAlign.Center)
+    if (tile.idle) {
         val percent = humidity?.let { "$it%" }
         Text("湿度 ${percent ?: "—"}", Modifier.fillMaxWidth().semantics { contentDescription = "湿度${percent ?: "不明"}" },
             color = Color.White, fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-        val forecast = when (val rain = state.rain) {
-            is RainOutlook.StartsIn -> "${rain.minutes}分後に雨"
-            is RainOutlook.StopsIn -> "あと${rain.minutes}分でやむ"
-            is RainOutlook.AllHour -> "1時間以上雨"
-            is RainOutlook.None -> "雨の予報なし"
-            RainOutlook.Unknown -> "雨予報不明"
-        }
-        Text(forecast, Modifier.fillMaxWidth().testTag("board_rain"), color = CaptionColor,
-            fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-        Text("Web Services by Yahoo! JAPAN", Modifier.fillMaxWidth(), color = Palette.Muted, fontSize = 9.sp,
-            lineHeight = 11.sp, textAlign = TextAlign.Center)
+        if (showRain) BoardRainSummary(state.rain)
     }
+    BoardCredit("Open-Meteo")
+}
+
+internal fun boardDegrees(value: Double?): String? =
+    value?.takeIf { it.isFinite() }?.roundToInt()?.let { "${it}℃" }
+
+@Composable
+internal fun BoardCredit(text: String) {
+    Text(text, Modifier.fillMaxWidth(), color = Palette.Muted, fontSize = 9.sp,
+        lineHeight = 11.sp, textAlign = TextAlign.Center)
 }
 
 private fun weatherName(icon: WeatherIcon?): String = when (icon) {
@@ -168,7 +199,7 @@ internal fun BoardIdleApp(app: AppInfo, onLaunch: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BoardGap)) {
         app.icon?.let { Image(it, null, Modifier.size(40.dp)) }
-        MarqueeText(app.label, Modifier.weight(1f), color = CaptionColor)
+        MarqueeText(app.label, Modifier.weight(1f), color = BoardCaption)
         TextButton(
             onClick = { onLaunch(app.pkg) },
             modifier = Modifier.sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)

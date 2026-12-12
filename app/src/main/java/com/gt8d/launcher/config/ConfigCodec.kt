@@ -42,7 +42,7 @@ object ConfigCodec {
         }
     }.getOrNull()
 
-    // 不正な項目だけを欠損扱いにし、LauncherConfig の既定値を使う。
+    // 不正な項目だけを欠損扱いにし、配置は枠ごとに復旧する。
     private fun JsonObject.withValidBoardFields(): JsonObject {
         var result = this
         val enabled = this["boardEnabled"]
@@ -53,6 +53,31 @@ object ConfigCodec {
         if (tab != null && (tab !is JsonPrimitive || !tab.isString || BoardTab.entries.none { it.name == tab.content })) {
             result = JsonObject(result - "boardTab")
         }
+        val layout = this["boardLayout"]
+        if (layout is JsonObject) {
+            val repaired = format.encodeToJsonElement(BoardLayout.serializer(), layout.toBoardLayout())
+            result = JsonObject(result + ("boardLayout" to repaired))
+        } else if (layout != null) {
+            result = JsonObject(result - "boardLayout")
+        }
         return result
+    }
+
+    private fun JsonObject.toBoardLayout(): BoardLayout {
+        fun widget(key: String): BoardWidget? {
+            val value = get(key) as? JsonPrimitive ?: return null
+            return BoardWidget.entries.firstOrNull { value.isString && it.name == value.content }
+        }
+
+        val defaults = BoardLayout()
+        val right = widget("right")
+        // 左の補完で有効な右枠を奪わない。両方が有効で重複した場合は左を残す。
+        val left = widget("left") ?: defaults.left.takeUnless { it == right } ?: BoardWidget.Empty
+        return BoardLayout(
+            wide = (get("wide") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: defaults.wide,
+            left = left,
+            right = (right ?: defaults.right).takeUnless { it == left } ?: BoardWidget.Empty,
+            single = widget("single") ?: defaults.single,
+        )
     }
 }

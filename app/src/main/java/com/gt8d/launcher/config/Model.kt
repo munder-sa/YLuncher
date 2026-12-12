@@ -68,6 +68,8 @@ data class LauncherConfig(
     val boardEnabled: Boolean = false,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val boardTab: BoardTab = BoardTab.Board,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val boardLayout: BoardLayout = BoardLayout(),
 )
 
 @Serializable
@@ -78,6 +80,32 @@ enum class PanelView { Apps, Sets }
 
 @Serializable
 enum class BoardTab { Board, Apps, Sets }
+
+@Serializable
+enum class BoardWidget { Weather, Calendar, Rain, Empty }
+
+@Serializable
+data class BoardLayout(
+    val wide: Boolean = false,
+    val left: BoardWidget = BoardWidget.Weather,
+    val right: BoardWidget = BoardWidget.Calendar,
+    val single: BoardWidget = BoardWidget.Weather,
+) {
+    fun swapped(): BoardLayout = copy(left = right, right = left)
+
+    fun place(rightSlot: Boolean, widget: BoardWidget): BoardLayout {
+        if (wide) return copy(single = widget)
+        val opposite = if (rightSlot) left else right
+        if (widget != BoardWidget.Empty && widget == opposite) return swapped()
+        return if (rightSlot) copy(right = widget) else copy(left = widget)
+    }
+
+    val needsWeather: Boolean
+        get() = if (wide) single.needsWeather else left.needsWeather || right.needsWeather
+}
+
+private val BoardWidget.needsWeather: Boolean
+    get() = this == BoardWidget.Weather || this == BoardWidget.Rain
 
 @Serializable
 data class ScreenSet(

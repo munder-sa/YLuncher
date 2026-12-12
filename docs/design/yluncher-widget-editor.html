@@ -31,114 +31,94 @@ svg{width:30px;height:30px;vertical-align:middle;fill:none;stroke:currentColor;s
 .tile b{font-size:clamp(34px,5vw,53px);line-height:1.2;font-weight:650;letter-spacing:-.04em}
 .tile .day{font-size:76px}.tile svg{color:#ffdf96;width:50px;height:50px}
 .tile .hint,.muted{font-size:16px;color:var(--soft)}
-.timer{box-shadow:inset 0 0 0 1px #ffffff1f}.timer .hint,.accent{color:var(--accent)}
+
 .empty{border:2px dashed #565661;color:var(--soft);background:#14141c}
-.clock{font:bold clamp(72px,8vw,108px)/1.5 system-ui;letter-spacing:-.06em;text-align:center}
-.selected{box-shadow:inset 0 0 0 3px var(--accent);background:#352523}.selected span,.chosen{color:var(--accent)}
+.clock{font:bold clamp(65px,8vw,100px)/1.5 system-ui;letter-spacing:-.06em;text-align:center}
+.selected{box-shadow:inset 0 0 0 3px var(--accent);background:#352523}.selected span,.accent,.chosen{color:var(--accent)}
 .primary{color:#210f0d;background:var(--accent)}
-.question{font-size:24px;line-height:1.5;margin:0 0 14px}
-h2{margin:0;font-size:23px}.number{font:bold 88px/1.5 system-ui;letter-spacing:-.05em}
-.status{color:var(--accent);font-size:22px}.space{margin-top:auto}
-@media(max-width:780px){main{grid-template-columns:minmax(0,452px);padding:18px 12px;gap:22px}aside{max-width:none}h1{font-size:26px;margin:4px 0 10px}li{margin:0 0 6px;padding-left:30px;font-size:14px}strong{display:inline;font-size:15px;margin-right:8px}ol{margin-bottom:12px}footer{padding-top:8px}footer button{margin-top:6px}.tile b{font-size:11vw}.clock{font-size:20vw}}
-@media(max-width:420px){#panel{padding:12px;gap:10px}.number{font-size:21vw}button{font-size:17px}.slots{grid-template-columns:1fr 72px 1fr}.tile .hint,.muted{font-size:14px}.tile b{font-size:10vw}}
+h2{margin:0;font-size:22px}.space{margin-top:auto}
 .chosen:disabled{opacity:1;background:#352523}
-@media(max-width:780px){.tile b{font-size:min(10vw,53px)}.clock{font-size:min(19vw,100px)}}
+.slots button{font-size:17px}.slots{grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr);min-height:88px}
+.wide{grid-template-columns:1fr}.wide .tile{flex-direction:row;gap:5%;padding:12px}
+.now{display:grid;justify-items:center;gap:8px}.wide .now{font-size:17px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);width:64%;font-size:16px;row-gap:6px;align-items:center}
+.week span:nth-child(7n+1){color:var(--accent)}.week span:nth-child(7n){color:#90d6ff}
+.week .today{background:var(--accent);border-radius:30px;color:black!important}
+.forecast{display:flex;gap:12px;font-size:16px}.forecast em{display:block;font:600 21px system-ui}
+.rain{width:80%}.wide .rain{width:54%}.bars{display:flex;gap:5px;align-items:end;height:86px;border-bottom:1px solid #849ab6;background:repeating-linear-gradient(to top,#ffffff14 0 1px,transparent 1px 33%)}
+.bars i{flex:1;background:#8acbff;border-radius:5px 5px 0 0}.ticks{display:flex;font-size:13px;justify-content:space-between;color:#c4c3cd}
+.source{font-size:10px;color:#c4c3cd}
+@media(max-width:780px){main{grid-template-columns:minmax(0,452px);padding:18px 12px;gap:22px}aside{max-width:none}h1{font-size:26px;margin:4px 0 10px}li{margin:0 0 6px;padding-left:30px;font-size:14px}strong{display:inline;font-size:15px;margin-right:8px}ol{margin-bottom:12px}footer{padding-top:8px}footer button{margin-top:6px}.tile b{font-size:min(10vw,53px)}.clock{font-size:min(19vw,100px)}}
+@media(max-width:430px){#panel{padding:12px;gap:10px}button,.slots button{font-size:16px}.tile .hint,.muted,.week,.forecast{font-size:14px}.tile b,.wide .tile b.day{font-size:10vw}.wide .tile{flex-direction:column}.week,.wide .rain{width:92%}.tile{font-size:17px}.wide .now{gap:2px}.tile svg{width:32px;height:32px}}
 </style>
 <main>
   <aside>
-    <small>YLUNCHER　/　4.0 β2 操作案</small>
-    <h1>いつものボードに<br>15分タイマーを置く</h1>
+    <small>YLUNCHER　/　4.0 β2 操作デモ</small>
+    <h1>ひと目でわかる<br>これからの空模様</h1>
     <ol>
-      <li><strong>時計の横の鉛筆を押す</strong>右枠を選び「タイマー」→「完了」。</li>
-      <li><strong>タイマーを押して「開始」</strong>ボードに戻り、残り時間が見えます。もう一度押すと一時停止できます。</li>
-      <li><strong>計測中に左右を入れ替える</strong>鉛筆 → ⇄ →「完了」。残り時間はそのままです。</li>
+      <li><strong>右に降雨予報を置く</strong>鉛筆 → 右枠 → 降雨予報 → 完了。10分刻みで1時間先までの雨量を見られます。</li>
+      <li><strong>横長で天気を見る</strong>鉛筆 → 横長 → 天気 → 完了。3時間ごとの気温が並びます。</li>
+      <li><strong>カレンダーにも切り替え</strong>横長ならひと月を一覧できます。2枠に戻すと元の組み合わせが残ります。</li>
     </ol>
-    <footer>
-      待機中のボード部分を抜き出したデモです。時刻と天気は表示例です。再読み込みで初期状態に戻ります。<br>
-      <button id="skip" disabled>残り3秒に進める</button><button id="resetDemo">最初から試す</button>
+    <footer>ボード部分の表示例です。時刻と予報はサンプルで、配置は再読み込みで初期化します。<br>
+      <button id="resetDemo">最初から試す</button>
     </footer>
   </aside>
   <section id="panel" aria-label="ボードの操作デモ"></section>
 </main>
 <script>
-const panel=document.querySelector('#panel'),skip=document.querySelector('#skip')
-const names={weather:'天気',date:'日付',timer:'タイマー',empty:'空き'}
+const panel=document.querySelector('#panel')
+const names={weather:'天気',date:'カレンダー',rain:'降雨予報',empty:'空き'}
 const paths={edit:'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4',swap:'M3 7h18l-5-5 M21 17H3l5 5',sun:'M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0M12 1v2 M12 21v2 M1 12h2 M21 12h2 M4 4l1 1 M19 19l1 1 M4 20l1-1 M19 5l1-1'}
 const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
 const button=(action,label,css='',attrs='')=>'<button class="'+css+'" data-do="'+action+'" '+attrs+'>'+label+'</button>'
-const duration=900000,now=()=>performance.now()
-let slots,draft,side,screen,phase,remaining,deadline,tick
-function reset(){phase='ready';remaining=duration;deadline=0}
-function init(){slots=['weather','date'];reset();screen='board';render()}
-function left(){return phase==='running'?Math.max(0,deadline-now()):remaining}
-function sync(){if(phase==='running'&&!left()){phase='ended';remaining=0}}
-function digits(){const s=Math.ceil(left()/1000);return [Math.floor(s/60),s%60].map(v=>String(v).padStart(2,'0')).join(':')}
-function status(){return {ready:'タイマー',running:'計測中',paused:'一時停止中',ended:'終了'}[phase]}
+
+let saved,draft,side
+function init(){saved={wide:false,items:['weather','date'],single:'weather'};draft=null;render()}
+const month=['日','月','火','水','木','金','土','','',...Array.from({length:31},(_,i)=>i+1)].map(v=>'<span class="'+(v===13?'today':'')+'">'+v+'</span>').join('')
 function tile(k,i){
-  if(k==='weather')return '<div class="tile">'+icon('sun')+'<b>8°C</b>晴れ<span class="hint">湿度 52%<br>雨の心配なし</span></div>'
-  if(k==='date')return '<div class="tile">12月<b class="day">13</b><span class="accent">日曜日</span></div>'
-  if(k==='empty')return button('add'+i,'＋ 追加','tile empty','aria-label="'+(i?'右':'左')+'に追加"')
-  return button('detail','<span class="'+(phase==='ended'?'accent':'')+'">'+status()+'</span><b data-time>'+digits()+'</b><span class="hint">操作する ›</span>','tile timer')
+  const wide=saved.wide
+  if(k==='empty')return button('add'+i,'＋ 追加','tile empty','aria-label="'+(wide?'横長':i?'右':'左')+'に追加"')
+  let html=''
+  if(k==='weather'){
+    html='<div class="now">'+icon('sun')+'<b>18°C</b>晴れ<span class="hint">湿度 52%</span></div>'
+    if(wide)html+='<div><div class="forecast">'+[19,18,16,14].map((t,j)=>'<div>'+(12+j*3)+'時<em>'+t+'°</em></div>').join('')+'</div><div class="source">Open-Meteo</div></div>'
+  }
+  if(k==='date')html='<div class="now">12月<b class="day">13</b><span class="accent">日曜日</span></div>'+(wide?'<div class="week">'+month+'</div>':'')
+  if(k==='rain')html='<div class="now"><span class="hint">降雨予報</span><b>20分</b>後に雨</div><div class="rain"><div class="hint">最大 3 mm/h</div><div class="bars">'+[0,0.5,1,2,3,1.5].map(v=>'<i style="height:'+v*30+'%"></i>').join('')+'</div><div class="ticks"><span>10分</span><span>60分後</span></div><div class="source">Web Services by Yahoo! JAPAN</div></div>'
+  return '<div class="tile">'+html+'</div>'
 }
 function render(){
-  sync()
-  if(screen==='board'){
-    panel.innerHTML='<div class="row"><div class="clock">10:08</div>'+button('edit',icon('edit'),'','aria-label="ウィジェットを編集"')+'</div><div class="pair grow">'+slots.map(tile).join('')+'</div>'
-  }else if(screen==='edit'){
-    const choice=k=>button('pick-'+k,k==='empty'?'外す':names[k],draft[side]===k?'chosen':'',draft[side]===k?'disabled':'')
-    const slot=i=>button('slot'+i,'<span>'+(i?'右':'左')+'</span>'+names[draft[i]],side===i?'selected':'','aria-pressed="'+(i===side)+'"')
-    panel.innerHTML='<h2>ウィジェット編集</h2><div class="slots">'+slot(0)+button('swap',icon('swap'),'','aria-label="左右を入れ替え"')+slot(1)+'</div><div>'+(side?'右':'左')+'枠に置くもの</div><div class="choices">'+Object.keys(names).map(choice).join('')+'</div><div class="muted">反対側と同じものを選ぶと入れ替わります</div><div class="pair space">'+button('close','取消')+button('save','完了','primary')+'</div>'
-  }else if(screen==='confirm'){
-    panel.innerHTML='<div class="grow"><h2 class="question">タイマーを終了して<br>枠から外しますか？</h2><div class="muted">計測中または一時停止中の残り時間が失われます。</div></div>'+button('back','編集に戻る','primary')+button('remove','終了して外す')
-  }else{
-    const label={ready:'開始',running:'一時停止',paused:'再開',ended:'もう一度'}[phase]
-    panel.innerHTML='<h2>15分タイマー</h2><div class="grow"><div class="status">'+(phase==='ready'?'開始前':status())+'</div><div class="number" data-time>'+digits()+'</div><div class="muted">終了時は画面に表示します。音は鳴りません。</div></div>'+button('toggle',label,'primary')+'<div class="pair">'+button('reset','リセット','',phase==='paused'||phase==='ended'?'':'disabled')+button('close','閉じる')+'</div>'
+  if(!draft){
+    panel.innerHTML='<div class="row"><div class="clock">10:08</div>'+button('edit',icon('edit'),'','aria-label="ウィジェットを編集"')+'</div><div class="pair grow '+(saved.wide?'wide':'')+'">'+(saved.wide?[saved.single]:saved.items).map(tile).join('')+'</div>'
+    return
   }
-  schedule()
+  const active=draft.wide?draft.single:draft.items[side]
+  const choice=k=>button('pick-'+k,k==='empty'?'外す':names[k],active===k?'chosen':'',active===k?'disabled':'')
+  const slot=i=>button('slot'+i,'<span>'+(i?'右':'左')+'</span>'+names[draft.items[i]],side===i?'selected':'','aria-pressed="'+(i===side)+'"')
+  const mode=(label,wide)=>button(wide?'wide':'pair',label,wide===draft.wide?'selected':'','aria-pressed="'+(wide===draft.wide)+'"')
+  const slots=draft.wide?'<div class="tile" style="min-height:88px">横長　'+names[active]+'</div>':'<div class="slots">'+slot(0)+button('swap',icon('swap'),'','aria-label="左右を入れ替え"')+slot(1)+'</div>'
+  panel.innerHTML='<h2>ウィジェット編集</h2><div class="pair">'+mode('2枠',false)+mode('横長',true)+'</div>'+slots+'<div>'+(draft.wide?'横長':side?'右':'左')+'枠に置くもの</div><div class="choices">'+Object.keys(names).map(choice).join('')+'</div><div class="pair space">'+button('close','取消')+button('save','完了','primary')+'</div>'
 }
-function schedule(){
-  clearTimeout(tick)
-  const display=panel.querySelector('[data-time]')
-  skip.disabled=phase!=='running'||!display||left()<=3000
-  if(document.hidden||!display||phase!=='running')return
-  if(!left()){render();return}
-  display.textContent=digits()
-  tick=setTimeout(schedule,(left()-1)%1000+2)
-}
-function commit(){slots=draft.slice();if(!slots.includes('timer'))reset();screen='board'}
 panel.addEventListener('click',event=>{
   const el=event.target.closest('button')
   if(!el||el.disabled)return
   const op=el.dataset.do
-  if(phase==='running'&&!left()&&op==='toggle'){render();return}
-  sync()
-  if(op==='edit'||op.startsWith('add')){draft=slots.slice();side=op==='add1'?1:0;screen='edit'}
+  if(op==='edit'||op.startsWith('add')){draft={...saved,items:saved.items.slice()};side=op==='add1'?1:0}
   if(op==='slot0'||op==='slot1')side=Number(op.at(-1))
-  if(op==='swap')draft.reverse()
+  if(op==='wide'||op==='pair')draft.wide=op==='wide'
+  if(op==='swap')draft.items.reverse()
   if(op.startsWith('pick-')){
     const k=op.slice(5)
-    if(k!=='empty'&&draft[1-side]===k)draft.reverse()
-    else draft[side]=k
+    if(draft.wide)draft.single=k
+    else if(k!=='empty'&&draft.items[1-side]===k)draft.items.reverse()
+    else draft.items[side]=k
   }
-  if(op==='save'){
-    if(!draft.includes('timer')&&['running','paused'].includes(phase))screen='confirm'
-    else commit()
-  }
-  if(op==='remove')commit()
-  if(op==='back')screen='edit'
-  if(op==='close')screen='board'
-  if(op==='detail')screen='timer'
-  if(op==='reset')reset()
-  if(op==='toggle'){
-    if(phase==='running'){remaining=left();phase='paused'}
-    else{deadline=now()+(phase==='paused'?remaining:duration);phase='running'}
-    screen='board'
-  }
+  if(op==='save'){saved=draft;draft=null}
+  if(op==='close')draft=null
   render()
 })
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){screen=screen==='confirm'?'edit':'board';render()}})
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(tick);else render()})
-skip.onclick=()=>{if(phase==='running'&&left()>3000){deadline=now()+3000;render()}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){draft=null;render()}})
 document.querySelector('#resetDemo').onclick=init
 init()
 </script>

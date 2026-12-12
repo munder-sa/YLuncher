@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.LauncherConfig
 import com.gt8d.launcher.config.MAX_PANEL_APPS
 import com.gt8d.launcher.config.PanelView
@@ -260,8 +261,15 @@ fun PanelScreen(
             onNewSet = { if (AppGraph.runner.opening.value == null) onNewSet() },
         )
         if (board != null) {
-            BoardPanelContent(panelState, panelActions, board.selected, board::select, iconPage) {
-                BoundMusicBoard(panelState, panelActions, elapsedRealtime)
+            // 編集中も再生の保留・復元判定を継続し、操作と位置の更新はボード表示時だけにする。
+            val playback = if (board.selected == BoardTab.Board) rememberBoardBinding() else null
+            EditableBoardPanel(
+                panelState, panelActions, board.selected, board::select, iconPage, config.boardLayout,
+                onSave = { value -> AppGraph.config.update { it.copy(boardLayout = value) } },
+            ) { onEdit ->
+                if (playback != null) {
+                    BoundMusicBoard(panelState, panelActions, elapsedRealtime, config.boardLayout, onEdit, playback)
+                }
             }
             return
         }

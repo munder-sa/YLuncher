@@ -15,6 +15,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.MAX_PANEL_APPS
 import com.gt8d.launcher.split.PanelPlacement
@@ -34,6 +37,32 @@ import com.gt8d.launcher.ui.layout.PanelLayout
 import com.gt8d.launcher.ui.theme.Dims
 
 private val PanelGap = 7.dp
+
+@Composable
+internal fun EditableBoardPanel(
+    state: PanelState,
+    actions: PanelActions,
+    tab: BoardTab,
+    onSelect: (BoardTab) -> Unit,
+    iconPage: MutableIntState,
+    layout: BoardLayout,
+    onSave: suspend (BoardLayout) -> Unit,
+    board: @Composable (onEdit: (Boolean) -> Unit) -> Unit,
+) {
+    val index = state.currentSetIndex
+    var draft by rememberBoardDraft(index, state.sets.getOrNull(index - 1)?.id)
+    val current = draft
+    if (current == null) {
+        BoardPanelContent(state, actions, tab, onSelect, iconPage) {
+            board { right -> draft = BoardDraft(layout, !layout.wide && right) }
+        }
+    } else {
+        // 背面のドック・タブ・再生操作をタッチ対象に残さない。
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            BoardEditor(current, layout, onChange = { draft = it }, onClose = { draft = null }, onSave = onSave)
+        }
+    }
+}
 
 @Composable
 internal fun BoardPanelContent(

@@ -1,6 +1,15 @@
 package com.gt8d.launcher.weather
 
-data class CurrentWeather(val icon: WeatherIcon?, val temperatureC: Double?, val humidityPercent: Int?)
+import java.time.LocalDateTime
+
+data class HourlyTemperature(val time: LocalDateTime, val temperatureC: Double?)
+
+data class CurrentWeather(
+    val icon: WeatherIcon?,
+    val temperatureC: Double?,
+    val humidityPercent: Int?,
+    val hourly: List<HourlyTemperature> = emptyList(),
+)
 
 enum class WeatherIcon {
     CLEAR_DAY, CLEAR_NIGHT,

@@ -45,6 +45,7 @@ internal fun BoardPlayer(
     onExpand: () -> Unit = {},
     lyrics: LyricsState = LyricsState.Off,
     lyricsEnabled: Boolean = false,
+    onEdit: () -> Unit = {},
 ) {
     val canToggle = expanded && now.lyricsQuery != null
     val showLyrics = canToggle && lyricsEnabled &&
@@ -80,6 +81,7 @@ internal fun BoardPlayer(
             if (!video) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     BoardClock(time, Dims.MinTouch, Modifier.weight(1f), compact = true)
+                    if (!expanded) BoardEditButton(onEdit)
                     if (canToggle) {
                         val description = when {
                             !lyricsEnabled -> "歌詞を表示"
@@ -117,6 +119,13 @@ internal fun BoardPlayer(
                 BoardTransport(now.playing, controls, expanded, actions.onMediaAction)
             }
         }
+    }
+}
+
+@Composable
+internal fun BoardEditButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(Dims.MinTouch).testTag("board_edit")) {
+        Icon(Icons.Default.Edit, "ウィジェットを編集", Modifier.size(32.dp), tint = Color.White)
     }
 }
 

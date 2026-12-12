@@ -7,12 +7,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.ui.lifecycle.rememberMinuteTime
 import com.gt8d.launcher.ui.theme.Dims
 
@@ -37,6 +39,8 @@ internal fun MusicBoard(
     capabilities: BoardControls,
     itemKey: Any?,
     modifier: Modifier = Modifier,
+    layout: BoardLayout = BoardLayout(),
+    onEdit: (rightSlot: Boolean) -> Unit = {},
 ) {
     val now = state.now
     val music = now != null && !video
@@ -62,11 +66,13 @@ internal fun MusicBoard(
                             controls = capabilities, video = false, height = playerHeight, time = time,
                             expanded = expanded, onExpand = { expanded = !expanded },
                             lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled,
+                            onEdit = { onEdit(false) },
                         )
                     }
                     if (!expanded) {
                         BoardWidgets(time.toLocalDate(), state.weather, idle = false,
-                            height = maxOf(116.dp, height - playerHeight - BoardGap))
+                            height = maxOf(116.dp, height - playerHeight - BoardGap),
+                            layout = layout, onAdd = onEdit, time = time)
                     }
                 } else {
                     val idle = now == null
@@ -83,9 +89,13 @@ internal fun MusicBoard(
                     }
                     val available = height - bottom - BoardGap * (if (bottom > 0.dp) 2 else 1)
                     val clockHeight = maxOf(72.dp, available * .4f)
-                    BoardClock(time, clockHeight)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        BoardClock(time, clockHeight, Modifier.weight(1f))
+                        BoardEditButton { onEdit(false) }
+                    }
                     BoardWidgets(time.toLocalDate(), state.weather, idle,
-                        height = maxOf(if (idle) 216.dp else 116.dp, available - clockHeight))
+                        height = maxOf(if (idle) 216.dp else 116.dp, available - clockHeight),
+                        layout = layout, onAdd = onEdit, time = time)
                     if (now != null) {
                         key(itemKey) {
                             BoardPlayer(now, state.position, actions, capabilities, video = true,
