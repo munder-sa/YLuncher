@@ -90,6 +90,7 @@ object DirectSplitScript {
             .replace("{LP}", leftPkg).replace("{RP}", rightPkg)
             .replace("{FULL}", "\\[0,0\\]\\[$SCREEN_W,$SCREEN_H\\]")
             .replace("{T}", t.toString())
+            .replace("{RIGHT_X}", (t + DIVIDER_W).toString())
             .replace("{D}", (t - DIVIDER_FRAME_OFFSET).toString())
             .replace("{ORIG}", ratio.vendorValue)
             .replace("{RECENTS}", RECENTS_COMPONENT).replace("{FLAGS}", RECENTS_FLAGS)
@@ -160,9 +161,31 @@ rightok {RP} || { rep fail right_package_mismatch "§w"; exit 0; }
 rep ok done "§w"
 """
 
+    private const val RC_TASK = """^ *taskId=[0-9]+: ([A-Za-z0-9._]+)/[^ ]+ bounds="""
+    private const val RC_VISIBLE = """ userId=[0-9]+ visible=true( .*)?§"""
+
+    // L/R は要求枠の全行を見て、一度でも別アプリがあれば bad を保つ。W は幅不一致の報告用。
     // 分割中でも解除しない(純正が組み替える)。比率は純正と同じ vendorValue(逆向きにしない)。
     private val RECENTS_BODY = """
 fixbase(){ for fx_t in §(am stack list | grep -E "taskId=[0-9]+: §1/" | sed -E 's/.*taskId=([0-9]+):.*/\1/'); do fx_p=§(echo "§AD" | grep -E "Hist +#0: ActivityRecord\{[^ ]+ u[0-9]+ [^ ]+ t§fx_t\}" | head -1 | sed -E 's/.*ActivityRecord\{[^ ]+ u[0-9]+ ([^\/ ]+)\/.*/\1/'); if [ -n "§fx_p" ] && [ "§fx_p" != "§1" ]; then am stack remove §fx_t >/dev/null 2>&1; fi; done; }
+rc_snapshot(){
+  w=; rc_l=; rc_r=
+  rc_list=§(am stack list) || return 1
+  rc_rows=§(printf '%s\n' "§rc_list" | sed -nE '
+s@$RC_TASK\[0,0\]\[{T},$SCREEN_H\]$RC_VISIBLE@L:\1@p
+s@$RC_TASK\[{RIGHT_X},0\]\[$SCREEN_W,$SCREEN_H\]$RC_VISIBLE@R:\1@p
+s@$RC_TASK\[0,0\]\[([0-9]+),$SCREEN_H\]$RC_VISIBLE@W:\2@p') || return 1
+  for rc_row in §rc_rows; do
+    case "§rc_row" in
+      L:{LP}) w={T}; rc_l=§{rc_l:-ok};;
+      L:*) w={T}; rc_l=bad;;
+      R:{RP}) rc_r=§{rc_r:-ok};;
+      R:*) rc_r=bad;;
+      W:$SCREEN_W) ;;
+      W:*) [ -n "§w" ] || w=§{rc_row#W:};;
+    esac
+  done
+}
 P0=§(pidof com.android.systemui)
 getlock || { rep fail busy 0; exit 0; }
 AD=§(dumpsys activity activities); fixbase {LP}; fixbase {RP}
@@ -171,7 +194,11 @@ setprop persist.splitscreen.percent "{ORIG}"
 rc_ts=§(date '+%m-%d %H:%M:%S.000')
 out=§(am start -f {FLAGS} -n {RECENTS} --es {XL} {LP} --es {XR} {RP} 2>&1); case "§out" in *Error*|*Exception*) rep not_run recents_start_error 0; exit 0;; esac
 rc_ok=0; rc_s=§SECONDS
-while [ §((SECONDS-rc_s)) -lt {WAITSEC} ]; do if vrow {LP} | grep -q "bounds=\[0,0\]\[{T}," && [ -n "§(vrow {RP})" ]; then rc_ok=1; break; fi; sleep 0.1; done
+while [ §((SECONDS-rc_s)) -lt {WAITSEC} ]; do
+  rc_snapshot
+  if [ "§rc_l" = ok ] && [ "§rc_r" = ok ]; then rc_ok=1; break; fi
+  sleep 0.1
+done
 [ §rc_ok = 1 ] || {
   if rc_log=§(logcat -d -T "§rc_ts" -s RecentsActivity:D); then
     case "§rc_log" in *toggleSplitScreen*) ;; *) rep fail launcher_stuck "§(lw)"; exit 0;; esac
@@ -179,11 +206,12 @@ while [ §((SECONDS-rc_s)) -lt {WAITSEC} ]; do if vrow {LP} | grep -q "bounds=\[
   rep fail recents_timeout "§(lw)"; exit 0
 }
 waitidle || { rep fail idle_timeout_recents "§(lw)"; exit 0; }
-w=§(lw)
+rc_snapshot
 [ "§(pidof com.android.systemui)" = "§P0" ] || { rep fail sysui_restarted "§{w:-0}"; exit 0; }
 [ "§w" = "{T}" ] || { rep fail left_width_mismatch "§{w:-0}"; exit 0; }
 [ "§(dv)" = "{D}" ] || { rep fail divider_mismatch "§w"; exit 0; }
-rightok {RP} || { rep fail right_package_mismatch "§w"; exit 0; }
+[ "§rc_l" = ok ] || { rep fail left_package_mismatch "§w"; exit 0; }
+[ "§rc_r" = ok ] || { rep fail right_package_mismatch "§w"; exit 0; }
 rep ok done "§w"
 """
 }

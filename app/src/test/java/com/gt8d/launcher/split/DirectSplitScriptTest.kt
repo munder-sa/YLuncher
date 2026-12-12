@@ -95,6 +95,7 @@ class DirectSplitScriptTest {
             assertTrue(s.contains("setprop persist.splitscreen.percent \"${ratio.vendorValue}\""))
             assertTrue(!s.contains("\"${DirectSplitScript.reversePercent(ratio)}\""))
             assertTrue(s.contains("bounds=\\[0,0\\]\\[$t,"))
+            assertTrue(s.contains("bounds=\\[${t + 15},0\\]\\[1920,954\\]"))
             assertTrue(s.contains("\"\$w\" = \"$t\""))
             assertTrue(s.contains("\"\$(dv)\" = \"${t - 28}\""))
         }
@@ -136,8 +137,67 @@ class DirectSplitScriptTest {
             assertTrue(s.indexOf("vrow(){") in 0 until s.indexOf("getlock ||"))
             assertTrue(s.contains("vrow(){ am stack list | grep -E \"taskId=[0-9]+: \$1/\" | grep \"visible=true\" | head -1; }"))
             assertTrue(s.contains("rightok(){ vrow \"\$1\" | grep -F 'bounds=[' | grep -Fvq 'bounds=[0,0]'; }"))
-            assertTrue(s.contains("rightok com.b || { rep fail right_package_mismatch \"\$w\"; exit 0; }\nrep ok done \"\$w\""))
         }
+        assertTrue(swap.contains("rightok com.b || { rep fail right_package_mismatch \"\$w\"; exit 0; }\nrep ok done \"\$w\""))
+
+        val snapshot = recents.substringAfter("rc_snapshot(){").substringBefore("\n}")
+        assertEquals(1, count(snapshot, "am stack list"))
+        assertTrue(snapshot.startsWith("\n  w=; rc_l=; rc_r=\n  rc_list=\$(am stack list) || return 1\n"))
+        assertTrue(snapshot.contains("printf '%s\\n' \"\$rc_list\" | sed -nE"))
+        assertTrue(snapshot.contains("') || return 1\n  for rc_row in \$rc_rows; do\n    case \"\$rc_row\" in"))
+        assertTrue(snapshot.contains("L:com.a) w=768; rc_l=\${rc_l:-ok};;\n      L:*) w=768; rc_l=bad;;"))
+        assertTrue(snapshot.contains("R:com.b) rc_r=\${rc_r:-ok};;\n      R:*) rc_r=bad;;"))
+        assertTrue(snapshot.contains("W:1920) ;;\n      W:*) [ -n \"\$w\" ] || w=\${rc_row#W:};;"))
+
+        assertEquals(2, recents.lineSequence().count { it.trim() == "rc_snapshot" })
+        assertTrue(recents.contains(
+            "while [ \$((SECONDS-rc_s)) -lt 8 ]; do\n  rc_snapshot\n" +
+                "  if [ \"\$rc_l\" = ok ] && [ \"\$rc_r\" = ok ]; then rc_ok=1; break; fi\n  sleep 0.1\ndone",
+        ))
+        assertEquals(
+            "rc_snapshot\n" +
+                "[ \"\$(pidof com.android.systemui)\" = \"\$P0\" ] || { rep fail sysui_restarted \"\${w:-0}\"; exit 0; }\n" +
+                "[ \"\$w\" = \"768\" ] || { rep fail left_width_mismatch \"\${w:-0}\"; exit 0; }\n" +
+                "[ \"\$(dv)\" = \"740\" ] || { rep fail divider_mismatch \"\$w\"; exit 0; }\n" +
+                "[ \"\$rc_l\" = ok ] || { rep fail left_package_mismatch \"\$w\"; exit 0; }\n" +
+                "[ \"\$rc_r\" = ok ] || { rep fail right_package_mismatch \"\$w\"; exit 0; }\nrep ok done \"\$w\"",
+            recents.substringAfter("waitidle || { rep fail idle_timeout_recents \"\$(lw)\"; exit 0; }\n"),
+        )
+    }
+
+    @Test fun recents_snapshot_matches_only_unambiguous_visible_packages_in_requested_frames() {
+        val maps = "com.google.android.apps.maps"
+        val panel = "com.gt8d.launcher.panel"
+        val script = DirectSplitScript.buildRecents(maps, panel, SplitRatio.R6_4, "id-1")!!
+        assertTrue(script.contains("L:$maps) w=1152;") && script.contains("R:$panel) rc_r="))
+        val left = "  taskId=5165: $maps/com.google.android.maps.MapsActivity bounds=[0,0][1152,954] userId=0 visible=true"
+        val right = "  taskId=5161: $panel/com.gt8d.launcher.panelhost.PanelHostActivity bounds=[1167,0][1920,954] userId=0 visible=true"
+        val settings = left.replace(maps, "com.android.settings")
+        val other = right.replace(panel, "com.other")
+
+        // 生成した sed の抽出式を JVM で使い、枠ごとのパッケージ集合を確認する。
+        fun pattern(side: String) = Regex(script.lineSequence().single { it.endsWith("@$side:\\1@p") }.split('@')[1])
+        val lPattern = pattern("L")
+        val rPattern = pattern("R")
+        fun checkRows(expectedLeft: Set<String>, expectedRight: Set<String>, vararg rows: String) {
+            fun packages(pattern: Regex) = rows.mapNotNull { pattern.find(it)?.groupValues?.get(1) }.toSet()
+            assertEquals(expectedLeft, packages(lPattern))
+            assertEquals(expectedRight, packages(rPattern))
+        }
+        val lOnly = setOf(maps)
+        val rOnly = setOf(panel)
+        checkRows(lOnly, rOnly, right, "", left, left.replace("5165", "5166"), settings.replace("true", "false"))
+        checkRows(setOf("com.android.settings"), rOnly, settings, right)
+        checkRows(lOnly, emptySet(), left)
+        checkRows(emptySet(), rOnly, right)
+        checkRows(emptySet(), emptySet(), "")
+        checkRows(lOnly + "com.android.settings" + "com.other", rOnly + "com.other",
+            left, settings, left.replace(maps, "com.other"), other, right)
+        checkRows(emptySet(), emptySet(), left.replace("true", "false"), right.replace("true", "false"))
+        checkRows(emptySet(), emptySet(), left.replace("1152", "1920"), right.replace("1167", "0"))
+        checkRows(emptySet(), emptySet(), left.replace("1152", "960"), right.replace("1167", "975"))
+        checkRows(setOf("comXgoogle.android.apps.maps"), setOf("$panel.extra"),
+            left.replace("com.google", "comXgoogle"), right.replace(panel, "$panel.extra"))
     }
 
     @Test fun rep_turns_empty_left_width_into_zero() {
