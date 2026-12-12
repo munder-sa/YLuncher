@@ -13,10 +13,10 @@ import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Process
-import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LongState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,7 +29,6 @@ import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.apps.AppCatalog
 import com.gt8d.launcher.apps.AppCatalogState
 import com.gt8d.launcher.config.Defaults
-import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.ui.theme.LauncherTheme
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,8 +45,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowSettings
-import org.robolectric.shadows.ShadowSystemClock
-import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w1280dp-h1000dp")
@@ -258,23 +255,58 @@ class PanelVisibilityTest {
     @Test fun sharedEnvironment_failedRegistrationAndReleaseArePaired() = verifyRegistrationFailure(true)
     @Test fun legacyEnvironment_failedRegistrationAndReleaseArePaired() = verifyRegistrationFailure(false)
 
+    @Test fun playbackPosition_stopsPollingAndSyncsSameTrackOnStart() {
+        var elapsed = 1_000L
+        var reads = 0
+        val track = NowPlaying("dummy", "Song", null, null, 120_000L, true, false,
+            positionMs = 3_000L, positionUpdatedAt = elapsed)
+        lateinit var position: LongState
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.runOnIdle { owner.registry.currentState = Lifecycle.State.STARTED }
+            rule.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                    position = rememberPanelPlaybackPosition(track) { reads++; elapsed }
+                }
+            }
+            rule.mainClock.advanceTimeBy(64)
+            assertEquals(3_000L, position.longValue)
+            rule.runOnIdle { elapsed += 500L }
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals(3_500L, position.longValue)
+
+            rule.runOnIdle { owner.stop() }
+            rule.mainClock.advanceTimeBy(64)
+            val stoppedReads = reads
+            rule.runOnIdle { elapsed += 5_000L }
+            rule.mainClock.advanceTimeBy(2_000)
+            assertEquals(stoppedReads, reads)
+            assertEquals(3_500L, position.longValue)
+
+            rule.runOnIdle { owner.registry.currentState = Lifecycle.State.STARTED }
+            rule.mainClock.advanceTimeBy(64)
+            assertEquals(stoppedReads + 1, reads)
+            assertEquals(8_500L, position.longValue)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun panelPositionAndMediaCollection_stopThenSyncLatestWhileOnlyStarted() {
         AppGraph.init(app)
         AppGraph.appCatalogStateForTest = AppCatalogState(app, AppGraph.catalog, UnconfinedTestDispatcher())
-        val field = MediaWatcher::class.java.getDeclaredField("_nowPlaying").apply { isAccessible = true }
-        @Suppress("UNCHECKED_CAST")
-        val flow = field.get(MediaWatcher) as MutableStateFlow<NowPlaying?>
-        val previous = flow.value
+        var elapsed = 0L
+        val flow = MutableStateFlow<NowPlaying?>(NowPlaying("dummy", "Visible track", "Dummy", null,
+            120_000L, true, false, positionUpdatedAt = elapsed))
         val config = Defaults.build(emptySet()).copy(appListPkgs = emptyList())
         try {
-            rule.runOnIdle {
-                owner.registry.currentState = Lifecycle.State.STARTED
-                flow.value = NowPlaying("dummy", "Visible track", "Dummy", null, 120_000L, true, false,
-                    positionUpdatedAt = SystemClock.elapsedRealtime())
-            }
+            rule.runOnIdle { owner.registry.currentState = Lifecycle.State.STARTED }
             rule.setContent {
                 CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                    LauncherTheme { PanelScreen(false, homeWide = true, homeConfig = config, onLaunchApp = {}) }
+                    LauncherTheme {
+                        PanelScreen(false, homeWide = true, homeConfig = config,
+                            nowPlaying = flow, elapsedRealtime = { elapsed }, onLaunchApp = {})
+                    }
                 }
             }
             rule.waitForIdle()
@@ -282,14 +314,16 @@ class PanelVisibilityTest {
             fun position() = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
                 .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
             val initial = position()
-            rule.runOnIdle { ShadowSystemClock.advanceBy(Duration.ofSeconds(2)) }
+            assertEquals(1, flow.subscriptionCount.value)
+            rule.runOnIdle { elapsed += 2_000L }
             rule.mainClock.advanceTimeBy(2_000)
             assertTrue(position() > initial)
             rule.runOnIdle { owner.stop() }
             rule.mainClock.advanceTimeBy(64)
             val stopped = position()
+            assertEquals(0, flow.subscriptionCount.value)
             rule.runOnIdle {
-                ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+                elapsed += 5_000L
                 flow.value = flow.value!!.copy(title = "Hidden track")
             }
             rule.mainClock.advanceTimeBy(2_000)
@@ -297,10 +331,10 @@ class PanelVisibilityTest {
             rule.onNodeWithText("Hidden track").assertDoesNotExist()
             rule.runOnIdle { owner.registry.currentState = Lifecycle.State.STARTED }
             rule.mainClock.advanceTimeBy(64)
+            assertEquals(1, flow.subscriptionCount.value)
             assertTrue(position() > stopped)
             rule.onNodeWithText("Hidden track").assertExists()
         } finally {
-            flow.value = previous
             rule.mainClock.autoAdvance = true
         }
     }

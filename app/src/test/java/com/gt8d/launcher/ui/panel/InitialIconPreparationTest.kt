@@ -23,7 +23,6 @@ import com.gt8d.launcher.config.MAX_PANEL_APPS
 import com.gt8d.launcher.config.PanelView
 import com.gt8d.launcher.config.ScreenSet
 import com.gt8d.launcher.config.Slot
-import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.ui.apps.AppListEntry
 import com.gt8d.launcher.ui.theme.LauncherTheme
@@ -66,14 +65,10 @@ class InitialIconPreparationTest {
     private val catalogs = mutableListOf<AppCatalogState>()
     private val sources = mutableListOf<ControlledSource>()
     private var firstClockFrame: Long? = null
-    private var previousNow: NowPlaying? = null
+    private val nowFlow = MutableStateFlow<NowPlaying?>(null)
     private var savedConfig: LauncherConfig? = null
     private lateinit var configFile: File
     private var savedConfigBytes: ByteArray? = null
-
-    @Suppress("UNCHECKED_CAST")
-    private val nowFlow get() = MediaWatcher::class.java.getDeclaredField("_nowPlaying")
-        .apply { isAccessible = true }.get(MediaWatcher) as MutableStateFlow<NowPlaying?>
 
     @get:Rule(order = 0) val fixture = object : ExternalResource() {
         override fun before() {
@@ -86,8 +81,6 @@ class InitialIconPreparationTest {
                 IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
             AppGraph.setFrequentAppsForTest(emptyList(), false)
             AppGraph.init(app)
-            previousNow = nowFlow.value
-            nowFlow.value = null
             configFile = AppGraph.config.javaClass.getDeclaredField("file")
                 .apply { isAccessible = true }.get(AppGraph.config) as File
             savedConfigBytes = configFile.takeIf { it.exists() }?.readBytes()
@@ -98,7 +91,6 @@ class InitialIconPreparationTest {
             catalogs.forEach { it.close() }
             sources.forEach { it.close() }
             AppGraph.appCatalogStateForTest = null
-            nowFlow.value = previousNow
             AppGraph.clearFrequentAppsForTest()
             savedConfig?.let { original -> runBlocking { AppGraph.config.update { original } } }
             savedConfigBytes?.let { configFile.writeBytes(it) }
@@ -165,7 +157,7 @@ class InitialIconPreparationTest {
                 LauncherTheme {
                     // Change an input to recompose the same instance after replacing AppGraph's catalog.
                     PanelScreen(catalogRevision.value != 0, onLaunchComponent = { components.add(it) },
-                        homeWide = wide.value, homeConfig = config.value,
+                        homeWide = wide.value, homeConfig = config.value, nowPlaying = nowFlow,
                         onLaunchApp = { launches.add(it) })
                 }
             }

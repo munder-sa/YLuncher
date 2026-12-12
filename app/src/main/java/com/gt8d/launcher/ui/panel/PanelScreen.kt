@@ -26,7 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gt8d.launcher.ui.lifecycle.VisibleUiEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,14 +36,14 @@ import androidx.compose.ui.platform.LocalContext
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.apps.HiddenApps
 import com.gt8d.launcher.media.MediaWatcher
-import com.gt8d.launcher.media.positionAt
+import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.split.AndroidActivityLauncher
 import com.gt8d.launcher.split.PanelPlacement
 import com.gt8d.launcher.ui.apps.AppListScreen
 import com.gt8d.launcher.ui.apps.AppListEntry
 import com.gt8d.launcher.ui.apps.seedAppList
 import com.gt8d.launcher.ui.apps.toggleRegistered
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -63,6 +62,8 @@ fun PanelScreen(
     homeConfig: LauncherConfig? = null,
     placement: PanelPlacement? = null,
     onOpenPermissionSettings: () -> Unit = {},
+    nowPlaying: StateFlow<NowPlaying?> = MediaWatcher.nowPlaying,
+    elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     onLaunchApp: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -77,7 +78,7 @@ fun PanelScreen(
     LaunchedEffect(config.panelView, pending) {
         if (pending == config.panelView) pending = null
     }
-    val now by MediaWatcher.nowPlaying.collectAsStateWithLifecycle()
+    val now by nowPlaying.collectAsStateWithLifecycle()
     val lyrics by AppGraph.lyrics.state.collectAsStateWithLifecycle()
     var showAppList by rememberSaveable { mutableStateOf(false) }
     val iconPage = rememberSaveable { mutableIntStateOf(0) }
@@ -167,21 +168,7 @@ fun PanelScreen(
         return
     }
 
-    val positionState = remember(now) {
-        mutableLongStateOf(now?.positionAt(SystemClock.elapsedRealtime()) ?: 0L)
-    }
-
-    VisibleUiEffect(now) {
-        val current = now ?: run {
-            positionState.longValue = 0L
-            return@VisibleUiEffect
-        }
-        positionState.longValue = current.positionAt(SystemClock.elapsedRealtime())
-        while (current.playing) {
-            delay(500L)
-            positionState.longValue = current.positionAt(SystemClock.elapsedRealtime())
-        }
-    }
+    val positionState = rememberPanelPlaybackPosition(now, elapsedRealtime)
 
     val installedPkgs = environment.installedPkgs
     val idleApp = remember(catalog, config.idleApp, installedPkgs, environment.appRevision) {

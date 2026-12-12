@@ -30,7 +30,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.config.PanelView
 import com.gt8d.launcher.config.Defaults
+import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.ui.theme.LauncherTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -76,19 +78,18 @@ class PanelScreenTest {
     }
 
     @Test fun positionTickDoesNotRecomposePanel() {
-        val field = com.gt8d.launcher.media.MediaWatcher::class.java.getDeclaredField("_nowPlaying")
-        field.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        val flow = field.get(com.gt8d.launcher.media.MediaWatcher) as kotlinx.coroutines.flow.MutableStateFlow<com.gt8d.launcher.media.NowPlaying?>
-        val previous = flow.value
+        var elapsed = 0L
+        val flow = MutableStateFlow<NowPlaying?>(NowPlaying("music", "Song", "Artist", null,
+            120000L, true, false, positionUpdatedAt = elapsed))
         var compositions = 0
         val observer: () -> Unit = { compositions++ }
         try {
-            flow.value = com.gt8d.launcher.media.NowPlaying("music", "Song", "Artist", null,
-                120000L, true, false, positionUpdatedAt = android.os.SystemClock.elapsedRealtime())
             rule.setContent {
                 CompositionLocalProvider(LocalClockCompositionObserver provides observer) {
-                    LauncherTheme { PanelScreen(false, homeWide = true, onLaunchApp = {}) }
+                    LauncherTheme {
+                        PanelScreen(false, homeWide = true, nowPlaying = flow,
+                            elapsedRealtime = { elapsed }, onLaunchApp = {})
+                    }
                 }
             }
             rule.waitForIdle()
@@ -97,16 +98,13 @@ class PanelScreenTest {
             val progressBefore = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNode()
                 .config[SemanticsProperties.ProgressBarRangeInfo].current
             assertTrue(before > 0)
-            rule.runOnIdle {
-                org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(2))
-            }
+            rule.runOnIdle { elapsed += 2_000L }
             rule.mainClock.advanceTimeBy(2000L)
             rule.waitForIdle()
             assertEquals(before, compositions)
             assertTrue(rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)).fetchSemanticsNode()
                 .config[SemanticsProperties.ProgressBarRangeInfo].current > progressBefore)
         } finally {
-            flow.value = previous
             rule.mainClock.autoAdvance = true
         }
     }
