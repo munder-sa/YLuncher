@@ -82,7 +82,7 @@ enum class PanelView { Apps, Sets }
 enum class BoardTab { Board, Apps, Sets }
 
 @Serializable
-enum class BoardWidget { Weather, Calendar, Rain, Empty }
+enum class BoardWidget { Weather, Calendar, Rain, Forecast, Empty }
 
 @Serializable
 data class BoardLayout(
@@ -105,7 +105,7 @@ data class BoardLayout(
 }
 
 private val BoardWidget.needsWeather: Boolean
-    get() = this == BoardWidget.Weather || this == BoardWidget.Rain
+    get() = this == BoardWidget.Weather || this == BoardWidget.Rain || this == BoardWidget.Forecast
 
 @Serializable
 data class ScreenSet(

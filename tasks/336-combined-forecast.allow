@@ -1,0 +1,4 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardWidgets.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardForecast.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardCombinedForecast.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/BoardCombinedForecastTest.kt

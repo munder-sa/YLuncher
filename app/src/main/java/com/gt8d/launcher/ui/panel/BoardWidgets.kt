@@ -45,6 +45,7 @@ import kotlin.math.roundToInt
 
 private val BoardTimeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.JAPAN)
 internal val BoardCaption = Color(0xFFC4C3CD)
+internal const val WEATHER_CREDIT = "Open-Meteo"
 
 @Composable
 internal fun BoardClock(time: LocalDateTime, height: Dp, modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -111,7 +112,8 @@ internal fun BoardWidgets(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(if (size.large) 4.dp else 2.dp),
                             ) {
-                                BoardWeather(weather, size, showRain = !layout.wide && BoardWidget.Rain !in slots)
+                                BoardWeather(weather, size, showRain = !layout.wide &&
+                                    BoardWidget.Rain !in slots && BoardWidget.Forecast !in slots)
                             }
                             if (layout.wide) BoardHourly(time, weather.current.hourly, size, Modifier.weight(.64f))
                         }
@@ -119,6 +121,9 @@ internal fun BoardWidgets(
                         BoardWidget.Rain -> Box(tile.testTag("board_rain_tile").then(padding), Alignment.Center) {
                             BoardRain(weather.rain, size)
                         }
+                        BoardWidget.Forecast -> BoardCombinedForecast(
+                            time, weather, size, tile.testTag("board_forecast"),
+                        )
                     }
                 }
             }
@@ -143,7 +148,22 @@ private fun BoardWeather(state: WeatherState, tile: BoardTileSize, showRain: Boo
         tile.wide -> 40
         else -> 44
     }
-    val condition = weatherName(icon)
+    BoardWeatherIcon(icon, Modifier.size(if (tile.large) 56.dp else size.dp))
+    BoardNumber(degrees ?: "—", size, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
+    val caption = if (tile.small || tile.wide) 16.sp else 20.sp
+    Text(weatherName(icon), Modifier.fillMaxWidth(), color = BoardCaption, fontSize = caption,
+        lineHeight = caption, textAlign = TextAlign.Center)
+    if (tile.idle) {
+        val percent = humidity?.let { "$it%" }
+        Text("湿度 ${percent ?: "—"}", Modifier.fillMaxWidth().semantics { contentDescription = "湿度${percent ?: "不明"}" },
+            color = Color.White, fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+        if (showRain) BoardRainSummary(state.rain)
+    }
+    BoardCredit(WEATHER_CREDIT)
+}
+
+@Composable
+internal fun BoardWeatherIcon(icon: WeatherIcon?, modifier: Modifier) {
     val (symbol, tint) = when (icon) {
         CLEAR_DAY, MAINLY_CLEAR_DAY -> Icons.Default.WbSunny to Color(0xFFFFCD62)
         CLEAR_NIGHT, MAINLY_CLEAR_NIGHT, PARTLY_CLOUDY_NIGHT -> Icons.Default.NightsStay to Color(0xFFFFE8A8)
@@ -154,18 +174,7 @@ private fun BoardWeather(state: WeatherState, tile: BoardTileSize, showRain: Boo
         THUNDERSTORM, THUNDERSTORM_WITH_HAIL -> Icons.Default.FlashOn to Color(0xFFFFCD62)
         null -> Icons.Default.HelpOutline to Palette.Muted
     }
-    Icon(symbol, null, Modifier.size(if (tile.large) 56.dp else size.dp), tint = tint)
-    BoardNumber(degrees ?: "—", size, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
-    val caption = if (tile.small || tile.wide) 16.sp else 20.sp
-    Text(condition, Modifier.fillMaxWidth(), color = BoardCaption, fontSize = caption,
-        lineHeight = caption, textAlign = TextAlign.Center)
-    if (tile.idle) {
-        val percent = humidity?.let { "$it%" }
-        Text("湿度 ${percent ?: "—"}", Modifier.fillMaxWidth().semantics { contentDescription = "湿度${percent ?: "不明"}" },
-            color = Color.White, fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-        if (showRain) BoardRainSummary(state.rain)
-    }
-    BoardCredit("Open-Meteo")
+    Icon(symbol, null, modifier, tint = tint)
 }
 
 internal fun boardDegrees(value: Double?): String? =
@@ -177,7 +186,7 @@ internal fun BoardCredit(text: String) {
         lineHeight = 11.sp, textAlign = TextAlign.Center)
 }
 
-private fun weatherName(icon: WeatherIcon?): String = when (icon) {
+internal fun weatherName(icon: WeatherIcon?): String = when (icon) {
     CLEAR_DAY, CLEAR_NIGHT -> "晴れ"
     MAINLY_CLEAR_DAY, MAINLY_CLEAR_NIGHT -> "おおむね晴れ"
     PARTLY_CLOUDY_DAY, PARTLY_CLOUDY_NIGHT -> "晴れ時々曇り"

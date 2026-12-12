@@ -327,4 +327,95 @@ class BoardEditorTest {
         node("music_board").assertIsDisplayed()
         assertTrue(attempts.isEmpty())
     }
+
+    @Test fun forecastFollowsRainAndCancellingOnNarrowLeftPanelDiscardsTheChoice() {
+        state = state.copy(placement = PanelPlacement.Left, now = null)
+        panel(width = 320, height = 388, scale = 1.3f)
+        edit()
+        node("board_pick_forecast").performScrollTo().assertIsDisplayed()
+            .assertTextContains("天気＋降雨").assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+        assertEquals(bounds("board_pick_rain").top, bounds("board_pick_forecast").top, 0f)
+        assertTrue(bounds("board_pick_rain").right < bounds("board_pick_forecast").left)
+        node("board_pick_forecast").performClick()
+        node("board_pick_forecast").assertIsSelected()
+        node("board_slot_left").assertTextContains("天気＋降雨")
+        node("board_pick_empty").performScrollTo().assertTextContains("外す")
+        assertTrue(bounds("board_pick_forecast").bottom < bounds("board_pick_empty").top)
+        for (label in listOf("取消", "完了")) {
+            rule.onNodeWithText(label).assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(72.dp)
+        }
+        click("取消")
+        assertTrue(attempts.isEmpty())
+        edit()
+        node("board_slot_left").assertTextContains("天気")
+    }
+
+    @Test fun forecastSwapsWithOppositeSlotAndSavesAlongsideWeather() {
+        panel()
+        edit()
+        node("board_pick_forecast").performClick()
+        node("board_slot_right").performClick()
+        node("board_pick_forecast").performClick()
+        node("board_slot_left").assertTextContains("カレンダー")
+        node("board_slot_right").assertIsSelected().assertTextContains("天気＋降雨")
+        rule.onNodeWithContentDescription("左右を入れ替え").performClick()
+        node("board_slot_left").assertTextContains("天気＋降雨")
+        node("board_slot_right").assertIsSelected().assertTextContains("カレンダー")
+        node("board_pick_weather").performClick()
+        click("完了")
+        node("board_editor").assertDoesNotExist()
+        assertEquals(listOf(BoardLayout(left = BoardWidget.Forecast, right = BoardWidget.Weather)), attempts)
+        edit()
+        node("board_pick_forecast").assertIsSelected()
+        node("board_slot_right").assertTextContains("天気")
+    }
+
+    @Test fun forecastDraftRestoresBothModesAndFinishingWideKeepsThePair() {
+        panel(width = 600)
+        edit()
+        node("board_slot_right").performClick()
+        node("board_pick_forecast").performClick()
+        click("横長")
+        node("board_pick_forecast").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        node("board_slot_single").assertTextContains("天気＋降雨")
+        node("board_pick_forecast").assertIsSelected()
+        click("2枠")
+        node("board_slot_right").assertIsSelected().assertTextContains("天気＋降雨")
+        node("board_pick_rain").performClick()
+        click("横長")
+        node("board_slot_single").assertTextContains("天気＋降雨")
+        assertTrue(attempts.isEmpty())
+        click("完了")
+        val expected = BoardLayout(wide = true, right = BoardWidget.Rain, single = BoardWidget.Forecast)
+        assertEquals(listOf(expected), attempts)
+        assertEquals(expected, saved)
+        edit()
+        node("board_slot_single").assertTextContains("天気＋降雨")
+        click("2枠")
+        node("board_slot_right").assertTextContains("降雨予報")
+    }
+
+    @Test fun minimumHeightKeepsActionsReachableEvenWhenSavingForecastFails() {
+        val layout = BoardLayout(left = BoardWidget.Forecast)
+        var closed = false
+        rule.setContent {
+            LauncherTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                    Box(Modifier.size(320.dp, 116.dp)) {
+                        BoardEditor(BoardDraft(layout, false), saved, onChange = {}, onClose = { closed = true },
+                            onSave = { throw java.io.IOException() })
+                    }
+                }
+            }
+        }
+        fun action(label: String) = rule.onNodeWithText(label).assertIsDisplayed().assertIsEnabled()
+            .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+        action("取消")
+        action("完了").performClick()
+        rule.onNodeWithText("配置を保存できませんでした").assertIsDisplayed()
+        action("再試行")
+        action("取消").performClick()
+        assertTrue(closed)
+    }
 }

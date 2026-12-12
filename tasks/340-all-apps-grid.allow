@@ -1,0 +1,8 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelScreen.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelContent.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/InitialIconPlan.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardAppsGrid.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardPanelContentTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardPanelBindingTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardIconPlanTest.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/BoardAppsGridTest.kt

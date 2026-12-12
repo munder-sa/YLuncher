@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.ui.theme.Palette
@@ -21,23 +22,35 @@ import com.gt8d.launcher.weather.RainOutlook
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
-private const val YAHOO_CREDIT = "Web Services by Yahoo! JAPAN"
+internal const val YAHOO_CREDIT = "Web Services by Yahoo! JAPAN"
+internal const val RAIN_UNIT = "mm/h"
+
+internal fun boardHours(time: LocalDateTime, hourly: List<HourlyTemperature>): List<HourlyTemperature> {
+    // 直近の正時も「今」なら含めない。欠測で後ろの時刻が前に詰まらないようにする。
+    val first = time.truncatedTo(ChronoUnit.HOURS).plusHours(3L - time.hour % 3)
+    return List(4) { index ->
+        val target = first.plusHours(3L * index)
+        hourly.firstOrNull { it.time == target } ?: HourlyTemperature(target, null)
+    }
+}
+
+internal fun boardDay(time: LocalDateTime, target: LocalDateTime) =
+    if (target.toLocalDate() == time.toLocalDate()) "今日" else "明日"
 
 @Composable
 internal fun BoardHourly(
     time: LocalDateTime, hourly: List<HourlyTemperature>, tile: BoardTileSize, modifier: Modifier,
 ) {
-    // 直近の正時も「今」なら含めない。欠測で後ろの時刻が前に詰まらないようにする。
-    val first = time.truncatedTo(ChronoUnit.HOURS).plusHours(3L - time.hour % 3)
+    val hours = boardHours(time, hourly)
     val columns = if (tile.narrow) 2 else 4
     Column(modifier, verticalArrangement = Arrangement.spacedBy(BoardGap)) {
         repeat(4 / columns) { row ->
             Row(Modifier.fillMaxWidth()) {
                 repeat(columns) { column ->
                     val index = row * columns + column
-                    val target = first.plusHours(3L * index)
-                    val degrees = boardDegrees(hourly.firstOrNull { it.time == target }?.temperatureC)
-                    val day = if (target.toLocalDate() == time.toLocalDate()) "今日" else "明日"
+                    val target = hours[index].time
+                    val degrees = boardDegrees(hours[index].temperatureC)
+                    val day = boardDay(time, target)
                     val hour = "${target.hour}時"
                     Column(
                         Modifier.weight(1f).testTag("board_hour_$index").semantics(mergeDescendants = true) {
@@ -60,7 +73,7 @@ internal fun BoardHourly(
     }
 }
 
-private fun validOutlook(rain: RainOutlook): RainOutlook {
+internal fun validOutlook(rain: RainOutlook): RainOutlook {
     val minutes = when (rain) {
         is RainOutlook.StartsIn -> rain.minutes
         is RainOutlook.StopsIn -> rain.minutes
@@ -72,13 +85,19 @@ private fun validOutlook(rain: RainOutlook): RainOutlook {
     return rain
 }
 
-private fun rainSummary(rain: RainOutlook): String = when (rain) {
+internal fun rainSummary(rain: RainOutlook): String = when (rain) {
     is RainOutlook.StartsIn -> "${rain.minutes}分後に雨"
     is RainOutlook.StopsIn -> "あと${rain.minutes}分でやむ"
     is RainOutlook.AllHour -> "1時間以上雨"
     is RainOutlook.None -> "雨の予報なし"
     RainOutlook.Unknown -> "雨予報不明"
 }
+
+internal fun rainDescription(values: List<Double>?): String =
+    values?.mapIndexed { index, amount -> "${(index + 1) * 10}分後 $amount $RAIN_UNIT" }
+        ?.joinToString("、") ?: "降雨強度のデータなし"
+
+internal fun rainTick(index: Int) = "+${(index + 1) * 10}分"
 
 @Composable
 internal fun BoardRainSummary(outlook: RainOutlook) {
@@ -120,38 +139,43 @@ internal fun BoardRain(outlook: RainOutlook, tile: BoardTileSize) {
             Text(rainSummary(rain), Modifier.weight(1f, fill = false).testTag("board_rain"),
                 color = Color.White, fontSize = title, lineHeight = title,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            if (wide) Text("mm/h", color = BoardCaption, fontSize = 14.sp, lineHeight = 16.sp)
+            if (wide) Text(RAIN_UNIT, color = BoardCaption, fontSize = 14.sp, lineHeight = 16.sp)
         }
         if (!wide && peak != null) {
-            Text("最大 $peak mm/h", color = BoardCaption, fontSize = 14.sp, lineHeight = 16.sp)
+            Text("最大 $peak $RAIN_UNIT", color = BoardCaption, fontSize = 14.sp, lineHeight = 16.sp)
         }
-        val description = values?.mapIndexed { index, amount -> "${(index + 1) * 10}分後 $amount mm/h" }
-            ?.joinToString("、") ?: "降雨強度のデータなし"
-        Column(Modifier.fillMaxWidth().testTag("board_rain_graph").semantics { contentDescription = description }) {
+        Column(Modifier.fillMaxWidth().testTag("board_rain_graph").semantics {
+            contentDescription = rainDescription(values)
+        }) {
             if (wide) RainLabels { index -> values?.get(index)?.toString() ?: "—" }
             if (values == null) {
                 if (!wide) Text("—", Modifier.fillMaxWidth(), color = BoardCaption, textAlign = TextAlign.Center)
             } else {
-                // 6本で共通の線形目盛。0は基線だけにし、正の値だけを描く。
-                val ceiling = maxOf(1.0, peak ?: 0.0)
-                val pixel = with(LocalDensity.current) { 1.toDp() }
-                Row(Modifier.fillMaxWidth().height(graphHeight)) {
-                    values.forEachIndexed { index, amount ->
-                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
-                            if (amount > 0.0) {
-                                val bar = graphHeight * (amount / ceiling).toFloat()
-                                Spacer(Modifier.fillMaxWidth(.64f).height(maxOf(pixel, bar))
-                                    .background(Color(0xFF92C7EB)).testTag("board_rain_bar_${(index + 1) * 10}"))
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
+                BoardRainBars(values, graphHeight, "board_rain_bar")
             }
-            if (wide) RainLabels { index -> "+${(index + 1) * 10}分" }
+            if (wide) RainLabels(::rainTick)
         }
         BoardCredit(YAHOO_CREDIT)
     }
+}
+
+@Composable
+internal fun BoardRainBars(values: List<Double>, graphHeight: Dp, tagPrefix: String) {
+    // 6本で共通の線形目盛。0は基線だけにし、正の値だけを描く。
+    val ceiling = maxOf(1.0, values.maxOrNull() ?: 0.0)
+    val pixel = with(LocalDensity.current) { 1.toDp() }
+    Row(Modifier.fillMaxWidth().height(graphHeight)) {
+        values.forEachIndexed { index, amount ->
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                if (amount > 0.0) {
+                    val bar = graphHeight * (amount / ceiling).toFloat()
+                    Spacer(Modifier.fillMaxWidth(.64f).height(maxOf(pixel, bar))
+                        .background(Color(0xFF92C7EB)).testTag("${tagPrefix}_${(index + 1) * 10}"))
+                }
+            }
+        }
+    }
+    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
 }
 
 @Composable

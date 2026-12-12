@@ -44,9 +44,9 @@ internal fun BoardPlayer(
     controls: BoardControls,
     video: Boolean,
     height: Dp,
-    time: LocalDateTime,
+    time: LocalDateTime? = null,
     expanded: Boolean = false,
-    onExpand: () -> Unit = {},
+    onExpand: (() -> Unit)? = null,
     lyrics: LyricsState = LyricsState.Off,
     lyricsEnabled: Boolean = false,
     onEdit: () -> Unit = {},
@@ -86,7 +86,7 @@ internal fun BoardPlayer(
             if (!video) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (homeApp == null) {
-                        BoardClock(time, Dims.MinTouch, Modifier.weight(1f), compact = true)
+                        BoardClock(requireNotNull(time), Dims.MinTouch, Modifier.weight(1f), compact = true)
                     } else {
                         key(now.pkg) {
                             BoardMusicApp(homeApp, Modifier.weight(1f)) { actions.onLaunch(now.pkg) }
@@ -103,9 +103,11 @@ internal fun BoardPlayer(
                         }
                         LyricsToggle(lyricsEnabled, !lyricsEnabled || showLyrics, description, actions.onToggleLyrics)
                     }
-                    IconButton(onClick = onExpand, modifier = Modifier.size(Dims.MinTouch).testTag("board_expand")) {
-                        Icon(if (expanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            if (expanded) "ボードに戻る" else "音楽を拡大", Modifier.size(40.dp), tint = Color.White)
+                    if (onExpand != null) {
+                        IconButton(onClick = onExpand, modifier = Modifier.size(Dims.MinTouch).testTag("board_expand")) {
+                            Icon(if (expanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                if (expanded) "ボードに戻る" else "音楽を拡大", Modifier.size(40.dp), tint = Color.White)
+                        }
                     }
                 }
                 if (showLyrics) {
@@ -116,6 +118,11 @@ internal fun BoardPlayer(
                 }
             }
             Column {
+                if (video && homeApp != null) {
+                    OneLineText(homeApp.boardLabel, Modifier.fillMaxWidth().testTag("board_heading"),
+                        color = BoardCaption, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(BoardGap))
+                }
                 BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
                 if (duration != null) {
                     // 同じ曲のままでも再登録などで表示時のキーを持つ送信先が変わる。
@@ -162,8 +169,9 @@ internal fun BoardEditButton(onClick: () -> Unit) {
 private fun BoardMetadata(
     now: NowPlaying, video: Boolean, expanded: Boolean, onAction: (MediaAction) -> Unit, homeApp: AppInfo?,
 ) {
-    // ホームの動画は上段にアプリ名があるので、小型プレーヤーでは繰り返さない。
-    val app = if (video && homeApp == null) videoAppName(now.pkg) else null
+    // ホームの動画は見出しにアプリ名があるので、配信元の行には繰り返さない。
+    val compactVideo = video && homeApp == null
+    val app = if (compactVideo) videoAppName(now.pkg) else null
     val title = now.title.ifBlank { app ?: if (video) "タイトル未取得" else "曲名未取得" }
     val subtitle = (app?.takeUnless { it == title } ?: now.artist)
         ?.takeIf { it.isNotBlank() && (!video || (it != title && it != homeApp?.boardLabel)) }
@@ -171,13 +179,13 @@ private fun BoardMetadata(
         Column(Modifier.weight(1f)) {
             MarqueeText(title, Modifier.fillMaxWidth(), tag = "board_title",
                 fontSize = when {
-                    video -> 20.sp
+                    compactVideo -> 20.sp
                     expanded -> 34.sp
                     else -> 28.sp
                 }, fontWeight = FontWeight.Bold)
             if (subtitle != null) {
                 MarqueeText(subtitle, Modifier.fillMaxWidth(), tag = "board_subtitle",
-                    fontSize = if (video) 16.sp else 20.sp, color = Color(0xFFD4D2DB))
+                    fontSize = if (compactVideo) 16.sp else 20.sp, color = Color(0xFFD4D2DB))
             }
         }
         if (now.hasFavorite) {

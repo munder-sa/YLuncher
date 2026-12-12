@@ -24,6 +24,7 @@ internal fun initialIconPlan(
     installed: Set<String>,
     settingsPkg: String?,
     boardTab: BoardTab? = null,
+    launchable: Set<String> = emptySet(),
 ): InitialIconPlan {
     val sets = config.screenSets.flatMap {
         listOfNotNull((it.left as? Slot.App)?.pkg, (it.right as? Slot.App)?.pkg)
@@ -33,7 +34,7 @@ internal fun initialIconPlan(
     val foreground = buildSet {
         when (boardTab) {
             BoardTab.Board -> if (nowPkg == null) add(config.idleApp)
-            BoardTab.Apps -> addAll(config.panelApps.take(MAX_PANEL_APPS))
+            BoardTab.Apps -> Unit // 一覧の名前だけで操作できる。アイコンは初回描画後に取得する。
             BoardTab.Sets -> addAll(sets)
             null -> {
                 if (homeWide || view == PanelView.Sets) addAll(sets)
@@ -48,7 +49,8 @@ internal fun initialIconPlan(
         settingsPkg?.let(::add)
     }.filter { it.isNotBlank() }.toSet()
     val required = (config.homeApps + config.panelApps + config.dockApps + config.idleApp +
-        sets + frequent.orEmpty().map { it.pkg } + listOfNotNull(nowPkg, settingsPkg))
+        sets + frequent.orEmpty().map { it.pkg } + listOfNotNull(nowPkg, settingsPkg) +
+        (if (boardTab == BoardTab.Apps) launchable else emptySet()))
         .filter { it.isNotBlank() }.toSet()
     return InitialIconPlan(foreground, required - foreground, dock)
 }

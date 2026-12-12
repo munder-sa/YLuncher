@@ -27,13 +27,26 @@ class BoardIconPlanTest {
         assertEquals(idle.background + setOf("idle", "song"), playing.background)
     }
 
-    @Test fun appsWaitForBothPagesAndSetsWaitForBothSlots() {
+    @Test fun appsWaitOnlyForTheDockAndSetsWaitForBothSlots() {
         val apps = plan(BoardTab.Apps)
-        assertEquals(common + panel.take(MAX_PANEL_APPS), apps.foreground)
-        assertEquals(setOf(panel.last(), "absent", "home", "left", "right", "idle", "song"), apps.background)
+        assertEquals(common, apps.foreground)
+        assertEquals(panel.toSet() + setOf("absent", "home", "left", "right", "idle", "song"), apps.background)
         val sets = plan(BoardTab.Sets)
         assertEquals(common + setOf("left", "right"), sets.foreground)
         assertEquals(panel.toSet() + setOf("absent", "home", "idle", "song"), sets.background)
+    }
+
+    @Test fun onlyAppsAddsAllLaunchablePackagesAfterTheFirstFrame() {
+        val launchable = common + panel + setOf("extra", "another")
+        for (tab in listOf<BoardTab?>(null) + BoardTab.entries) {
+            val actual = initialIconPlan(config, PanelView.Sets, false, "song", null, launchable,
+                "settings", tab, launchable)
+            val expected = plan(tab)
+            assertEquals(expected.foreground, actual.foreground)
+            assertEquals(expected.dockPackages, actual.dockPackages)
+            val extra = if (tab == BoardTab.Apps) setOf("extra", "another") else emptySet()
+            assertEquals(expected.background + extra, actual.background)
+        }
     }
 
     @Test fun autoDockAndSettingsAreSharedAcrossTabs() {

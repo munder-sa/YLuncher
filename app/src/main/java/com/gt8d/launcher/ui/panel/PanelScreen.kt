@@ -100,8 +100,13 @@ fun PanelScreen(
     val view = pending ?: config.panelView
     val tab = board?.selected
     val iconPkg = if (legacyPlayer) now?.pkg else nowPlaying.value?.pkg
-    val iconPlan = remember(config, view, homeWide, iconPkg, frequent, apps.installed, settings, tab) {
-        initialIconPlan(config, view, homeWide, iconPkg, frequent, apps.installed, settings?.packageName, tab)
+    val launchable = remember(environment.appListEntries) {
+        environment.appListEntries.mapTo(mutableSetOf()) { it.pkg }
+    }
+    val boardPackages = if (tab == BoardTab.Apps && !showAppList) launchable else emptySet()
+    val iconPlan = remember(config, view, homeWide, iconPkg, frequent, apps.installed, settings, tab, boardPackages) {
+        initialIconPlan(config, view, homeWide, iconPkg, frequent, apps.installed, settings?.packageName,
+            tab, boardPackages)
     }
     LaunchedEffect(catalog, iconPlan.foreground) { catalog.request(iconPlan.foreground) }
     val foregroundReady = apps.ready && apps.infos.keys.containsAll(iconPlan.foreground)
@@ -120,6 +125,7 @@ fun PanelScreen(
     }
 
     val appListGridState = rememberLazyGridState()
+    val boardAppsGridState = rememberLazyGridState()
     val homeAppRowState = rememberLazyListState()
     val launchEntry: (AppListEntry) -> Unit = { entry ->
         val component = ComponentName(entry.pkg, entry.cls)
@@ -127,7 +133,6 @@ fun PanelScreen(
         else AndroidActivityLauncher(context).startComponent(component, adjacent = inSplit)
     }
 
-    val launchable = environment.appListEntries.map { it.pkg }.toSet()
     val seed = seedAppList(config, emptySet(), launchable)
     val registered: Set<String> = (config.appListPkgs ?: seed).toSet()
     LaunchedEffect(homeConfig != null || latestConfig != null, config.appListPkgs, apps.ready) {
@@ -151,12 +156,6 @@ fun PanelScreen(
         }
     }
 
-    // ホームでは編集中もドックから一覧を開ける。下書きだけを一覧の背後に残す。
-    val indexFlow = AppGraph.runner.currentIndexFlow
-    val currentIndex = if (showAppList) indexFlow.value else indexFlow.collectAsStateWithLifecycle().value
-    val homeDraft = if (homeBoard) {
-        rememberBoardDraft(currentIndex, config.screenSets.getOrNull(currentIndex - 1)?.id)
-    } else null
     if (showAppList) {
         LaunchedEffect(catalog, apps.entries) { catalog.request(apps.entries.map { it.pkg }.toSet()) }
         AppListScreen(
@@ -186,6 +185,7 @@ fun PanelScreen(
         return
     }
 
+    val currentIndex by AppGraph.runner.currentIndexFlow.collectAsStateWithLifecycle()
     val installedPkgs = environment.installedPkgs
     val idleApp = remember(catalog, config.idleApp, installedPkgs, environment.appRevision) {
         apps.info(config.idleApp)
@@ -259,13 +259,10 @@ fun PanelScreen(
 
     if (homeWide) {
         val appInfo: (String) -> AppInfo = { apps.info(it) }
-        val boardContent: (@Composable () -> Unit)? = if (homeDraft == null) null else {
+        val boardContent: (@Composable () -> Unit)? = if (!homeBoard) null else {
             {
-                val playback = rememberBoardBinding(home = true)
-                EditableBoard(homeDraft, config.boardLayout, ::saveBoardLayout) { onEdit ->
-                    BoundMusicBoard(state, actions, elapsedRealtime, config.boardLayout, onEdit, playback,
-                        homeAppInfo = appInfo)
-                }
+                BoundMusicBoard(state, actions, elapsedRealtime,
+                    playback = rememberBoardBinding(home = true), homeAppInfo = appInfo)
             }
         }
         HomeWideContent(state, actions, config, appInfo, currentIndex,
@@ -283,8 +280,12 @@ fun PanelScreen(
             // 編集中も再生の保留・復元判定を継続し、操作と位置の更新はボード表示時だけにする。
             val playback = if (board.selected == BoardTab.Board) rememberBoardBinding() else null
             EditableBoardPanel(
-                panelState, panelActions, board.selected, board::select, iconPage, config.boardLayout,
+                panelState, panelActions, board.selected, board::select, layout = config.boardLayout,
                 onSave = ::saveBoardLayout,
+                apps = {
+                    BoardAppsGrid(environment.appListEntries, config.panelApps, boardAppsGridState,
+                        iconFor = { pkg -> apps.info(pkg).icon }, onLaunch = launchEntry)
+                },
             ) { onEdit ->
                 if (playback != null) {
                     BoundMusicBoard(panelState, panelActions, elapsedRealtime, config.boardLayout, onEdit, playback)

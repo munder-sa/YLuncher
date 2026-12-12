@@ -1,6 +1,7 @@
 package com.gt8d.launcher.ui.panel
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
@@ -49,6 +50,7 @@ class HomeBoardLayoutTest : BoardComposeTest() {
     private var layout by mutableStateOf(BoardLayout())
     private val launches = mutableListOf<String>()
     private val edits = mutableListOf<Boolean>()
+    private var backs = 0
     private val media = mutableListOf<MediaAction>()
     private val seeks = mutableListOf<Long>()
     private var actions by mutableStateOf(PanelActions(
@@ -59,16 +61,17 @@ class HomeBoardLayoutTest : BoardComposeTest() {
 
     private fun board(
         width: Int = 430, height: Int = 614, scale: Float = 1f,
-        direction: LayoutDirection = LayoutDirection.Ltr,
+        direction: LayoutDirection = LayoutDirection.Ltr, home: Boolean = true,
     ) = host {
         CompositionLocalProvider(
             LocalDensity provides Density(LocalDensity.current.density, scale),
             LocalLayoutDirection provides direction,
         ) {
+            BackHandler { backs++ }
             MusicBoard(
                 state, actions, video, controls, itemKey, Modifier.size(width.dp, height.dp),
                 layout = layout, onEdit = { edits += it },
-                homeAppInfo = { pkg ->
+                homeAppInfo = if (!home) null else { pkg ->
                     check(pkg == app.pkg)
                     app
                 },
@@ -81,101 +84,108 @@ class HomeBoardLayoutTest : BoardComposeTest() {
         Snapshot.sendApplyNotifications()
     }
 
-    private fun noClock() {
-        node("board_clock").assertDoesNotExist()
-        node("clock").assertDoesNotExist()
+    private fun playerOnly() {
+        for (tag in listOf("board_clock", "clock", "board_edit", "board_expand", "board_editor",
+            "board_add_left", "board_add_right", "board_weather", "board_date", "board_rain_tile")) {
+            node(tag).assertDoesNotExist()
+        }
+        rule.onNodeWithText("ウィジェット").assertDoesNotExist()
+        assertTrue(edits.isEmpty())
     }
 
     private fun touch(tag: String) = node(tag).assertIsDisplayed()
         .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
 
-    private fun atBottom(tag: String) {
+    private fun fillsBoard(tag: String) {
         val board = node("music_board").getUnclippedBoundsInRoot()
-        val last = node(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertEquals(board.bottom, last.bottom)
+        assertEquals(board, node(tag).assertIsDisplayed().getUnclippedBoundsInRoot())
     }
 
     @Test fun musicFitsHomeAndOpensOnlyAnInstalledPlayer() {
         board()
-        noClock()
+        playerOnly()
+        fillsBoard("board_music")
         node("music_board").assertWidthIsEqualTo(430.dp).assertHeightIsEqualTo(614.dp)
         node("board_art").assertDoesNotExist()
         node("board_music").assertHasNoClickAction()
         touch("board_app").assertTextEquals(app.label).performClick()
         assertEquals(listOf(song.pkg), launches)
-        touch("board_edit").performClick()
-        assertEquals(listOf(false), edits)
+        touch("player_lyrics_toggle").assertIsOff()
+        touch("board_seek")
+        node("board_times").assertIsDisplayed()
         touch("board_favorite").performClick()
         touch("board_play").performClick()
         assertEquals(listOf(MediaAction.Favorite, MediaAction.Pause), media)
-        assertTrue(bounds("board_play").bottom < bounds("board_weather").top)
-        assertTrue(bounds("board_weather").right < bounds("board_date").left)
-        atBottom("board_date")
+        assertTrue(bounds("board_app").bottom < bounds("board_title").top)
+        assertTrue(bounds("board_play").top > bounds("board_music").center.y)
+        node("board_play").assertHeightIsEqualTo(92.dp)
         update { app = app.copy(installed = false) }
         node("board_app").assertHasNoClickAction()
         node("board_app_name").assertTextEquals(app.label)
     }
 
     @Test fun narrowLeftDockKeepsLongAppNameAndExpandedLyricsInsideBoard() {
-        val icon = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).asImageBitmap()
-        app = app.copy(icon = icon, label = "長い音楽アプリの名前".repeat(10))
-        state = state.copy(lyrics = LyricsState.Plain("歌詞の一行目"))
+        val artwork = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        app = app.copy(icon = artwork.asImageBitmap(), label = "長い音楽アプリの名前".repeat(10))
+        state = state.copy(now = song.copy(artwork = artwork), lyrics = LyricsState.Plain("歌詞の一行目"))
         board(width = 360, scale = 1.3f, direction = LayoutDirection.Rtl)
+        playerOnly()
+        fillsBoard("board_art")
         val name = rule.onNodeWithTag("board_app_name", useUnmergedTree = true).assertTextEquals(app.label)
         val iconBounds = rule.onNodeWithTag("board_app_icon", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertEquals(1, name.textLayout().lineCount)
         assertTrue(iconBounds.right < name.fetchSemanticsNode().boundsInRoot.left)
-        assertTrue(name.fetchSemanticsNode().boundsInRoot.right <= bounds("board_edit").left)
-        assertTrue(bounds("board_edit").right <= bounds("board_expand").left)
+        assertTrue(name.fetchSemanticsNode().boundsInRoot.right <= bounds("player_lyrics_toggle").left)
+        assertTrue(bounds("player_lyrics_toggle").right <= bounds("board_music").right)
         assertTrue(bounds("board_prev").right < bounds("board_play").left)
         assertTrue(bounds("board_play").right < bounds("board_next").left)
         touch("board_app").performClick()
         assertEquals(listOf(song.pkg), launches)
-        touch("board_edit")
         touch("board_play")
-        atBottom("board_weather")
-        node("player_lyrics_toggle").assertDoesNotExist()
-        touch("board_expand").performClick()
-        noClock()
-        node("board_edit").assertDoesNotExist()
-        node("board_date").assertDoesNotExist()
         touch("player_lyrics_toggle").assertIsOff().performClick()
+        playerOnly()
         node("player_lyrics").assertIsDisplayed()
         rule.onNodeWithText("歌詞の一行目").assertIsDisplayed()
         assertEquals(node("music_board").getUnclippedBoundsInRoot(), node("board_music").getUnclippedBoundsInRoot())
         touch("board_play")
         touch("player_lyrics_toggle").assertIsOn().performClick()
         node("player_lyrics").assertDoesNotExist()
+        fillsBoard("board_art")
         update { controller.get().onBackPressedDispatcher.onBackPressed() }
-        touch("board_edit")
-        atBottom("board_date")
-        node("board_expand").performClick()
+        assertEquals(1, backs)
+        fillsBoard("board_music")
         update { itemKey = Any() }
-        node("board_date").assertIsDisplayed()
+        playerOnly()
+        fillsBoard("board_music")
+        touch("player_lyrics_toggle").assertIsOff()
     }
 
-    @Test fun videoReplacesExpandedMusicWithHeadingTilesAndSmallPlayer() {
+    @Test fun videoReplacesLyricsWithAppNameAndCenteredControls() {
+        state = state.copy(lyrics = LyricsState.Plain("歌詞の一行目"))
         board(width = 360, scale = 1.3f)
-        node("board_expand").performClick()
+        touch("player_lyrics_toggle").performClick()
+        node("player_lyrics").assertIsDisplayed()
         update {
             video = true
             app = AppInfo(Defaults.PKG_YOUTUBE, "YouTube", null, true)
-            state = state.copy(now = song.copy(pkg = app.pkg, title = "本編", artist = "配信元", hasFavorite = false))
+            state = state.copy(now = song.copy(pkg = app.pkg, title = "本編", artist = "配信元",
+                artwork = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888), hasFavorite = false))
             controls = controls.copy(previous = false)
         }
-        noClock()
+        playerOnly()
+        fillsBoard("board_video")
         node("board_heading").assertTextEquals("YouTube").assertHasNoClickAction()
         node("board_title").assertTextEquals("本編")
         node("board_subtitle").assertTextEquals("配信元")
         for (tag in listOf("board_music", "board_app", "board_expand", "player_lyrics_toggle",
-            "board_prev", "board_favorite", "board_times")) node(tag).assertDoesNotExist()
-        touch("board_edit").performClick()
-        assertEquals(listOf(false), edits)
-        assertTrue(bounds("board_edit").bottom < bounds("board_weather").top)
-        assertTrue(bounds("board_weather").bottom < bounds("board_video").top)
-        assertTrue(bounds("board_weather").height > bounds("board_video").height)
-        atBottom("board_video")
+            "board_prev", "board_favorite", "board_times", "board_art", "player_lyrics")) node(tag).assertDoesNotExist()
+        assertTrue(bounds("board_heading").bottom < bounds("board_title").top)
+        assertTrue(bounds("board_title").bottom <= bounds("board_subtitle").top)
+        assertTrue(bounds("board_subtitle").bottom <= bounds("board_seek").top)
+        assertTrue(bounds("board_seek").bottom <= bounds("board_play").top)
+        val frame = bounds("board_video")
+        assertEquals(bounds("board_heading").top - frame.top, frame.bottom - bounds("board_play").bottom, 1f)
         touch("board_seek")
         touch("board_play").performClick()
         touch("board_next").performClick()
@@ -183,38 +193,61 @@ class HomeBoardLayoutTest : BoardComposeTest() {
         update { state = state.copy(now = state.now?.copy(artist = app.label, durationMs = null)) }
         node("board_subtitle").assertDoesNotExist()
         node("board_seek").assertDoesNotExist()
-        atBottom("board_video")
+        fillsBoard("board_video")
+        playerOnly()
         update { video = false }
         touch("board_app").performClick()
         assertEquals(listOf(Defaults.PKG_YOUTUBE), launches)
-        node("board_date").assertIsDisplayed()
+        fillsBoard("board_music")
+        playerOnly()
     }
 
-    @Test fun idleGivesUnusedSpaceToWidgetsAndOpensConfiguredApp() {
+    @Test fun idleCentersConfiguredAppAndHasNoActionWhenMissing() {
         val idle = AppInfo("idle", "設定したアプリ", null, true)
         state = state.copy(now = null, idleApp = idle)
         board()
-        noClock()
-        node("board_heading").assertTextEquals("ウィジェット")
+        playerOnly()
+        node("board_heading").assertDoesNotExist()
         node("board_music").assertDoesNotExist()
         node("board_video").assertDoesNotExist()
-        touch("board_edit").performClick()
-        assertEquals(listOf(false), edits)
-        assertTrue(bounds("board_edit").bottom < bounds("board_date").top)
-        assertTrue(bounds("board_date").bottom < bounds("board_idle_open").top)
-        atBottom("board_idle_open")
-        touch("board_idle_open").performClick()
+        rule.onNodeWithText(idle.label).assertIsDisplayed()
+        assertEquals(bounds("music_board").center.y, bounds("board_idle_open").center.y, 0f)
+        touch("board_idle_open").assertContentDescriptionEquals("設定したアプリを開く").performClick()
         assertEquals(listOf(idle.pkg), launches)
+        fun emptyPlayer() {
+            playerOnly()
+            node("board_idle_open").assertDoesNotExist()
+            rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+            val message = rule.onNodeWithText("再生中のメディアはありません").assertIsDisplayed()
+            assertEquals(bounds("music_board").center.y, message.fetchSemanticsNode().boundsInRoot.center.y, .5f)
+        }
         update { state = state.copy(idleApp = idle.copy(installed = false)) }
-        node("board_idle_open").assertDoesNotExist()
-        atBottom("board_date")
+        emptyPlayer()
         update { state = state.copy(idleApp = null) }
-        atBottom("board_weather")
+        emptyPlayer()
+        assertEquals(listOf(idle.pkg), launches)
+    }
+
+    @Test fun homeIgnoresEmptyAndWideSlotsAcrossPlaybackStates() {
+        layout = BoardLayout(left = BoardWidget.Empty, right = BoardWidget.Empty)
+        board(width = 600, direction = LayoutDirection.Rtl)
+        playerOnly()
+        fillsBoard("board_music")
+        update { video = true }
+        playerOnly()
+        fillsBoard("board_video")
+        update { layout = BoardLayout(wide = true, single = BoardWidget.Rain) }
+        playerOnly()
+        update { state = state.copy(now = null) }
+        playerOnly()
+        update { layout = layout.copy(single = BoardWidget.Empty) }
+        playerOnly()
+        rule.onNodeWithText("再生中のメディアはありません").assertIsDisplayed()
     }
 
     @Test fun twoSlotsAndWideSlotKeepEditTargetsOnLeftDock() {
         layout = BoardLayout(left = BoardWidget.Empty, right = BoardWidget.Empty)
-        board(width = 600, direction = LayoutDirection.Rtl)
+        board(width = 600, direction = LayoutDirection.Rtl, home = false)
         assertTrue(bounds("board_add_left").right < bounds("board_add_right").left)
         touch("board_add_right").performClick()
         touch("board_add_left").performClick()
@@ -244,14 +277,29 @@ class HomeBoardLayoutTest : BoardComposeTest() {
         node("board_next").performScrollTo()
         touch("board_next").performClick()
         assertEquals(listOf(MediaAction.Next), media)
-        node("board_date").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(116.dp)
-        node("board_expand").performScrollTo().performClick()
+        playerOnly()
+        node("board_music").assertHeightIsAtLeast(116.dp)
+        node("board_app").performScrollTo().assertIsDisplayed()
         node("player_lyrics_toggle").assertDoesNotExist()
+    }
+
+    @Test fun shortestVideoScrollsFromAppNameToActions() {
+        video = true
+        board(width = 320, height = 116, scale = 1.3f)
+        playerOnly()
+        node("board_heading").assertIsDisplayed().assertTextEquals(app.label)
+        node("board_seek").performScrollTo()
+        touch("board_seek")
+        node("board_play").performScrollTo()
+        touch("board_play").performClick()
+        assertEquals(listOf(MediaAction.Pause), media)
+        node("board_heading").performScrollTo().assertIsDisplayed()
     }
 
     @Test fun replacingSeekTargetCancelsDragWithoutCollapsingMusic() {
         board()
-        node("board_expand").performClick()
+        fillsBoard("board_music")
+        playerOnly()
         touch("board_seek").performTouchInput {
             down(center)
             moveTo(Offset(width - 1f, centerY))

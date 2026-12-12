@@ -65,6 +65,7 @@ private val BoardWidget.title: String get() = when (this) {
     BoardWidget.Weather -> "天気"
     BoardWidget.Calendar -> "カレンダー"
     BoardWidget.Rain -> "降雨予報"
+    BoardWidget.Forecast -> "天気＋降雨"
     BoardWidget.Empty -> "空き"
 }
 
@@ -113,13 +114,14 @@ internal fun BoardEditor(
     }
 
     BackHandler { if (!saving) onClose() }
+    val scroll = rememberScrollState()
     Column(
         Modifier.fillMaxSize().background(Color.Black).padding(BoardGap).testTag("board_editor"),
         verticalArrangement = Arrangement.spacedBy(BoardGap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(BoardGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -178,10 +180,12 @@ internal fun BoardEditor(
                 Text("反対側と同じものを選ぶと入れ替わります", color = EditorCaption,
                     fontSize = 16.sp, textAlign = TextAlign.Center)
             }
-        }
-        if (failed) {
-            Text("配置を保存できませんでした", color = EditorAccent,
-                fontSize = Dims.BodyText, textAlign = TextAlign.Center)
+            if (failed) {
+                // エラーが折り返しても操作行の高さを保ち、末尾のメッセージを表示する。
+                Text("配置を保存できませんでした", color = EditorAccent,
+                    fontSize = Dims.BodyText, textAlign = TextAlign.Center)
+                LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+            }
         }
         EditorRow {
             EditorButton("取消", !saving) { if (!saving) onClose() }

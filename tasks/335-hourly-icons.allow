@@ -1,0 +1,4 @@
+write app/src/main/java/com/gt8d/launcher/weather/OpenMeteoClient.kt
+write app/src/main/java/com/gt8d/launcher/weather/WeatherModels.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+create app/src/test/java/com/gt8d/launcher/weather/HourlyIconsTest.kt

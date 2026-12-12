@@ -98,7 +98,7 @@ import kotlinx.coroutines.withContext
 object AppGraph {
     internal val weather by lazy {
         WeatherRepository({ lastWeatherLocation(app) }, WeatherSecrets(app)::clientId,
-            OpenMeteoClient()::fetch, YahooRainClient()::fetch)
+            OpenMeteoClient(includeHourlyIcons = true)::fetch, YahooRainClient()::fetch)
     }
     private val lyricsScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val appleMusic: AppleMusicSession by lazy {

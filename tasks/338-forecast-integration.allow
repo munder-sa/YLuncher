@@ -1,0 +1,13 @@
+write app/src/main/java/com/gt8d/launcher/weather/OpenMeteoClient.kt
+write app/src/main/java/com/gt8d/launcher/weather/WeatherModels.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+create app/src/test/java/com/gt8d/launcher/weather/HourlyIconsTest.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardWidgets.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardForecast.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardCombinedForecast.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/BoardCombinedForecastTest.kt
+write app/src/main/java/com/gt8d/launcher/config/Model.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardEditor.kt
+write gradle.properties
+create app/src/test/java/com/gt8d/launcher/config/ForecastLayoutTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardEditorTest.kt

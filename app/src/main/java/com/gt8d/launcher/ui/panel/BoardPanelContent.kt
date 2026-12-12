@@ -2,11 +2,9 @@ package com.gt8d.launcher.ui.panel
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Tune
@@ -31,10 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardTab
-import com.gt8d.launcher.config.MAX_PANEL_APPS
 import com.gt8d.launcher.split.PanelPlacement
 import com.gt8d.launcher.ui.layout.OneLineText
-import com.gt8d.launcher.ui.layout.PanelLayout
 import com.gt8d.launcher.ui.theme.Dims
 
 private val PanelGap = 7.dp
@@ -45,15 +41,17 @@ internal fun EditableBoardPanel(
     actions: PanelActions,
     tab: BoardTab,
     onSelect: (BoardTab) -> Unit,
-    iconPage: MutableIntState,
+    // 編集画面の既存の呼び出しとの互換用。アプリタブではページを使わない。
+    iconPage: MutableIntState? = null,
     layout: BoardLayout,
     onSave: suspend (BoardLayout) -> Unit,
+    apps: @Composable () -> Unit = {},
     board: @Composable (onEdit: (Boolean) -> Unit) -> Unit,
 ) {
     val index = state.currentSetIndex
     val draft = rememberBoardDraft(index, state.sets.getOrNull(index - 1)?.id)
     EditableBoard(draft, layout, onSave) { edit ->
-        BoardPanelContent(state, actions, tab, onSelect, iconPage) { board(edit) }
+        BoardPanelContent(state, actions, tab, onSelect, apps) { board(edit) }
     }
 }
 
@@ -82,7 +80,7 @@ internal fun BoardPanelContent(
     actions: PanelActions,
     tab: BoardTab,
     onSelect: (BoardTab) -> Unit,
-    iconPage: MutableIntState,
+    apps: @Composable () -> Unit,
     board: @Composable () -> Unit,
 ) {
     val direction = if (state.placement == PanelPlacement.Left) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -99,7 +97,7 @@ internal fun BoardPanelContent(
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when (tab) {
                             BoardTab.Board -> board()
-                            BoardTab.Apps -> BoardApps(state, actions, iconPage)
+                            BoardTab.Apps -> apps()
                             BoardTab.Sets -> PanelSetCards(
                                 state.sets, state.setAppInfo, state.currentSetIndex,
                                 actions.onOpenSet, actions.onNewSet, Modifier.fillMaxSize(),
@@ -115,23 +113,6 @@ internal fun BoardPanelContent(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun BoardApps(state: PanelState, actions: PanelActions, page: MutableIntState) {
-    BoxWithConstraints(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.Center,
-    ) {
-        val columns = PanelLayout.columns(maxWidth.value)
-        val width = PanelLayout.CELL_DP * columns + PanelLayout.GAP_DP * (columns - 1)
-        IconGrid(
-            apps = state.panelApps.take(MAX_PANEL_APPS), columns = columns,
-            onLaunch = actions.onLaunch, onAdd = actions.onAdd,
-            modifier = Modifier.width(width.dp).testTag("icon_grid"),
-            page = page.intValue, onPageSettled = { page.intValue = it },
-        )
     }
 }
 

@@ -1,0 +1,5 @@
+write app/src/main/java/com/gt8d/launcher/config/Model.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardEditor.kt
+write gradle.properties
+create app/src/test/java/com/gt8d/launcher/config/ForecastLayoutTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardEditorTest.kt

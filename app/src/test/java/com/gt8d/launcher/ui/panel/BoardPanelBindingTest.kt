@@ -1,6 +1,7 @@
 package com.gt8d.launcher.ui.panel
 
 import android.app.Application
+import android.content.ComponentName
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -8,15 +9,24 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.ObserverHandle
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.AppGraph
+import com.gt8d.launcher.apps.AppCatalogSource
 import com.gt8d.launcher.apps.AppCatalogState
+import com.gt8d.launcher.apps.HiddenApps
+import com.gt8d.launcher.apps.OwnPackages
 import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.Defaults
 import com.gt8d.launcher.config.PanelView
@@ -25,6 +35,7 @@ import com.gt8d.launcher.media.MediaWatcherTest.ControllerShadow
 import com.gt8d.launcher.media.MediaWatcherTest.TransportShadow
 import com.gt8d.launcher.media.lyrics.LyricsIdentity
 import com.gt8d.launcher.media.lyrics.LyricsState
+import com.gt8d.launcher.ui.apps.AppListEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -61,6 +72,17 @@ class BoardPanelBindingTest : BoardComposeTest() {
         }
         AppGraph.init(app)
         AppGraph.appCatalogStateForTest = AppCatalogState(app, AppGraph.catalog, UnconfinedTestDispatcher())
+    }
+
+    private fun useEntries(entries: List<AppListEntry>, load: suspend (String) -> ImageBitmap? = { null }) {
+        AppGraph.appCatalogStateForTest?.close()
+        val source = object : AppCatalogSource {
+            override suspend fun entries() = entries
+            override suspend fun settings(entries: List<AppListEntry>): ComponentName? = null
+            override suspend fun info(pkg: String, installed: Set<String>) =
+                AppInfo(pkg, pkg, load(pkg), pkg in installed)
+        }
+        AppGraph.appCatalogStateForTest = AppCatalogState(source, UnconfinedTestDispatcher())
     }
 
     @After fun close() {
@@ -141,6 +163,7 @@ class BoardPanelBindingTest : BoardComposeTest() {
 
     @Test fun savesOnlyBoardTabAndRestoresItOnReentry() {
         prepare()
+        useEntries(listOf(AppListEntry("extra", "Main", "未登録")))
         val original = runBlocking { AppGraph.config.config.first() }
         var shown by mutableStateOf(true)
         try {
@@ -156,13 +179,89 @@ class BoardPanelBindingTest : BoardComposeTest() {
             node("board_tabs").assertDoesNotExist()
             rule.runOnIdle { shown = true }
             node("board_tab_apps").assertIsSelected()
-            node("icon_add").assertIsDisplayed()
+            node("board_app_extra/Main").assertIsDisplayed().assertHasClickAction()
+            node("icon_add").assertDoesNotExist()
             assertEquals(saved, runBlocking { AppGraph.config.config.first() })
         } finally {
             rule.runOnIdle { shown = false }
             rule.waitForIdle()
             runBlocking { AppGraph.config.update { original } }
         }
+    }
+
+    @Test fun firstAppsFrameLaunchesExactComponentsWhileIconsArePendingAndSkipsExcludedEntries() {
+        prepare()
+        val blocked = CompletableDeferred<Unit>()
+        val requested = mutableListOf<String>()
+        val excluded = HiddenApps.packages + setOf(app.packageName, OwnPackages.PANEL_HOST)
+        val main = AppListEntry("extra", "Main", "A")
+        val other = main.copy(cls = "Other", label = "B")
+        val pinned = AppListEntry("pinned", "Start", "Z")
+        // このクラスの Robolectric 設定では ImageBitmap(8, 8) の生成が失敗する。
+        val icon = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).asImageBitmap()
+        useEntries(listOf(other, main, main, pinned) + excluded.map { AppListEntry(it, "Hidden", "X") }) { pkg ->
+            requested += pkg
+            blocked.await()
+            icon
+        }
+        val launches = mutableListOf<ComponentName>()
+        val initial = config.copy(boardTab = BoardTab.Apps, panelApps = listOf("pinned"))
+        host {
+            PanelScreen(true, fromPanelActivity = true, homeConfig = initial,
+                onLaunchComponent = { launches += it }, onLaunchApp = { fail("package launch: $it") })
+        }
+        node("board_tab_apps").assertIsSelected()
+        node("board_app_pinned/Start").assertIsDisplayed().performClick()
+        node("board_app_extra/Main").assertIsDisplayed().performClick()
+        node("board_app_extra/Other").assertIsDisplayed().performClick()
+        assertTrue(bounds("board_app_pinned/Start").right <= bounds("board_app_extra/Main").left)
+        assertTrue(bounds("board_app_extra/Main").right <= bounds("board_app_extra/Other").left)
+        assertEquals(listOf(ComponentName("pinned", "Start"), ComponentName("extra", "Main"),
+            ComponentName("extra", "Other")), launches)
+        excluded.forEach { node("board_app_$it/Hidden").assertDoesNotExist() }
+        assertTrue(requested.none { it in excluded })
+        assertEquals(1, requested.count { it == "extra" })
+        assertEquals(1, requested.count { it == "pinned" })
+        fun image() = rule.onNodeWithTag("board_icon_extra/Other", useUnmergedTree = true)
+        image().assertDoesNotExist()
+        rule.runOnIdle { blocked.complete(Unit) }
+        rule.waitUntil(5000L) { AppGraph.appCatalogState.snapshot.value.info(other.pkg).icon === icon }
+        Snapshot.sendApplyNotifications()
+        rule.waitUntil(5000L) { image().isDisplayed() }
+        image().assertIsDisplayed().assertWidthIsEqualTo(58.dp).assertHeightIsEqualTo(58.dp)
+        node("board_app_extra/Other").assertTextEquals("B")
+    }
+
+    @Test fun otherTabsDoNotRequestAllIconsAndDockListHasIndependentScroll() {
+        prepare()
+        val entries = (1..100).map { AppListEntry("extra$it", "Main", "App ${1000 + it}") }
+        val requested = mutableSetOf<String>()
+        useEntries(entries) { requested += it; null }
+        var tab by mutableStateOf(BoardTab.Board)
+        host {
+            Box(Modifier.size(491.dp, 641.dp)) {
+                PanelScreen(true, fromPanelActivity = true, homeConfig = config.copy(boardTab = tab),
+                    onLaunchApp = {})
+            }
+        }
+        node("board_tab_board").assertIsSelected()
+        assertTrue(entries.none { it.pkg in requested })
+        rule.runOnIdle { tab = BoardTab.Sets }
+        node("board_tab_sets").assertIsSelected()
+        assertTrue(entries.none { it.pkg in requested })
+        rule.runOnIdle { tab = BoardTab.Apps }
+        node("board_app_extra1/Main").assertIsDisplayed()
+        assertTrue(entries.all { it.pkg in requested })
+        node("board_apps_grid").performScrollToIndex(99)
+        node("board_app_extra100/Main").assertIsDisplayed()
+        node("dock_applist").performScrollTo().performClick()
+        node("board_apps_grid").assertDoesNotExist()
+        node("applist_all").assertIsDisplayed().performClick()
+        node("applist_extra1").assertIsDisplayed()
+        node("applist_close").performClick()
+        node("board_tab_apps").assertIsSelected()
+        node("board_app_extra100/Main").assertIsDisplayed()
+        node("board_app_extra1/Main").assertDoesNotExist()
     }
 
     private fun assertObservers(expected: Int) {

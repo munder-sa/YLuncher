@@ -2,7 +2,11 @@ package com.gt8d.launcher.weather
 
 import java.time.LocalDateTime
 
-data class HourlyTemperature(val time: LocalDateTime, val temperatureC: Double?)
+data class HourlyTemperature(
+    val time: LocalDateTime,
+    val temperatureC: Double?,
+    val icon: WeatherIcon? = null,
+)
 
 data class CurrentWeather(
     val icon: WeatherIcon?,
