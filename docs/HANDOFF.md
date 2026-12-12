@@ -12,7 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **④のウィジェット編集とタイマー（2026-12-13）**。[β2詳細案](superpowers/plans/2026-12-13-v4-board-widgets-timer.md)と[操作デモ](design/yluncher-widget-editor.html)を作成。実装は合意待ち。優先表示・アプリ別補正と⑤の正式化・公開は別途判断。
+- **4.0.0-beta2（版108、2026-12-13）**。ユーザー承認でタイマーを撤回し、[天気・カレンダー・降雨予報の2枠／横長](superpowers/plans/2026-12-13-v4-board-widgets.md)を実装。[操作デモ](design/yluncher-widget-editor.html)も更新。Task 325〜329、`feat/v4-panel-redesign`。GT8Dに本体・中継を導入済み。最後はセット5、右パネル6対4、天気とカレンダー。次はユーザーの見た目・押しやすさの確認。優先表示・アプリ別補正と⑤の正式化・公開は別途判断。
 - **4.0.0-beta1（版107、2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。実装 `a08577a` までの全5,146件成功。本体・中継ともGT8Dへ導入し新ボードをオンにした。最後はセット5、右パネル6対4。再生中の実測とユーザーの見た目・操作感の確認が残る。main・リモート・公開版の変更なし。
 - **動画・音楽判定の[実機調査](reviews/2026-12-12-panel-playback.md)（2026-12-12）**。Apple Music の通常曲と PV は独自キーで 1 と 2、Netflix と U-NEXT は本編の再生セッションあり、TVer は本編でも該当セッションなし。分割時は操作先を照合し、古いボタンを出さない。
 - **パネルのデザイン検討（2026-12-12）**。純正ナビ前提の[6対4の横長デモ](design/yluncher-split-board.html)が基準。音量は左の YouTube 側に集約し、右は時計とウィジェットを拡大。[右パネル単体](design/yluncher-music-board.html)は旧案として保持。デモはローカルの未追跡ファイル。
@@ -53,6 +53,16 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta2　ウィジェット編集・横長表示と実機確認（2026-12-13）
+
+- **実装コミット `cef0a0b`**。全体検証の再開後に `codex-verify tasks/328-board-integration.md` が成功。本体2,593件×2、中継9件×2の全5,204件、失敗・スキップ0。完了済みのDebugと中継はGradleの検証済み結果を使用し、Releaseを完走した。assembleDebug 成功。最終XML 354ファイルは `.codex-bak/v4-beta2-tests/results.xml.tar.gz`。一時worktreeは取り込み差分を照合して片付け済み。事前から未追跡の .mcp.json、code_artifact.md、旧HTML2件には手を加えていない。
+- ユーザーが前節のタイマーを取り下げ、天気・カレンダー・降雨予報と横長表示を承認。起点 `006738a`。Task 325 で既定時に省略できる配置設定と時間別気温を追加。既存の問い合わせに14時間分を同梱。326 は等幅・横長の日付と予報表示、327 は鉛筆と空き枠から編集、完了時だけ保存、失敗時に再試行。2枠と横長の配置を独立に保持。328 は統合確認。329 は月と曜日の段落幅を確保。タイマー未搭載。
+- `codex-run tasks/325-board-model.md`、`codex-run tasks/326-board-tiles.md`、`codex-run tasks/327-board-editor.md` は独立worktree、`codex-run tasks/329-calendar-width.md` は統合側。全て逸脱なし。ログは `.codex-bak/v4-325/`、`v4-326/`、`v4-327/`、`v4-329/`。Task 326 の最終調整と329は `git merge-file` で統合。アプリ・テスト・共通版の18ファイルは `tasks/328-board-integration.allow` と一致。統合検証側と `cmp` で照合。`git diff --cached --check` で指示書の空白1箇所を修正後に再検査。
+- ローカルデモは `node /tmp/yl-board-b2.mjs` で Chromium 9幅、81件成功。Android は `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process` に `:app:testDebugUnitTest --tests` を付け、BoardLayoutTest と HourlyTemperatureTest 11件成功。`:app:compileDebugKotlin` 成功。BoardEditorTest・BoardWidgetsTest・MusicBoardTest の初回23件中1件が大文字の「2月」のはみ出しで失敗し、Task 329で修正。BoardTilesTest 9件成功。最終版は `:app:testDebugUnitTest` と `:app:testReleaseUnitTest` それぞれ `--tests 'com.gt8d.launcher.ui.panel.Board*' --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest'` の49件ずつ全成功、`:app:assembleRelease :panelhost:assembleRelease` 成功。
+- 全体検証は `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/328-board-integration.md`。初回は本体Debug 2,593件中、PanelActivityTest.settings_close_returnsToPanel で dock_applist が見つからず1件失敗。最終調整の取り込み後、同クラス単独33件と全体内の同クラスは成功。2回目は2,593件中、β1でも発生した AppleLyricsOkHttpTransportTest.cancellationOnReturnDispatchWinsOverCompletedResponse の awaitLatch がタイムアウトし1件失敗。いずれも未変更のテストで原因未確定。テストや制限時間を変更せず、他のビルドと分離。3回目はDebug全件成功後に接続が切れて終了143。初回と再検証のXMLは `.codex-bak/v4-beta2-tests/`。
+- `aapt dump badging` と `apksigner verify --print-certs` で両方の版・署名を確認し Windows版ADB `install -r` で本体→中継。`dumpsys package`、`pm path`、`sha256sum` で両APK一致（本体78e083af…、中継793313c3…）。セット5で鉛筆→右を降雨へ変更→横長の天気・カレンダー・降雨を順に確認。セット2に移ると横長カレンダーが今週から月間に変わり、2枠に戻すと天気と降雨を保持。配置とセット5を元に戻し、設定の SHA-256 が導入前と一致。通知アクセス・ユーザー補助登録、SystemUI・launcher3のPIDを維持。[10回の切替実測](performance/2026-12-12-v4-panel.md)は全成功、中央値2,885.5 ms。実機の画像付き記録は `build/reports/v4-panel-beta2/index.html`（パネル範囲のみ、未追跡・外部送信なし）。
+- 実機の Apple Music は一時停止中。雨なし時の表示を確認し、実際に雨が降っているときの棒は自動テストのみ。β2の実機確認は6対4の右パネル。再生中のフレーム遅延、他の比率・左配置の実機再確認と使用感は未確認。再起動・push・公開はしていない。
 
 ## ④のウィジェット編集とタイマーの提案（2026-12-13）
 
