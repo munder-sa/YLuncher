@@ -1,0 +1,138 @@
+package com.gt8d.launcher.ui.panel
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.gt8d.launcher.ui.layout.textLayout
+import com.gt8d.launcher.weather.CurrentWeather
+import com.gt8d.launcher.weather.RainOutlook
+import com.gt8d.launcher.weather.WeatherIcon
+import com.gt8d.launcher.weather.WeatherState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.TextLayoutMode
+import java.time.LocalDate
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w600dp-h1000dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
+class BoardWidgetsTest : BoardComposeTest() {
+    private val date = LocalDate.of(2024, 2, 29)
+
+    @Test fun clockAndCalendarChangeTogetherAtMidnight() {
+        var time by mutableStateOf(date.atTime(23, 59))
+        host {
+            Column(Modifier.width(405.dp)) {
+                BoardClock(time, 128.dp)
+                BoardWidgets(time.toLocalDate(), WeatherState(), idle = false, height = 166.dp)
+            }
+        }
+        node("clock").assertTextEquals("23:59")
+        rule.onNodeWithText("2月").assertIsDisplayed()
+        rule.onNodeWithText("29").assertIsDisplayed()
+        val weekday = rule.onNodeWithText("木曜日").assertIsDisplayed()
+        assertEquals(Color(0xFFFF846B), weekday.textLayout().layoutInput.style.color)
+        rule.runOnIdle { time = time.plusMinutes(1) }
+        node("clock").assertTextEquals("00:00")
+        rule.onNodeWithText("3月").assertIsDisplayed()
+        rule.onNodeWithText("1").assertIsDisplayed()
+        rule.onNodeWithText("金曜日").assertIsDisplayed()
+        rule.onNodeWithText("木曜日").assertDoesNotExist()
+    }
+
+    @Test fun unknownAndPartialReadingsKeepBothTilesVisible() {
+        var weather by mutableStateOf(WeatherState())
+        host {
+            Column(Modifier.width(405.dp)) {
+                BoardWidgets(date, weather, idle = true, height = 272.dp)
+            }
+        }
+        node("board_weather").assertIsDisplayed().assertHasNoClickAction()
+        node("board_date").assertIsDisplayed().assertHasNoClickAction()
+        rule.onNodeWithText("天気不明").assertIsDisplayed()
+        rule.onNodeWithContentDescription("気温不明").assertTextEquals("—")
+        rule.onNodeWithContentDescription("湿度不明").assertTextEquals("湿度 —")
+        node("board_rain").assertTextEquals("雨予報不明")
+        rule.runOnIdle { weather = WeatherState(CurrentWeather(null, -1.6, null)) }
+        rule.onNodeWithText("-2℃").assertIsDisplayed()
+        rule.onNodeWithText("天気不明").assertIsDisplayed()
+        rule.onNodeWithContentDescription("湿度不明").assertIsDisplayed()
+        rule.runOnIdle { weather = WeatherState(CurrentWeather(WeatherIcon.SNOW, null, 90)) }
+        rule.onNodeWithText("雪").assertIsDisplayed()
+        rule.onNodeWithContentDescription("気温不明").assertIsDisplayed()
+        rule.onNodeWithText("湿度 90%").assertIsDisplayed()
+    }
+
+    @Test fun idleOutlookTracksRainChangesAndCompactTilesHideExtraLines() {
+        val forecast = List(6) { 0.0 }
+        var rain by mutableStateOf<RainOutlook>(RainOutlook.None(forecast))
+        var idle by mutableStateOf(true)
+        host {
+            Column(Modifier.width(405.dp)) {
+                val weather = WeatherState(CurrentWeather(WeatherIcon.OVERCAST, 16.6, 74), rain)
+                BoardWidgets(date, weather, idle, if (idle) 272.dp else 166.dp)
+            }
+        }
+        rule.onNodeWithText("湿度 74%").assertIsDisplayed()
+        rule.onNodeWithText("Web Services by Yahoo! JAPAN").assertIsDisplayed()
+        node("board_rain").assertTextEquals("雨の予報なし")
+        rule.runOnIdle { rain = RainOutlook.StartsIn(20, forecast) }
+        node("board_rain").assertTextEquals("20分後に雨")
+        rule.runOnIdle { rain = RainOutlook.StopsIn(30, forecast) }
+        node("board_rain").assertTextEquals("あと30分でやむ")
+        rule.runOnIdle { rain = RainOutlook.AllHour(forecast) }
+        node("board_rain").assertTextEquals("1時間以上雨")
+        rule.runOnIdle { idle = false }
+        node("board_rain").assertDoesNotExist()
+        rule.onNodeWithText("湿度 74%").assertDoesNotExist()
+        rule.onNodeWithText("曇り").assertIsDisplayed()
+        rule.onNodeWithText("17℃").assertIsDisplayed()
+        rule.onNodeWithText("木曜日").assertIsDisplayed()
+    }
+
+    @Test fun longConditionAndLargeFontFitNarrowTilesWithoutOverlap() {
+        host {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                Column(Modifier.width(405.dp)) {
+                    BoardClock(date.atTime(8, 5), 72.dp, Modifier.width(229.dp), compact = true)
+                    val weather = WeatherState(CurrentWeather(WeatherIcon.THUNDERSTORM_WITH_HAIL, -12.0, 100),
+                        RainOutlook.StopsIn(60, List(6) { 0.0 }))
+                    BoardWidgets(date, weather, idle = true, height = 216.dp)
+                }
+            }
+        }
+        val clock = node("clock").assertTextEquals("08:05").textLayout()
+        assertFalse(clock.hasVisualOverflow)
+        assertEquals(1, clock.lineCount)
+        val weather = bounds("board_weather")
+        val calendar = bounds("board_date")
+        assertTrue(weather.right < calendar.left)
+        assertEquals(weather.top, calendar.top, 0f)
+        assertEquals(weather.bottom, calendar.bottom, 0f)
+        var bottom = weather.top
+        for (text in listOf("-12℃", "ひょうを伴う雷雨", "湿度 100%", "あと60分でやむ", "Web Services by Yahoo! JAPAN")) {
+            val label = rule.onNodeWithText(text).assertIsDisplayed()
+            assertFalse(text, label.textLayout().hasVisualOverflow)
+            val rect = label.fetchSemanticsNode().boundsInRoot
+            assertTrue(text, rect.left >= weather.left && rect.right <= weather.right)
+            assertTrue(text, rect.top >= bottom && rect.bottom <= weather.bottom)
+            bottom = rect.bottom
+        }
+    }
+}

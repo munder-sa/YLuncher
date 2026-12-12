@@ -1,0 +1,197 @@
+package com.gt8d.launcher.ui.panel
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gt8d.launcher.config.Defaults
+import com.gt8d.launcher.media.NowPlaying
+import com.gt8d.launcher.media.lyrics.LyricsState
+import com.gt8d.launcher.media.lyricsQuery
+import com.gt8d.launcher.ui.home.LyricsPane
+import com.gt8d.launcher.ui.home.LyricsToggle
+import com.gt8d.launcher.ui.layout.MarqueeText
+import com.gt8d.launcher.ui.panel.MediaAction.*
+import com.gt8d.launcher.ui.theme.Dims
+import java.time.LocalDateTime
+
+@Composable
+internal fun BoardPlayer(
+    now: NowPlaying,
+    position: () -> Long,
+    actions: PanelActions,
+    controls: BoardControls,
+    video: Boolean,
+    height: Dp,
+    time: LocalDateTime,
+    expanded: Boolean = false,
+    onExpand: () -> Unit = {},
+    lyrics: LyricsState = LyricsState.Off,
+    lyricsEnabled: Boolean = false,
+) {
+    val canToggle = expanded && now.lyricsQuery != null
+    val showLyrics = canToggle && lyricsEnabled &&
+        (lyrics is LyricsState.Synced || lyrics is LyricsState.Plain || lyrics is LyricsState.Loading)
+    val duration = now.durationMs?.takeIf { controls.seek && it > 0L }
+    Box(
+        Modifier.fillMaxWidth().clip(BoardShape).background(BoardTile)
+            .testTag(if (video) "board_video" else "board_music"),
+    ) {
+        if (!video) {
+            now.artwork?.takeUnless { it.isRecycled }?.let { bitmap ->
+                Image(remember(bitmap) { bitmap.asImageBitmap() }, null,
+                    Modifier.matchParentSize().testTag("board_art"), contentScale = ContentScale.Crop)
+            }
+            val shade = remember(showLyrics, expanded) {
+                // 通常表示の曲名は高さの約1/3から始まる。白いジャケットでも文字の下を暗くする。
+                val clear = if (showLyrics) .72f else .24f
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = .64f),
+                    .16f to Color.Black.copy(alpha = .56f),
+                    (if (expanded) .32f else .23f) to Color.Black.copy(alpha = clear),
+                    (if (expanded) .47f else .33f) to Color.Black.copy(alpha = .68f),
+                    1f to BoardBackground.copy(alpha = .98f),
+                )
+            }
+            Spacer(Modifier.matchParentSize().background(shade))
+        }
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = height)
+                .padding(horizontal = 16.dp, vertical = if (video) 4.dp else 8.dp),
+            verticalArrangement = if (video) Arrangement.Center else Arrangement.SpaceBetween,
+        ) {
+            if (!video) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BoardClock(time, Dims.MinTouch, Modifier.weight(1f), compact = true)
+                    if (canToggle) {
+                        val description = when {
+                            !lyricsEnabled -> "歌詞を表示"
+                            showLyrics -> "ジャケットを表示"
+                            lyrics == LyricsState.Missing -> "歌詞なし。押すと歌詞表示をオフ"
+                            lyrics == LyricsState.Offline -> "オフライン。押すと歌詞表示をオフ"
+                            else -> "取得できません。押すと歌詞表示をオフ"
+                        }
+                        LyricsToggle(lyricsEnabled, !lyricsEnabled || showLyrics, description, actions.onToggleLyrics)
+                    }
+                    IconButton(onClick = onExpand, modifier = Modifier.size(Dims.MinTouch).testTag("board_expand")) {
+                        Icon(if (expanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            if (expanded) "ボードに戻る" else "音楽を拡大", Modifier.size(40.dp), tint = Color.White)
+                    }
+                }
+                if (showLyrics) {
+                    val reserved = if (duration != null) 360.dp else 264.dp
+                    LyricsPane(lyrics, now, Modifier.fillMaxWidth().height(maxOf(120.dp, height - reserved)))
+                }
+            }
+            Column {
+                BoardMetadata(now, video, expanded, actions.onMediaAction)
+                if (duration != null) {
+                    // 親の itemKey と合わせ、操作先や長さが変わったらドラッグごと破棄する。
+                    key(duration) {
+                        var active by remember { mutableStateOf(true) }
+                        DisposableEffect(Unit) { onDispose { active = false } }
+                        SeekBar(duration, position, { if (active) actions.onSeek(it) },
+                            tag = "board_seek", showTimes = !video, timesTag = "board_times")
+                    }
+                } else {
+                    Spacer(Modifier.height(BoardGap))
+                }
+                BoardTransport(now.playing, controls, expanded, actions.onMediaAction)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardMetadata(now: NowPlaying, video: Boolean, expanded: Boolean, onAction: (MediaAction) -> Unit) {
+    val app = if (video) videoAppName(now.pkg) else null
+    val title = now.title.ifBlank { app ?: if (video) "タイトル未取得" else "曲名未取得" }
+    val subtitle = (app?.takeUnless { it == title } ?: now.artist)
+        ?.takeIf { it.isNotBlank() && (!video || it != title) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            MarqueeText(title, Modifier.fillMaxWidth(), tag = "board_title",
+                fontSize = when {
+                    video -> 20.sp
+                    expanded -> 34.sp
+                    else -> 28.sp
+                }, fontWeight = FontWeight.Bold)
+            if (subtitle != null) {
+                MarqueeText(subtitle, Modifier.fillMaxWidth(), tag = "board_subtitle",
+                    fontSize = if (video) 16.sp else 20.sp, color = Color(0xFFD4D2DB))
+            }
+        }
+        if (now.hasFavorite) {
+            Spacer(Modifier.width(BoardGap))
+            BoardButton(Favorite, onAction)
+        }
+    }
+}
+
+// NowPlaying.title はタイトル未提供時にアプリ名になる。表示のための追加照会はしない。
+private fun videoAppName(pkg: String): String? = when (pkg) {
+    Defaults.PKG_YOUTUBE, "app.morphe.android.youtube" -> "YouTube"
+    "com.netflix.mediaclient" -> "Netflix"
+    Defaults.PKG_UNEXT -> "U-NEXT"
+    Defaults.PKG_APPLE_MUSIC -> "Apple Music"
+    Defaults.PKG_PRIME_VIDEO -> "Prime Video"
+    Defaults.PKG_TVER -> "TVer"
+    Defaults.PKG_ABEMA -> "ABEMA"
+    Defaults.PKG_VLC -> "VLC"
+    Defaults.PKG_NEWPIPE -> "NewPipe"
+    else -> null
+}
+
+@Composable
+private fun BoardTransport(
+    playing: Boolean,
+    controls: BoardControls,
+    expanded: Boolean,
+    onAction: (MediaAction) -> Unit,
+) {
+    val size = if (expanded) 92.dp else Dims.MinTouch
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly) {
+        if (controls.previous) BoardButton(Prev, onAction) else Spacer(Modifier.size(Dims.MinTouch))
+        when {
+            playing && controls.pause -> BoardButton(Pause, onAction, size)
+            !playing && controls.play -> BoardButton(Play, onAction, size)
+            else -> Spacer(Modifier.size(size))
+        }
+        if (controls.next) BoardButton(Next, onAction) else Spacer(Modifier.size(Dims.MinTouch))
+    }
+}
+
+@Composable
+private fun BoardButton(action: MediaAction, onAction: (MediaAction) -> Unit, size: Dp = Dims.MinTouch) {
+    val (icon, label, tag) = when (action) {
+        Play -> Triple(Icons.Default.PlayArrow, "再生", "board_play")
+        Pause -> Triple(Icons.Default.Pause, "一時停止", "board_play")
+        Prev -> Triple(Icons.Default.SkipPrevious, "前へ", "board_prev")
+        Next -> Triple(Icons.Default.SkipNext, "次へ", "board_next")
+        Favorite -> Triple(Icons.Default.FavoriteBorder, "お気に入り", "board_favorite")
+    }
+    val primary = action == Play || action == Pause
+    IconButton(onClick = { onAction(action) }, modifier = Modifier.size(size).testTag(tag)
+        .then(if (primary) Modifier.background(Color.White, CircleShape) else Modifier)) {
+        Icon(icon, label, Modifier.size(if (primary) size * .65f else 40.dp),
+            tint = if (primary) BoardBackground else Color.White)
+    }
+}
