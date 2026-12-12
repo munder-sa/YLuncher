@@ -14,9 +14,9 @@
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
 - **正式版: v3.1.1(版100、2026-12-09)**。Task 295〜298 の安定化。main に取り込み・push・GitHub Release(タグ `v3.1.1-release`)。GT8D に導入済み(リリース APK のハッシュ照合済み)。
 - 前の正式版: v3.1.0(版96、2026-12-08)。v3.0.0 の直接分割に、Task 294(権限の自動復旧・失敗時の記録・launcher3 の回復)を加えた。main に取り込み・push・GitHub Release(タグ `v3.1.0-release`)。GT8D に導入済み。
-- **高速化・安定化の[計画](superpowers/plans/2026-12-12-speed-stability.md)の A〜C と PiP の追加修正を実施済み**。ブランチ `feat/speed-stability-312`、Task 299〜301。[実測と注意点](performance/2026-12-12-speed-stability.md)。beta1 は全テスト・再起動3/3・左パネル確認済み。beta2 で再生中の PiP からセット1への分割と再生復帰が3/3成功。次はユーザーによる操作感確認と main 取り込み・正式化前の全テスト。未公開。
+- **高速化・安定化の当初9項目を実装済み**。作業ブランチ `feat/speed-stability-312`。Task 299〜300 で当初の優先度 A、Task 302〜305 で B、Task 306〜307 で C。Task 301 は再生中の PiP、Task 308 は未確定時の通知を追加修正。[計画](superpowers/plans/2026-12-12-speed-stability.md)の節名と優先度は別。beta3 は全4,988件成功、[実測と場面試験](performance/2026-12-12-speed-stability.md)済み。次はユーザーの操作感確認、再起動後の自動オープン確認と正式化判断。main への取り込み・公開なし。
 - **v3.0.0 の記録**(Task 293 を完了。ブランチ `feat/direct-split` は main に取り込み済み)。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、指示書は `tasks/293-direct-split-integration.md`(追加1〜10)。
-- **実機の版(2026-12-12 時点)**: 3.1.2-beta2（版102、本体・中継とも、リリース APK とハッシュ一致）。
+- **実機の版(2026-12-12 時点)**: 3.1.2-beta3（版103、本体・中継とも、リリース APK とハッシュ一致）。再起動3/3成功は beta1 の結果。
 - **実機の接続**: Windows の `adb.exe`。USB の adb(`-s 12345678`、2026-11-07 の節)を優先する。ワイヤレスは 2026-12-07 からルーター経由で IP が 192.168.1.13 に固定。ポートは再起動ごとに変わるので、その都度確かめる。
 - **自宅の回線**: PC のホットスポット経由では一部の宛先がつながらないことがある(2026-11-29 の天気の節)。通信の失敗は、先にスマホのテザリング(5G)で再現するか確かめる。
 
@@ -48,6 +48,25 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## Task 302〜308（2026-12-12、3.1.2-beta3、版103）
+
+- ユーザー承認で当初の9項目のうち残る6項目を実装。Task 299〜300 と合わせて全9項目。追加で Task 301 の PiP 対策と今回の Task 308 の通知訂正。作業ブランチ `feat/speed-stability-312` 上でレビュー・統合。正式化、main 取り込み、push、公開なし。
+- 各行は `codex-run tasks/<番号と名前>.md` で委譲。303・306・307 は `env CODEX_WORKTREE=1`、304 は `env CODEX_TIMEOUT_SEC=2400` を指定。ログは `.codex-bak/20261212-<時刻>/`。分けた作業ツリーはログのコピーと照合後に片付けた。差分と各 allow の照合、git diff --check、XML または HTML の件数と結果を確認。--tests の引用符に関するラッパーの警告は events.jsonl の原文と照合した。
+- 個別検証は `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest` に対象ごとに `--tests 'com.gt8d.launcher.<対象>.*'` を指定。コマンド全文は各 .allow。下表は再検証後の成功件数、失敗・スキップ0。308 のみ両 release の assemble を同時実行。
+
+| Task | コミット | 修正と判断 | 対象 | 件数 | ログ時刻 |
+|---|---|---|---|---:|---|
+| 302-direct-skip-history | `03329bf` | Direct の通常成功で初回履歴照会0回。監視が必要な経路は失敗からの回復を維持 | sets | 238 | 135846 |
+| 303-swap-snapshot | `f0dc6a1` | S の全画面待ち各周・最終確認を各1回に集約。右の taskId と左右を同一一覧で確認 | split | 111 | 140704 |
+| 304-async-history | `3ce908e` | 前面履歴の取得・集計は IO。取消・権限・遅着を確認して反映。リンクの設定と履歴は受信から1.5秒を共有。照会失敗や競合時は選択ブラウザを全画面で開く。進捗不明時は自動再要求しない | sets, foreground, link, split | 466 | 140706 |
+| 305-swap-fallback | `af80d0a` | S で指示送信後の7理由は Uncertain。別方式・全画面への再起動と失敗数加算を抑止。解除するタスクがなかった場合を区別 | sets, split | 370 | 141846 |
+| 306-safety-read | `e0e63c8` | 安全判定は同じファイルで属性が変わらないときのみ再利用。記録は同期のまま。Robolectric で100回中1回読込 | safety | 11 | 141941 |
+| 307-config-recovery | `6853440` | 設定変更前の正常な1世代を config.last-good.json に退避。破損時に復旧し、リセット時は退避も初期化。欠損・未対応版は従来の既定値。破損原本の退避に失敗したら原本保護を優先 | config | 77 | 141323 |
+| 308-uncertain-notice | `e9cee7f` | 未確定時の全画面起動の誤表示を訂正。初回270件中1件が旧通知の集計で失敗。新仕様の通知種別と件数を厳密に確認するよう指示し再実行 | sets, notice | 270 | 142727・143214 |
+
+- 本体と中継の確認用 APK は `:app:assembleRelease :panelhost:assembleRelease` で成功。Windows の `adb.exe install -r` と `sha256sum`、`am stack list`、`logcat`、`dumpsys activity activities`・`media_session`・`input` を照合。[実測](performance/2026-12-12-speed-stability.md)は beta2 と beta3 で各10/10成功、中央値2960.5→2901ms。ばらつきがあり高速化判定は保留。1〜6、左右パネル、リンク4場面、PiP、取消と遅着、退避の世代更新を確認。実機はセット1・右パネル・3:2、テスト動画は一時停止。config.json のハッシュは試験前と同じ。退避は試験中の左パネル設定。S の異常系は単体と mksh の模擬入力、設定破損は一時ディレクトリで検証。実機での強制障害・再起動は未実施。
+- 統合後の `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify` で `test assembleDebug` が23分28秒で成功。両モジュールの `build/reports/tests/test{Debug,Release}UnitTest/index.html` を照合。本体各2,489件、中継各5件、計4,988件、失敗・スキップ0。beta1 のコンパイル待ちはこの実行方法で発生しなかった。作業前からの未追跡 `.mcp.json`・`code_artifact.md` は触れていない。
 
 ## Task 301（2026-12-12、3.1.2-beta2、版102）
 
