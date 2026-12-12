@@ -28,13 +28,10 @@ import com.gt8d.launcher.apps.AndroidSplitRedirects
 import com.gt8d.launcher.apps.AppCatalog
 import com.gt8d.launcher.apps.AppCatalogState
 import com.gt8d.launcher.apps.FrequentApp
-import com.gt8d.launcher.apps.FrequentAppsRefresher
-import com.gt8d.launcher.apps.LaunchLog
+import com.gt8d.launcher.apps.FrequentAppsOwner
+import com.gt8d.launcher.apps.FrequentRefresherFactory
 import com.gt8d.launcher.apps.MapsFreeDriveRedirects
 import com.gt8d.launcher.apps.hasLauncherActivity
-import com.gt8d.launcher.apps.UsageHistory
-import com.gt8d.launcher.apps.settingsComponent
-import com.gt8d.launcher.apps.HiddenApps
 import com.gt8d.launcher.apps.startStockLauncher
 import com.gt8d.launcher.split.AndroidStockLauncherWarmupState
 import com.gt8d.launcher.split.StockLauncherWarmup
@@ -138,72 +135,28 @@ object AppGraph {
             fetchApple = appleMusic::fetch,
         )
     }
-    private val _frequentApps = MutableStateFlow<List<FrequentApp>?>(null)
-    val frequentApps: StateFlow<List<FrequentApp>?> = _frequentApps.asStateFlow()
-    private val _usageAvailable = MutableStateFlow(false)
-    val usageAvailable: StateFlow<Boolean> = _usageAvailable.asStateFlow()
-    private var frequentRefresher: FrequentAppsRefresher? = null
-    private var frequentTestOverride = false
-    private var frequentRefresherFactoryForTest:
-        ((Application, (List<FrequentApp>?, Boolean) -> Unit) -> FrequentAppsRefresher)? = null
-
-    // close と公開は helper 内の同じロックで直列化する。公開側は AppGraph のロックを取らない。
-    private fun discardFrequentRefresher() {
-        frequentRefresher?.close()
-        frequentRefresher = null
-    }
-
-    private fun publishFrequentApps(ranked: List<FrequentApp>?, available: Boolean) {
-        _usageAvailable.value = available
-        _frequentApps.value = ranked
-    }
+    private val frequentAppsOwner = FrequentAppsOwner()
+    val frequentApps: StateFlow<List<FrequentApp>?> = frequentAppsOwner.frequentApps
+    val usageAvailable: StateFlow<Boolean> = frequentAppsOwner.usageAvailable
 
     @Synchronized
-    internal fun setFrequentRefresherFactoryForTest(
-        factory: ((Application, (List<FrequentApp>?, Boolean) -> Unit) -> FrequentAppsRefresher)?,
-    ) {
-        discardFrequentRefresher()
-        frequentRefresherFactoryForTest = factory
-        frequentTestOverride = false
-        publishFrequentApps(null, false)
+    internal fun setFrequentRefresherFactoryForTest(factory: FrequentRefresherFactory?) {
+        frequentAppsOwner.resetForTest(factory)
     }
 
     @Synchronized
     internal fun setFrequentAppsForTest(ranked: List<FrequentApp>?, available: Boolean) {
-        discardFrequentRefresher()
-        frequentTestOverride = true
-        publishFrequentApps(ranked, available)
+        frequentAppsOwner.setForTest(ranked, available)
     }
 
     @Synchronized
     internal fun clearFrequentAppsForTest() {
-        discardFrequentRefresher()
-        frequentTestOverride = false
-        publishFrequentApps(null, false)
+        frequentAppsOwner.resetForTest()
     }
 
     @Synchronized
     fun refreshFrequentApps() {
-        if (!::app.isInitialized || frequentTestOverride) return
-        val refresher = frequentRefresher ?: run {
-            val context = app
-            frequentRefresherFactoryForTest?.invoke(context, ::publishFrequentApps) ?: run {
-                val history = UsageHistory(context)
-                val launchLog = LaunchLog(File(context.filesDir, "launch_log.tsv"))
-                val currentCatalog = AppCatalog(context)
-                FrequentAppsRefresher(
-                    available = { history.available() },
-                    launchesSince = { since -> history.launchesSince(since)?.let { launchLog.merge(it, since) } },
-                    eligible = {
-                        val excluded = setOfNotNull(context.packageName, OwnPackages.PANEL_HOST,
-                            settingsComponent(context.packageManager)?.packageName) + HiddenApps.packages
-                        currentCatalog.installed() - excluded
-                    },
-                    publish = ::publishFrequentApps,
-                )
-            }
-        }.also { frequentRefresher = it }
-        refresher.refresh()
+        if (::app.isInitialized) frequentAppsOwner.refresh(app)
     }
 
     // 場面テストの受け口からパネルに起動を頼む
@@ -446,8 +399,7 @@ object AppGraph {
     @Synchronized
     fun init(app: Application) {
         if (::app.isInitialized && this.app !== app) {
-            discardFrequentRefresher()
-            if (!frequentTestOverride) publishFrequentApps(null, false)
+            frequentAppsOwner.onApplicationChanged()
             sharedAppCatalogState?.close()
             sharedAppCatalogState = null
         }

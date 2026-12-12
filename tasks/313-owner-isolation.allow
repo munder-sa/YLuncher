@@ -1,0 +1,10 @@
+write app/src/main/java/com/gt8d/launcher/edge/EdgeStripService.kt
+write app/src/test/java/com/gt8d/launcher/edge/EdgeStripServiceTest.kt
+write app/src/test/java/com/gt8d/launcher/edge/EdgeStripWidthTest.kt
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+create app/src/main/java/com/gt8d/launcher/apps/FrequentAppsOwner.kt
+write app/src/test/java/com/gt8d/launcher/apps/FrequentAppsRefresherTest.kt
+write app/src/main/java/com/gt8d/launcher/foreground/ForegroundWatcher.kt
+create app/src/test/java/com/gt8d/launcher/foreground/ForegroundTestReads.kt
+write app/src/test/java/com/gt8d/launcher/sets/SetRunnerTest.kt
+write app/src/test/java/com/gt8d/launcher/sets/SetRunnerAsyncPollTest.kt

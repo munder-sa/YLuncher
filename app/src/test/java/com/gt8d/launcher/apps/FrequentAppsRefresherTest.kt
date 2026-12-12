@@ -432,19 +432,51 @@ class FrequentAppsRefresherTest {
         val old = Source()
         val fresh = Source().apply { launches = listOf(UsageLaunch("b", 2)) }
         val release = CompletableDeferred<Unit>()
-        old.read = { withContext(NonCancellable) { release.await() }; old.launches }
+        lateinit var oldJob: Job
+        old.read = {
+            oldJob = currentCoroutineContext()[Job]!!
+            withContext(NonCancellable) { release.await() }
+            old.launches
+        }
         var created = 0
         AppGraph.setFrequentRefresherFactoryForTest { _, publish ->
             (if (created++ == 0) old else fresh).create(StandardTestDispatcher(testScheduler), publish)
         }
         AppGraph.init(ApplicationProvider.getApplicationContext()); runCurrent()
         AppGraph.init(Application()); runCurrent()
+        assertTrue(oldJob.isCancelled)
         assertEquals(listOf(FrequentApp("b", 1)), AppGraph.frequentApps.value)
         release.complete(Unit); runCurrent()
         AppGraph.refreshFrequentApps(); runCurrent()
         assertEquals(listOf(FrequentApp("b", 1)), AppGraph.frequentApps.value)
         assertEquals(1, old.begins.size)
         assertEquals(1, fresh.begins.size)
+    }
+
+    @Test fun appGraphOverrideSurvivesContextChangeAndResetUsesLatestApplication() = runTest {
+        val source = Source()
+        val contexts = mutableListOf<Application>()
+        AppGraph.setFrequentRefresherFactoryForTest { app, publish ->
+            contexts.add(app)
+            source.create(StandardTestDispatcher(testScheduler), publish)
+        }
+        val override = listOf(FrequentApp("override", 9))
+        AppGraph.setFrequentAppsForTest(override, true)
+        AppGraph.init(ApplicationProvider.getApplicationContext())
+        val replacement = Application()
+        AppGraph.init(replacement)
+        AppGraph.refreshFrequentApps(); runCurrent()
+        assertTrue(contexts.isEmpty())
+        assertSame(override, AppGraph.frequentApps.value)
+        assertTrue(AppGraph.usageAvailable.value)
+
+        AppGraph.clearFrequentAppsForTest()
+        assertNull(AppGraph.frequentApps.value)
+        assertFalse(AppGraph.usageAvailable.value)
+        AppGraph.refreshFrequentApps(); runCurrent()
+        assertSame(replacement, contexts.single())
+        assertEquals(listOf(FrequentApp("a", 1)), AppGraph.frequentApps.value)
+        assertTrue(AppGraph.usageAvailable.value)
     }
 
     @Test fun appGraphOverrideAndResetRejectOldJobsAndResetCachedSuccess() = runTest {
