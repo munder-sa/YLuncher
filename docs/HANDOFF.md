@@ -12,7 +12,7 @@
 ## 今の状態(2026-12-12 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版: v3.1.2（版104、2026-12-12）**。ユーザーが beta3 の再起動・普段使いを確認し、正式版導入と push・Release を依頼。Task 309 で正式版に更新。実機でセット5の分割と設定保持を確認。公開作業中。
+- **正式版 v3.1.2（版104、2026-12-12）**。Task 309、`d5795d8`。GT8D に導入し、セット5の分割と設定保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.2-release) を最新の正式版として公開済み。今回の依頼に残作業なし。
 - 前の正式版は v3.1.1（版100、2026-12-09）。Task 295〜298 の安定化。タグ `v3.1.1-release`。
 - **高速化・安定化の当初9項目を実装済み**。Task 299〜300 で優先度 A、Task 302〜305 で B、Task 306〜307 で C。Task 301 は再生中の PiP、Task 308 は未確定時の通知を追加修正。[計画](superpowers/plans/2026-12-12-speed-stability.md)と[実測・場面試験](performance/2026-12-12-speed-stability.md)を参照。
 - **v3.0.0 の記録**(Task 293 を完了。ブランチ `feat/direct-split` は main に取り込み済み)。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、指示書は `tasks/293-direct-split-integration.md`(追加1〜10)。
@@ -51,7 +51,8 @@
 
 ## Task 309 正式版 3.1.2（版104、2026-12-12）
 
-- ユーザーが beta3 の再起動と普段使いに問題なしと報告。GT8D のログでも 15:22:04.303 にセット5の自動オープンを要求、15:22:20.515 に Ready（16.212秒）。ユーザーの依頼で正式版を上書きし、main とタグの push、GitHub Release を進める。
+- ユーザーが beta3 の再起動と普段使いに問題なしと報告。GT8D のログでも 15:22:04.303 にセット5の自動オープンを要求、15:22:20.515 に Ready（16.212秒）。正式版の上書きと push・Release はユーザー承認済み。
+- `git merge --ff-only feat/speed-stability-312` で main に取り込み、`git push --atomic origin refs/heads/main refs/tags/v3.1.2-release` 成功。`git ls-remote` で両方が `d5795d8` を指すことを確認。Windows 版 `gh.exe release create --verify-tag --draft` で下書きを作り、本文と両 APK・SHA256SUMS.txt の SHA-256 を照合。`gh.exe release edit v3.1.2-release --draft=false --latest` で15:29 JSTに公開。`releases/latest` とタグの Release ID はともに `479222940`、添付3件、draft・prerelease とも false。公開記録は main に後続の文書コミットで反映し、タグはそのまま。
 - `codex-run tasks/309-release-312.md` で `gradle.properties` の共通版2行のみ更新。allow と差分を照合。`/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。ログは `.codex-bak/20261212-152345/`。本体・中継とも beta3（`aca8c77`）からソース・テストの変更なし。同じ対象の全テストは直前の `codex-verify` で延べ4,988件、失敗・スキップ0。版更新時の再実行なし。
 - `apksigner verify --print-certs` と `aapt dump badging` で署名（前版と同じ 44d8c612…7f6d）と両方の版、非デバッグ版を確認。`build/releases/v3.1.2/` に両 APK、SHA256SUMS.txt、RELEASE_NOTES.md を準備。`sha256sum -c SHA256SUMS.txt` 成功。
 - Windows の `adb.exe install -r` で本体→中継の順に導入。`dumpsys package` と `pm path`・`sha256sum` で 3.1.2・版104、本体 167027b0…dee2、中継 079ad8fe…8383 の一致を確認。通知・ユーザー補助は登録あり。設定・1世代前の退避のハッシュはそれぞれ更新前と同じ。15:27 にセット5を開き、`logcat` と `am stack list` で Ready、左 Apple Music 幅1152・右パネル開始1167、SystemUI と純正ランチャーの PID 不変を確認。正式版での追加再起動なし。
