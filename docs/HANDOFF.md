@@ -13,7 +13,7 @@
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
 - **正式版 v3.1.2（版104、2026-12-12）**。Task 309、`d5795d8`。GT8D に導入し、セット5の分割と設定保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.2-release) を最新の正式版として公開済み。
-- **3.1.3-beta1（版105、2026-12-12）**。ブランチ `refactor/settings-stability-313`、統合 `0023bea`。Task 310〜316 で[候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と追加承認された中継の再起動制限修正を実施。全5,028件成功。GT8D に導入しセット7に復帰。次はユーザーによる操作感・普段使いの確認。C1・C2 は次段階。main への取り込み・配布は未実施。
+- **3.1.3-beta1（版105、2026-12-12）**。ブランチ `refactor/settings-stability-313`、統合 `0023bea`。Task 310〜316 で[候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と追加承認された中継の再起動制限修正を実施。全5,028件成功。GT8D に導入しセット7に復帰。ユーザーから「特に問題なさそうです」と報告あり。C1・C2 は次段階。正式版の導入・公開は判断待ち。
 - 前の正式版は v3.1.1（版100、2026-12-09）。Task 295〜298 の安定化。タグ `v3.1.1-release`。
 - **高速化・安定化の当初9項目を実装済み**。Task 299〜300 で優先度 A、Task 302〜305 で B、Task 306〜307 で C。Task 301 は再生中の PiP、Task 308 は未確定時の通知を追加修正。[計画](superpowers/plans/2026-12-12-speed-stability.md)と[実測・場面試験](performance/2026-12-12-speed-stability.md)を参照。
 - **v3.0.0 の記録**(Task 293 を完了。ブランチ `feat/direct-split` は main に取り込み済み)。設計は `docs/superpowers/plans/2026-12-07-v3-direct-split.md`、指示書は `tasks/293-direct-split-integration.md`(追加1〜10)。
@@ -49,6 +49,11 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 3.1.3-beta1 のユーザー確認（2026-12-12）
+
+- Task 310〜316 の実機確認後、ユーザーから「特に問題なさそうです」と報告。GT8D は版105。再起動後の動作については今回の報告では未確認。
+- `git status -sb`、`git diff --stat 0023bea HEAD`、`git diff --stat HEAD -- app panelhost gradle.properties` で、検証済みの統合コミットから `4a160ae` までの変更は文書のみと確認。前回の5,028件成功の結果を使用し、同じ対象のテストは再実行していない。
 
 ## Task 310〜316 リファクタリング第2弾（2026-12-12、3.1.3-beta1）
 
