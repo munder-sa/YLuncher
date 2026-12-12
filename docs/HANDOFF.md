@@ -12,7 +12,7 @@
 ## 今の状態(2026-12-12 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版 v3.1.3（版106、2026-12-12）**。Task 317 で GT8D に導入し、設定とセット7の保持を確認。ユーザーは main とタグの push、GitHub Release まで承認済み。公開の結果は後続の記録に残す。
+- **正式版 v3.1.3（版106、2026-12-12）**。Task 317、`569de91`。GT8D に導入し、設定とセット7の保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.3-release) を最新の正式版として公開済み。今回の依頼に残作業なし。
 - Task 310〜316 で[リファクタリング候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と中継の再起動制限修正を実施。統合 `0023bea` で全5,028件成功。3.1.3-beta1 の使用感についてユーザーから「特に問題なさそうです」と報告あり。C1・C2 は次段階。
 - 前の正式版は v3.1.2（版104、2026-12-12）。Task 309、`d5795d8`、タグ `v3.1.2-release`。
 - **高速化・安定化の当初9項目を実装済み**。Task 299〜300 で優先度 A、Task 302〜305 で B、Task 306〜307 で C。Task 301 は再生中の PiP、Task 308 は未確定時の通知を追加修正。[計画](superpowers/plans/2026-12-12-speed-stability.md)と[実測・場面試験](performance/2026-12-12-speed-stability.md)を参照。
@@ -52,6 +52,7 @@
 
 ## Task 317 正式版 3.1.3（版106、2026-12-12）
 
+- `git merge --ff-only refactor/settings-stability-313`、`git push --atomic origin refs/heads/main refs/tags/v3.1.3-release` 成功。`git ls-remote` で main とタグの両方が `569de91` を指すことを確認。Windows 版 `gh.exe release create --verify-tag --draft` で下書きを作成し、`gh.exe release edit v3.1.3-release --draft=false --latest` で16:46 JSTに公開。公開前後に `gh.exe release view` で本文と両 APK・SHA256SUMS.txt の SHA-256 を照合。`releases/latest` とタグの Release ID はともに 479264502、添付3件、draft・prerelease とも false。公開結果の追記は後続の文書コミットとし、タグは変更しない。
 - ユーザーが正式版の導入・main とタグの push・GitHub Release を承認。`codex-run tasks/317-release-313.md` で `gradle.properties` の版2行だけを更新。allow と差分を照合し、`git diff --exit-code 0023bea -- app panelhost` で両モジュールとも検証済みの実装と一致。統合版の全テスト5,028件、失敗・スキップ0件を保存済みの4レポートで再確認。同一コードのテストは再実行していない。
 - `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。委譲ログは `.codex-bak/20261212-164243/`。配布物は `build/releases/v3.1.3/`。`apksigner verify --print-certs`、`aapt dump badging` と `sha256sum -c SHA256SUMS.txt` で前版と同じ署名、両アプリの版、ファイルの一致を確認。
 - Windows 版 adb の `install -r` で本体・中継を順に更新。`dumpsys package`、`pm path`、`sha256sum` で本体 b6d99ceb…、中継 9ee313b0… と照合。`settings get secure`、`am stack list` で通知・ユーザー補助の登録とセット7（YouTube Morphe＋moviLink）の分割保持を確認。config.json のハッシュは更新前後で一致。実機の再起動は行っていない。
