@@ -18,6 +18,7 @@ class PanelHostActivity : Activity() {
         hasResumed = savedInstanceState?.getBoolean(KEY_HAS_RESUMED) ?: false
         relaunchOnResume = savedInstanceState?.getBoolean(KEY_RELAUNCH_ON_RESUME) ?: false
         relaunchCount = savedInstanceState?.getInt(KEY_RELAUNCH_COUNT) ?: 0
+        lastRelaunchAtMs = savedInstanceState?.getLong(KEY_LAST_RELAUNCH_AT_MS) ?: 0L
 
         if (savedInstanceState == null) {
             launchPanel()
@@ -72,6 +73,7 @@ class PanelHostActivity : Activity() {
         outState.putBoolean(KEY_HAS_RESUMED, hasResumed)
         outState.putBoolean(KEY_RELAUNCH_ON_RESUME, relaunchOnResume)
         outState.putInt(KEY_RELAUNCH_COUNT, relaunchCount)
+        outState.putLong(KEY_LAST_RELAUNCH_AT_MS, lastRelaunchAtMs)
         super.onSaveInstanceState(outState)
     }
 
@@ -83,5 +85,6 @@ class PanelHostActivity : Activity() {
         const val KEY_HAS_RESUMED = "has_resumed"
         const val KEY_RELAUNCH_ON_RESUME = "relaunch_on_resume"
         const val KEY_RELAUNCH_COUNT = "relaunch_count"
+        const val KEY_LAST_RELAUNCH_AT_MS = "last_relaunch_at_ms"
     }
 }
