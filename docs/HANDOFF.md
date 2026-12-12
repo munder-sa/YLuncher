@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta4（版110、2026-12-13）**。Task 334、`feat/v4-panel-redesign` の `516e807`。分割の待機・動画時の時計を旧パネルと同じ最大44spに戻した。関連56件成功。GT8Dに本体・中継を導入し、セット1の左をApple Musicに切り替え、右を横長の天気にした元の状態に復帰。次は実際の見やすさをユーザーにも確認してもらう。正式化と公開は未実施。
 - **4.0.0-beta3（版109、2026-12-13）**。[横広ホーム右側](superpowers/plans/2026-12-13-v4-home-board.md)にもボードを適用し、分割とウィジェット配置を共有。Task 330〜333、`feat/v4-panel-redesign` の `58297c9`、全5,234件成功。GT8Dの本体・中継を上書きし、ホームで天気とカレンダーに復元済み。次はホームの見た目・押しやすさをユーザーにも確認してもらう。再生中の負荷と正式化・公開は別途。
 - **4.0.0-beta2（版108、2026-12-13）**。ユーザー承認でタイマーを撤回し、[天気・カレンダー・降雨予報の2枠／横長](superpowers/plans/2026-12-13-v4-board-widgets.md)を実装。[操作デモ](design/yluncher-widget-editor.html)も更新。Task 325〜329、`feat/v4-panel-redesign`。GT8Dに本体・中継を導入済み。最後はセット5、右パネル6対4、天気とカレンダー。次はユーザーの見た目・押しやすさの確認。優先表示・アプリ別補正と⑤の正式化・公開は別途判断。
 - **4.0.0-beta1（版107、2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。実装 `a08577a` までの全5,146件成功。本体・中継ともGT8Dへ導入し新ボードをオンにした。最後はセット5、右パネル6対4。再生中の実測とユーザーの見た目・操作感の確認が残る。main・リモート・公開版の変更なし。
@@ -54,6 +55,13 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta4　分割パネルの時計を旧表示の大きさに戻す（2026-12-13）
+
+- ユーザーから分割の時計が大きすぎるとの指摘。Task 334、起点 `e263733`、実装 `516e807`。待機・動画の時計は旧パネルのFitClockの既定上限44spを使い、狭い場合は縮小する。上部を鉛筆と同じ72dpに揃え、余った高さをウィジェットへ。音楽の40spとホームは維持。
+- `codex-run tasks/334-split-clock.md` は逸脱なし。実装・テスト・版の5ファイルをallowと照合。差分をレビューし、取り込み先と `cmp`、`git diff --cached --check` 成功。ログとXMLは `.codex-bak/v4-334/`。一時worktreeは片付け済み。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.layout.FitClockTest' --tests 'com.gt8d.launcher.ui.panel.BoardWidgetsTest' --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest' --tests 'com.gt8d.launcher.ui.panel.BoardEditorTest' --tests 'com.gt8d.launcher.ui.panel.HomeBoardLayoutTest' --tests 'com.gt8d.launcher.ui.panel.BoardTilesTest' :app:assembleRelease :panelhost:assembleRelease` 成功。関連56件（追加4件）、失敗・スキップ0。表示のみのため全体検証は未実施。
+- `aapt dump badging`、`apksigner verify --print-certs` 後にADB `install -r` で両APKを更新。`dumpsys package`、`pm path`、`sha256sum` で一致（本体207d4fdd…、中継fe949053…）。GT8Dでセット1を開き、左側をApple Musicに戻した。6対4の待機で `exec-out screencap -p` の時刻の白い数字の高さは約133pxから47px。比較は `build/reports/v4-panel-beta4/index.html`（ローカルのみ）。横長の天気と設定ファイルのSHA-256、セット番号1、通知アクセス・ユーザー補助登録、SystemUI・launcher3のPIDを維持。動画は自動テストで確認。実機で5対5・左配置は未確認。再起動・push・公開なし。
 
 ## 4.0.0-beta3　ホーム右パネルと分割パネルの配置共有（2026-12-13）
 
