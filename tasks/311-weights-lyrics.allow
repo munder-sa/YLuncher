@@ -1,0 +1,9 @@
+write app/src/main/java/com/gt8d/launcher/config/Model.kt
+write app/src/main/java/com/gt8d/launcher/ui/home/BootScreen.kt
+write app/src/main/java/com/gt8d/launcher/curtain/CurtainContent.kt
+write app/src/main/java/com/gt8d/launcher/media/lyrics/LrcParser.kt
+write app/src/test/java/com/gt8d/launcher/media/lyrics/LrcParserTest.kt
+create app/src/test/java/com/gt8d/launcher/config/SplitRatioWeightsTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/home/LyricWindowTest.kt
+create app/src/test/java/com/gt8d/launcher/ui/home/LyricWindowComposeTest.kt
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.config.SplitRatioWeightsTest' --tests 'com.gt8d.launcher.ui.home.BootScreenTest' --tests 'com.gt8d.launcher.curtain.CurtainContentTest' --tests 'com.gt8d.launcher.media.lyrics.LrcParserTest' --tests 'com.gt8d.launcher.ui.home.LyricWindow*'
