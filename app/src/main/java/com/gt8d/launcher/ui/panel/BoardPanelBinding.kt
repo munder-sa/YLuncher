@@ -159,25 +159,30 @@ internal fun BoundMusicBoard(state: PanelState, actions: PanelActions, elapsedRe
         boardLyrics(now, source, result)
     } else LyricsState.Off
 
-    // 拡大は項目単位。再登録や一時停止で送信用キーだけが変わる場合も、
-    // Slider の確定時には押下時のキーと照合する。
+    // BoardPlayer は onSeek の変更でドラッグを破棄する。位置・アート更新では維持し、
+    // 確定時にこのコールバックのキー、押下時のキー、最新の送信用キーを照合する。
     val key = binding.playback.key
-    val currentKey by rememberUpdatedState(key)
+    val currentBinding by rememberUpdatedState(binding)
     var pressedKey by remember { mutableStateOf<BoardPlaybackKey?>(null) }
+    val onSeek = remember(key) {
+        { positionMs: Long ->
+            if (key === pressedKey) currentBinding.seek(key, positionMs)
+        }
+    }
     MusicBoard(
         state.copy(now = now, position = { position.longValue }, weather = forecast, lyrics = lyrics),
-        actions.copy(onMediaAction = binding::onAction, onSeek = { binding.seek(pressedKey, it) }),
+        actions.copy(onMediaAction = binding::onAction, onSeek = onSeek),
         video = binding.playback.kind == BoardKind.Video,
         capabilities = binding.controls,
-        itemKey = key?.item,
+        itemKey = binding.playback.displayItemKey,
         modifier = Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                pressedKey = currentKey
+                pressedKey = currentBinding.playback.key
                 // 同じボタンの押下中に操作先だけが変わっても、新しい宛先のクリックにしない。
                 do {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (currentKey !== pressedKey) event.changes.forEach { it.consume() }
+                    if (currentBinding.playback.key !== pressedKey) event.changes.forEach { it.consume() }
                 } while (event.changes.any { it.pressed })
             }
         },

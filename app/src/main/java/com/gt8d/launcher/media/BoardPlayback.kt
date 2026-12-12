@@ -19,6 +19,8 @@ internal data class BoardPlaybackState(
     val nowPlaying: NowPlaying? = null,
     val key: BoardPlaybackKey? = null,
     val actions: Set<BoardAction> = emptySet(),
+    // 保留中も表示を維持するための識別子。操作には使わない。
+    val displayItemKey: Any? = null,
 )
 
 /** キャッシュと同じく Main 上で使う。通知を同期処理して短時間の消失や曲の往復も見落とさない。 */
@@ -88,18 +90,22 @@ internal class BoardPlayback(
             else -> {
                 val target = next.target
                 val previous = old?.target
-                val key = output.value.key
+                val shown = output.value
+                val key = shown.key
                 val sameSession = previous?.sameSession(target) == true
                 val sameItem = previous?.sameItem(target) == true
                 val actions = target.supported()
                 val nextKey = if (key != null && sameItem &&
                     previous.registration === target.registration &&
-                    previous.state == target.state && output.value.actions == actions
+                    previous.state == target.state && shown.actions == actions
                 ) key else BoardPlaybackKey(
                     session = key?.session?.takeIf { sameSession } ?: Any(),
                     item = key?.item?.takeIf { sameItem } ?: Any(),
                 )
-                BoardPlaybackState(target.kind(), target.snapshot.toNowPlaying(), nextKey, actions)
+                BoardPlaybackState(
+                    target.kind(), target.snapshot.toNowPlaying(), nextKey, actions,
+                    displayItemKey = shown.displayItemKey?.takeIf { sameItem } ?: Any(),
+                )
             }
         }
     }

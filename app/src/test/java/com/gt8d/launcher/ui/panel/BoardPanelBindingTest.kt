@@ -175,8 +175,8 @@ class BoardPanelBindingTest : BoardComposeTest() {
         }
     }
 
-    private fun playback(status: Int) = PlaybackState.Builder()
-        .setState(status, 0, 1f, 1000L)
+    private fun playback(status: Int, position: Long = 0L) = PlaybackState.Builder()
+        .setState(status, position, 1f, 1000L)
         .setActions(PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_SKIP_TO_NEXT)
         .build()
 
@@ -246,6 +246,69 @@ class BoardPanelBindingTest : BoardComposeTest() {
         assertObservers(1)
     }
 
+    private fun dragToEnd() = node("board_seek").performTouchInput {
+        down(center)
+        moveTo(Offset(width - 1f, centerY))
+    }
+
+    @Test fun positionAndLateArtworkEachKeepTheActiveSeekGesture() {
+        prepare()
+        val remote = startSong()
+        val sent = Shadow.extract<TransportShadow>(remote.controls).actions
+        host {
+            PanelScreen(true, homeConfig = config, fromPanelActivity = true,
+                elapsedRealtime = { 1000L }, onLaunchApp = {})
+        }
+        node("board_expand").performClick()
+        dragToEnd()
+        rule.runOnIdle {
+            remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_PLAYING, 30000L))
+        }
+        rule.runOnIdle { assertTrue(sent.isEmpty()) }
+        node("board_seek").performTouchInput { up() }
+        rule.runOnIdle { assertEquals(listOf("seek:120000"), sent) }
+        rule.onNodeWithText("0:30").assertIsDisplayed()
+
+        dragToEnd()
+        rule.runOnIdle {
+            remote.callbacks.single().onMetadataChanged(MediaMetadata.Builder(metadata("123"))
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)).build())
+        }
+        node("board_art").assertIsDisplayed()
+        node("board_date").assertDoesNotExist()
+        assertEquals(listOf("seek:120000"), sent)
+        node("board_seek").performTouchInput { up() }
+        rule.runOnIdle { assertEquals(listOf("seek:120000", "seek:120000"), sent) }
+    }
+
+    @Test fun bufferingCancelsDragButOnlyAnotherSongResetsExpansionOnRecovery() {
+        prepare()
+        val remote = startSong()
+        val sent = Shadow.extract<TransportShadow>(remote.controls).actions
+        host { PanelScreen(true, homeConfig = config, fromPanelActivity = true, onLaunchApp = {}) }
+        node("board_expand").performClick()
+        dragToEnd()
+        rule.runOnIdle { remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_BUFFERING)) }
+        node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+        node("board_seek").assertDoesNotExist()
+        node("board_next").assertDoesNotExist()
+        rule.runOnIdle { remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_PLAYING)) }
+        node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+        node("board_seek").performTouchInput { up() }
+        rule.runOnIdle { assertTrue(sent.isEmpty()) }
+        node("board_next").performClick()
+        assertEquals(listOf("next"), sent)
+
+        rule.runOnIdle { remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_BUFFERING)) }
+        node("board_seek").assertDoesNotExist()
+        rule.runOnIdle {
+            remote.callbacks.single().onMetadataChanged(metadata("456"))
+            remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_PLAYING))
+        }
+        node("board_date").assertIsDisplayed()
+        node("board_expand").assertContentDescriptionEquals("音楽を拡大")
+    }
+
     @Test fun expansionUsesItemButDragRequiresOriginalSendKey() {
         prepare()
         val remote = startSong()
@@ -268,23 +331,19 @@ class BoardPanelBindingTest : BoardComposeTest() {
         }
         node("board_art").assertIsDisplayed()
         node("board_date").assertDoesNotExist()
-        fun drag() = node("board_seek").performTouchInput {
-            down(center)
-            moveTo(Offset(width - 1f, centerY))
-        }
-        drag()
+        dragToEnd()
         rule.runOnIdle { remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED)) }
         node("board_date").assertDoesNotExist()
         node("board_seek").performTouchInput { up() }
         node("board_play").assertContentDescriptionEquals("再生").performClick()
         assertEquals(listOf("next", "pause", "play"), sent)
         rule.runOnIdle { remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_PLAYING)) }
-        drag()
+        dragToEnd()
         rule.runOnIdle { remote.callbacks.single().onMetadataChanged(metadata("456")) }
         node("board_date").assertIsDisplayed()
         node("board_seek").performTouchInput { up() }
         assertEquals(listOf("next", "pause", "play"), sent)
-        drag()
+        dragToEnd()
         node("board_seek").performTouchInput { up() }
         assertEquals(listOf("next", "pause", "play", "seek:120000"), sent)
     }

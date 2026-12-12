@@ -116,6 +116,7 @@ class BoardPlaybackTest {
         MediaWatcher.start(app)
         val board = MediaWatcher.boardPlayback(backgroundScope, apple)
         val start = board.state.value.key!!
+        val displayed = board.state.value.displayItemKey!!
         val art = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         song.callback.onMetadataChanged(MediaMetadata.Builder(metadata())
             .putBitmap(MediaMetadata.METADATA_KEY_ART, art).build())
@@ -123,22 +124,29 @@ class BoardPlaybackTest {
         assertSame(art, board.state.value.nowPlaying!!.artwork)
         assertEquals(99L, board.state.value.nowPlaying!!.positionMs)
         assertSame(start, board.state.value.key)
+        assertSame(displayed, board.state.value.displayItemKey)
         song.callback.onMetadataChanged(metadata("456"))
         val second = board.state.value.key!!
+        val secondDisplayed = board.state.value.displayItemKey!!
+        assertNotSame(displayed, secondDisplayed)
         assertSame(start.session, second.session)
         assertNotSame(start.item, second.item)
         assertFalse(board.send(start, BoardAction.Seek, 100))
         song.callback.onMetadataChanged(metadata("456", 2))
         val pv = board.state.value.key!!
         assertEquals(BoardKind.Video, board.state.value.kind)
+        assertNotSame(secondDisplayed, board.state.value.displayItemKey)
         assertEquals("456", board.state.value.nowPlaying!!.lyricsRequest!!.identity.appleMusicId)
         assertFalse(board.send(second, BoardAction.Next))
         song.callback.onMetadataChanged(metadata())
         assertEquals(BoardKind.Music, board.state.value.kind)
+        assertNotSame(displayed, board.state.value.displayItemKey)
         assertFalse(board.send(pv, BoardAction.Pause))
         assertFalse(board.send(start, BoardAction.Seek, 100))
         val beforeQueue = board.state.value.key!!
+        val beforeQueueDisplay = board.state.value.displayItemKey!!
         song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        assertNotSame(beforeQueueDisplay, board.state.value.displayItemKey)
         assertFalse(board.send(beforeQueue, BoardAction.Seek, 100))
         val beforeFlags = board.state.value.key!!
         song.callback.onPlaybackStateChanged(playback(actions = 0, queueId = 2))
@@ -159,18 +167,21 @@ class BoardPlaybackTest {
         MediaWatcher.start(app)
         val board = MediaWatcher.boardPlayback(backgroundScope, apple)
         val old = board.state.value.key!!
+        val displayed = board.state.value.displayItemKey!!
         val stale = first.callback
         second.callback.onPlaybackStateChanged(playback())
         assertSame(old, board.state.value.key)
         stale.onSessionDestroyed()
         val fresh = board.state.value.key!!
         assertNotSame(old.session, fresh.session)
+        assertNotSame(displayed, board.state.value.displayItemKey!!)
         stale.onMetadataChanged(null)
         assertFalse(board.send(old, BoardAction.Seek, 100))
         assertFalse(board.send(old, BoardAction.Pause))
         assertTrue(board.send(fresh, BoardAction.Seek, 100))
         second.callback.onSessionDestroyed()
         assertEquals(BoardKind.None, board.state.value.kind)
+        assertNull(board.state.value.displayItemKey)
         assertFalse(board.send(fresh, BoardAction.Next))
         assertTrue(first.sent.isEmpty())
         assertEquals(listOf("seek:100"), second.sent)
@@ -182,32 +193,49 @@ class BoardPlaybackTest {
         MediaWatcher.start(app)
         val board = MediaWatcher.boardPlayback(backgroundScope, apple)
         val start = board.state.value.key!!
+        val displayed = board.state.value.displayItemKey!!
         song.callback.onMetadataChanged(null)
+        assertSame(displayed, board.state.value.displayItemKey)
         assertNull(board.state.value.key)
         assertTrue(board.state.value.actions.isEmpty())
         assertFalse(board.send(start, BoardAction.Pause))
         advanceTimeBy(499)
         song.callback.onPlaybackStateChanged(playback(position = 123))
         assertEquals(BoardKind.Music, board.state.value.kind)
+        assertSame(displayed, board.state.value.displayItemKey)
         advanceTimeBy(1)
         runCurrent()
         assertEquals(BoardPlaybackState(), board.state.value)
         song.callback.onMetadataChanged(metadata())
+        val restarted = board.state.value.displayItemKey!!
+        assertNotSame(displayed, restarted)
+        val beforeMissing = board.state.value.key!!
         song.callback.onPlaybackStateChanged(null)
+        assertSame(restarted, board.state.value.displayItemKey)
+        assertNull(board.state.value.key)
+        assertTrue(board.state.value.actions.isEmpty())
+        assertFalse(board.send(beforeMissing, BoardAction.Seek, 100))
         advanceTimeBy(400)
         song.callback.onPlaybackStateChanged(playback())
         val recovered = board.state.value.key!!
+        assertSame(restarted, board.state.value.displayItemKey)
+        assertNotSame(beforeMissing, recovered)
+        assertFalse(board.send(beforeMissing, BoardAction.Seek, 100))
         assertFalse(board.send(start, BoardAction.Seek, 100))
         advanceTimeBy(200)
         assertSame(recovered, board.state.value.key)
         song.callback.onMetadataChanged(null)
         song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_STOPPED))
         assertEquals(BoardKind.None, board.state.value.kind)
+        assertNull(board.state.value.displayItemKey)
         song.callback.onMetadataChanged(metadata())
         song.callback.onPlaybackStateChanged(playback())
+        val afterStop = board.state.value.displayItemKey!!
+        assertNotSame(restarted, afterStop)
         song.callback.onMetadataChanged(null)
         video.callback.onPlaybackStateChanged(playback())
         assertEquals(BoardKind.Video, board.state.value.kind)
+        assertNotSame(afterStop, board.state.value.displayItemKey!!)
         song.callback.onPlaybackStateChanged(playback(position = 200))
         assertEquals(BoardKind.Video, board.state.value.kind)
         advanceTimeBy(501)
@@ -226,21 +254,31 @@ class BoardPlaybackTest {
         MediaWatcher.start(app)
         val board = MediaWatcher.boardPlayback(backgroundScope, apple)
         val before = board.state.value.key!!
+        val displayed = board.state.value.displayItemKey!!
         song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_BUFFERING))
         advanceTimeBy(600)
         assertEquals(BoardKind.Music, board.state.value.kind)
+        assertSame(displayed, board.state.value.displayItemKey)
         assertNull(board.state.value.key)
+        assertTrue(board.state.value.actions.isEmpty())
         assertFalse(board.send(before, BoardAction.Seek, 0))
         song.callback.onMetadataChanged(MediaMetadata.Builder(metadata(type = 2))
             .putLong("android.media.metadata.ADVERTISEMENT", 1).build())
         song.callback.onPlaybackStateChanged(playback())
         assertEquals(BoardKind.Music, board.state.value.kind)
+        assertSame(displayed, board.state.value.displayItemKey)
+        assertNull(board.state.value.key)
         assertTrue(board.state.value.actions.isEmpty())
         assertFalse(board.send(before, BoardAction.Next))
         song.callback.onMetadataChanged(metadata())
         assertNotNull(board.state.value.key)
+        assertSame(displayed, board.state.value.displayItemKey)
+        assertNotSame(before, board.state.value.key)
         assertFalse(board.send(before, BoardAction.Seek, 0))
+        assertFalse(board.send(before, BoardAction.Next))
         assertTrue(song.sent.isEmpty())
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Seek, 42000))
+        assertEquals(listOf("seek:42000"), song.sent)
     }
 
     @Test fun firstConfirmationOfPlayingPartnerKeepsPauseButExpiryPreventsResurrection() = runTest {
@@ -248,11 +286,14 @@ class BoardPlaybackTest {
         MediaWatcher.start(app)
         val board = MediaWatcher.boardPlayback(backgroundScope, null)
         board.updatePartner(apple)
+        val displayed = board.state.value.displayItemKey!!
         song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED))
         val paused = board.state.value.key!!
         assertEquals(BoardKind.Music, board.state.value.kind)
+        assertSame(displayed, board.state.value.displayItemKey)
         board.updatePartner(null)
         assertEquals(BoardKind.None, board.state.value.kind)
+        assertNull(board.state.value.displayItemKey)
         board.updatePartner(apple)
         assertEquals(BoardKind.None, board.state.value.kind)
         assertFalse(board.send(paused, BoardAction.Play))
