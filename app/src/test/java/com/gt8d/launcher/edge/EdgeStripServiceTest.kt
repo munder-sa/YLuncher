@@ -72,6 +72,7 @@ class EdgeStripServiceTest {
         val added = mutableListOf<View>()
         val removed = mutableListOf<View>()
         var failFirstLeft = false
+        var failRemovalOnce: View? = null
         override fun addView(view: View, params: WindowManager.LayoutParams) {
             added.add(view)
             if (failFirstLeft && added.size == 1) throw IllegalStateException("left failed")
@@ -79,6 +80,10 @@ class EdgeStripServiceTest {
         }
         override fun removeView(view: View) {
             removed.add(view)
+            if (view === failRemovalOnce) {
+                failRemovalOnce = null
+                error("remove failed")
+            }
             real?.removeView(view)
         }
     }
@@ -188,6 +193,28 @@ class EdgeStripServiceTest {
         views.forEach { view -> assertEquals(1, facade.removed.count { it === view }) }
     }
 
+    @Test fun destroy_afterFallback_retriesOnlyFailedRemoval() {
+        val service = build()
+        val facade = RecordingFacade()
+        service.windowManagerFactory = { facade }
+        service.overlayAllowed = { true }
+        controller!!.create()
+        val (left, right) = facade.added
+        val rightBounds = requireNotNull(EdgeStripService.stripBounds.value.right)
+        facade.failRemovalOnce = right
+
+        fallback()
+        assertEquals(Service.START_NOT_STICKY, service.onStartCommand(null, 0, 1))
+        assertEquals(listOf(left, right), facade.removed)
+        assertEquals(StripBounds(null, rightBounds), EdgeStripService.stripBounds.value)
+
+        controller!!.destroy()
+        controller = null
+        assertEquals(listOf(left, right, right), facade.removed)
+        assertEquals(listOf(left, right), facade.added)
+        assertEquals(StripBounds(null, null), EdgeStripService.stripBounds.value)
+    }
+
     @Test fun startCommand_permissionGranted_attachesMissingStrips() {
         val service = build()
         val facade = RecordingFacade()
@@ -196,6 +223,7 @@ class EdgeStripServiceTest {
         service.overlayAllowed = { allowed }
         controller!!.create()
         assertEquals(0, facade.added.size)
+        assertEquals(StripBounds(null, null), EdgeStripService.stripBounds.value)
         allowed = true
         assertEquals(Service.START_STICKY, service.onStartCommand(null, 0, 1))
         assertEquals(2, facade.added.size)

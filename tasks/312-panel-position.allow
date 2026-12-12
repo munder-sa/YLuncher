@@ -1,0 +1,7 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelScreen.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/PanelPlaybackPosition.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/PanelVisibilityTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/InitialIconPreparationTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/PanelScreenTest.kt
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.PanelVisibilityTest.panelPositionAndMediaCollection_stopThenSyncLatestWhileOnlyStarted'
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.PanelVisibilityTest' --tests 'com.gt8d.launcher.ui.panel.PanelScreenTest' --tests 'com.gt8d.launcher.ui.panel.InitialIconPreparationTest'

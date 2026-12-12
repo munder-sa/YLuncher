@@ -19,6 +19,13 @@ enum class SplitRatio(val label: String, val vendorValue: String) {
     }
 }
 
+fun SplitRatio.displayWeights(): Pair<Float, Float> {
+    val parts = label.split(":")
+    val left = parts.getOrNull(0)?.toFloatOrNull()?.takeIf { it > 0f } ?: 1f
+    val right = parts.getOrNull(1)?.toFloatOrNull()?.takeIf { it > 0f } ?: 1f
+    return left to right
+}
+
 fun SplitRatio.allowedFor(left: Slot, right: Slot): Boolean =
     if (left is Slot.Panel || right is Slot.Panel) this in SplitRatio.forPanel else true
 

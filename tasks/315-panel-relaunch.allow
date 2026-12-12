@@ -1,0 +1,2 @@
+write panelhost/src/main/java/com/gt8d/launcher/panelhost/PanelHostActivity.kt
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :panelhost:testDebugUnitTest --tests 'com.gt8d.launcher.panelhost.PanelHostActivityTest'

@@ -41,6 +41,32 @@ class LrcParserTest {
         assertEquals(emptyList<LyricLine>(), LrcParser.parse("[01:75.00]x\n[00:10][01:60]x"))
     }
 
+    @Test fun acceptsSecond59AndSkipsOnlyTheInvalidWordAt60() {
+        val lrc = "[00:59.99]  <00:59.99>あ<00:60>い<00:59.999>う  \n[00:59][00:60]x"
+        assertEquals(
+            listOf(LyricLine(59990, "あいう", listOf(LyricWord(59990, 0), LyricWord(59999, 2)))),
+            LrcParser.parse(lrc),
+        )
+    }
+
+    @Test fun acceptsLongMaxMillisAndRejectsOverflowForLinesAndWords() {
+        val max = "153722867280912:55.807"
+        val overflow = "153722867280912:55.808"
+        val huge = "999999999999999999999:00"
+        val lrc = "[00:01][$overflow]x\n[$huge]y\n[$max]<$overflow>あ<$huge>い<$max>う"
+        assertEquals(
+            listOf(LyricLine(Long.MAX_VALUE, "あいう", listOf(LyricWord(Long.MAX_VALUE, 2)))),
+            LrcParser.parse(lrc),
+        )
+    }
+
+    @Test fun negativeOffsetPreservesEqualWordTimesAndPositions() {
+        assertEquals(
+            listOf(LyricLine(1001, "あいう", listOf(LyricWord(1251, 0), LyricWord(1251, 1), LyricWord(1501, 2)))),
+            LrcParser.parse("[offset:-1]\n[00:01] <00:01.25>あ<00:01.250>い<00:01.50>う"),
+        )
+    }
+
     @Test fun multipleTimestamps() {
         assertEquals(listOf(LyricLine(10000, "x"), LyricLine(20000, "x")),
             LrcParser.parse("[00:10.00][00:20.00]x"))

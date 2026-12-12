@@ -1,6 +1,7 @@
 package com.gt8d.launcher.edge
 
 import android.content.Context
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.WindowManager
@@ -25,9 +26,17 @@ class EdgeStripWidthTest {
     private var controller: ServiceController<EdgeStripService>? = null
     private class RecordingFacade : WindowManagerFacade {
         val widths = mutableListOf<Int>()
+        val added = mutableListOf<View>()
+        var failFirstRemoval = false
         var removes = 0
-        override fun addView(view: View, params: WindowManager.LayoutParams) { widths += params.width }
-        override fun removeView(view: View) { removes++ }
+        override fun addView(view: View, params: WindowManager.LayoutParams) {
+            added += view
+            widths += params.width
+        }
+        override fun removeView(view: View) {
+            removes++
+            if (failFirstRemoval && removes == 1) error("remove failed")
+        }
     }
     @Before fun prepare() {
         val file = File(context.filesDir, "safety.json")
@@ -56,6 +65,26 @@ class EdgeStripWidthTest {
         thread.start(); thread.join()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(48, 48, 24, 24), facade.widths); assertEquals(2, facade.removes)
+    }
+    @Test fun applyGesture_failedRemoval_keepsOldWidthWithoutDuplicateUntilRetry() {
+        val facade = start()
+        val (left, right) = facade.added
+        val service = controller!!.get()
+        val screen = service.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        val rightBounds = Rect(screen.width() - 24, 0, screen.width(), screen.height())
+        facade.failFirstRemoval = true
+        EdgeStripService.applyGesture(GestureConfig(stripWidthPx = 24))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, facade.removes)
+        assertEquals(listOf(left, right, right), facade.added)
+        assertEquals(listOf(48, 48, 24), facade.widths)
+        assertEquals(StripBounds(Rect(0, 0, 48, screen.height()), rightBounds), EdgeStripService.stripBounds.value)
+
+        service.readdStrips()
+        assertEquals(4, facade.removes)
+        assertEquals(listOf(left, right, right, left, right), facade.added)
+        assertEquals(listOf(48, 48, 24, 24, 24), facade.widths)
+        assertEquals(StripBounds(Rect(0, 0, 24, screen.height()), rightBounds), EdgeStripService.stripBounds.value)
     }
     @Test fun applyGesture_sameWidth_doesNotReattach() {
         val facade = start()

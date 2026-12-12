@@ -75,14 +75,29 @@ class EdgeStripService : Service() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var wmFacade: WindowManagerFacade? = null
     private var curtainWindow: CurtainWindow? = null
-    private var leftStrip: View? = null
-    private var rightStrip: View? = null
-    private var leftAttached = false
-    private var rightAttached = false
-    private var leftWidth = 0
-    private var rightWidth = 0
+    private var strips: Map<Side, Strip> = emptyMap()
+
+    private inner class Strip(private val side: Side, private val facade: WindowManagerFacade) {
+        private val view = createStripView(side)
+        // 未取付なら null。撤去失敗時は実際に取り付けた幅を保ち、二重追加を防ぐ。
+        var attachedWidth: Int? = null
+            private set
+
+        fun attach() {
+            if (attachedWidth != null) return
+            val params = buildStripParams(side)
+            runCatching { facade.addView(view, params) }
+                .onSuccess { attachedWidth = params.width }
+        }
+
+        fun detach() {
+            if (attachedWidth == null) return
+            runCatching { facade.removeView(view) }
+                .onSuccess { attachedWidth = null }
+        }
+    }
+
     internal var overlayAllowed: () -> Boolean = { Settings.canDrawOverlays(this) }
     internal var windowManagerFactory: () -> WindowManagerFacade = {
         AndroidWindowManagerFacade(getSystemService(WindowManager::class.java))
@@ -100,7 +115,6 @@ class EdgeStripService : Service() {
         startForegroundNotification()
 
         val facade = windowManagerFactory()
-        wmFacade = facade
 
         val window = CurtainWindow(
             context = this,
@@ -111,11 +125,7 @@ class EdgeStripService : Service() {
         curtainWindow = window
         curtainView = window
 
-        val left = createStripView(Side.Left)
-        val right = createStripView(Side.Right)
-        leftStrip = left
-        rightStrip = right
-
+        strips = Side.entries.associateWith { Strip(it, facade) }
         ensureStripsAttached()
     }
 
@@ -138,33 +148,20 @@ class EdgeStripService : Service() {
 
     private fun releaseOverlays() {
         handler.removeCallbacksAndMessages(null)
-        val facade = wmFacade
-        if (leftAttached) leftStrip?.let { view ->
-            runCatching { requireNotNull(facade).removeView(view) }.onSuccess { leftAttached = false }
-        }
-        if (rightAttached) rightStrip?.let { view ->
-            runCatching { requireNotNull(facade).removeView(view) }.onSuccess { rightAttached = false }
-        }
+        strips.values.forEach { it.detach() }
         publishStripBounds()
-        if (!leftAttached) leftStrip = null
-        if (!rightAttached) rightStrip = null
+        strips = strips.filterValues { it.attachedWidth != null }
 
         val window = curtainWindow
         runCatching { window?.removeImmediately() }
         if (curtainView === window) curtainView = null
         curtainWindow = null
-        if (!leftAttached && !rightAttached) wmFacade = null
     }
 
     internal fun readdStrips() {
         if (SafetyGuard.isFallbackActive(this)) return
-        val facade = wmFacade ?: return
-        if (leftAttached) leftStrip?.let { view ->
-            runCatching { facade.removeView(view) }.onSuccess { leftAttached = false }
-        }
-        if (rightAttached) rightStrip?.let { view ->
-            runCatching { facade.removeView(view) }.onSuccess { rightAttached = false }
-        }
+        if (strips.isEmpty()) return
+        strips.values.forEach { it.detach() }
         ensureStripsAttached()
     }
 
@@ -173,17 +170,8 @@ class EdgeStripService : Service() {
             publishStripBounds()
             return
         }
-        val facade = wmFacade ?: return
-        if (!leftAttached) leftStrip?.let { view ->
-            val params = buildStripParams(Side.Left)
-            runCatching { facade.addView(view, params) }
-                .onSuccess { leftAttached = true; leftWidth = params.width }
-        }
-        if (!rightAttached) rightStrip?.let { view ->
-            val params = buildStripParams(Side.Right)
-            runCatching { facade.addView(view, params) }
-                .onSuccess { rightAttached = true; rightWidth = params.width }
-        }
+        if (strips.isEmpty()) return
+        strips.values.forEach { it.attach() }
         publishStripBounds()
     }
 
@@ -191,8 +179,8 @@ class EdgeStripService : Service() {
         // current は分割中に前面の窓の大きさを返すことがあるため、画面全体の大きさ(maximum)を使う。
         val bounds = getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
         mutableStripBounds.value = StripBounds(
-            if (leftAttached) Rect(0, 0, leftWidth, bounds.height()) else null,
-            if (rightAttached) Rect(bounds.width() - rightWidth, 0, bounds.width(), bounds.height()) else null,
+            strips[Side.Left]?.attachedWidth?.let { Rect(0, 0, it, bounds.height()) },
+            strips[Side.Right]?.attachedWidth?.let { Rect(bounds.width() - it, 0, bounds.width(), bounds.height()) },
         )
     }
 

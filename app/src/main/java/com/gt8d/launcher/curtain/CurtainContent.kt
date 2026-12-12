@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.R
-import com.gt8d.launcher.config.SplitRatio
+import com.gt8d.launcher.config.displayWeights
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
 import com.gt8d.launcher.ui.home.PanelIcon
@@ -54,7 +54,7 @@ fun CurtainContent(
     iconFor: (String) -> ImageBitmap? = { null },
     onCancel: () -> Unit = {},
 ) {
-    val (leftWeight, rightWeight) = parseRatioWeights(target.ratio)
+    val (leftWeight, rightWeight) = target.ratio.displayWeights()
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -187,13 +187,6 @@ fun CurtainContent(
             }
         }
     }
-}
-
-private fun parseRatioWeights(ratio: SplitRatio): Pair<Float, Float> {
-    val parts = ratio.label.split(":")
-    val left = parts.getOrNull(0)?.toFloatOrNull()?.takeIf { it > 0f } ?: 1f
-    val right = parts.getOrNull(1)?.toFloatOrNull()?.takeIf { it > 0f } ?: 1f
-    return left to right
 }
 
 @Composable

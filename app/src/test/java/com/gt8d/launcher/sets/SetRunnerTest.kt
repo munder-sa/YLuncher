@@ -25,6 +25,7 @@ import com.gt8d.launcher.foreground.ForegroundPoll
 import com.gt8d.launcher.foreground.DelayedHistory
 import com.gt8d.launcher.foreground.ResumeEvent
 import com.gt8d.launcher.foreground.WarmTracker
+import com.gt8d.launcher.foreground.foregroundPkgsSince
 import com.gt8d.launcher.split.ActivityLauncher
 import com.gt8d.launcher.split.DirectSplitClient
 import com.gt8d.launcher.split.DirectSplitOutcome
