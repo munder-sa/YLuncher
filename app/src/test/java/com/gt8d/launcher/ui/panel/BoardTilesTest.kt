@@ -5,13 +5,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.ui.layout.textLayout
@@ -30,6 +33,80 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.TextLayoutMode
 import java.time.LocalDate
+
+internal fun BoardComposeTest.assertWeatherTile(
+    condition: String, temperature: String?, humidity: String?, showCredit: Boolean = true,
+) {
+    val frame = rule.onNodeWithTag("board_weather").assertIsDisplayed().assertHasNoClickAction()
+        .fetchSemanticsNode().boundsInRoot
+    val inside = hasAnyAncestor(hasTestTag("board_weather"))
+    fun child(matcher: SemanticsMatcher) = rule.onNode(inside and matcher, useUnmergedTree = true)
+    fun visibleBounds(item: SemanticsNodeInteraction): Rect {
+        val node = item.assertIsDisplayed().fetchSemanticsNode()
+        val rect = node.boundsInRoot
+        assertEquals(node.size.width.toFloat(), rect.width, 0f)
+        assertEquals(node.size.height.toFloat(), rect.height, 0f)
+        assertTrue("$rect outside $frame", rect.left >= frame.left && rect.right <= frame.right &&
+            rect.top >= frame.top && rect.bottom <= frame.bottom)
+        return rect
+    }
+    fun line(item: SemanticsNodeInteraction, expected: String, credit: Boolean = false): Rect {
+        val rect = visibleBounds(item.assertTextEquals(expected))
+        val result = item.textLayout()
+        assertEquals(expected, 1, result.lineCount)
+        assertFalse("$expected size=${result.size} paragraph=${result.multiParagraph.width}x${result.multiParagraph.height} " +
+            "lines=${result.lineCount} constraints=${result.layoutInput.constraints} tile=$frame", result.hasVisualOverflow)
+        assertFalse(expected, result.isLineEllipsized(0))
+        assertTrue(expected, result.size.width <= rect.width && result.size.height <= rect.height)
+        if (credit) {
+            assertEquals(9.sp, result.layoutInput.style.fontSize)
+            assertEquals(TextAlign.Center, result.layoutInput.style.textAlign)
+            assertEquals(frame.center.x, rect.center.x, 1f)
+        } else {
+            assertEquals(expected, 0f, result.getLineLeft(0), 0f)
+        }
+        return rect
+    }
+    fun reading(label: String, value: String?): Rect {
+        val item = child(hasContentDescription(label, substring = true))
+            .assertContentDescriptionEquals(label + (value ?: "不明"))
+        return line(item, value ?: "—")
+    }
+
+    // 数値と必要な出典以外の文字（天気名・湿度ラベル・雨の要約・Yahoo 出典）を許さない。
+    rule.onAllNodes(inside and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+        .assertCountEquals(if (showCredit) 3 else 2)
+    child(hasTestTag("board_rain")).assertDoesNotExist()
+    val sky = visibleBounds(child(hasTestTag("board_weather_icon")).assertContentDescriptionEquals(condition))
+    val drop = visibleBounds(child(hasTestTag("board_humidity_icon"))
+        .assert(!SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)))
+    val degrees = reading("気温", temperature)
+    val percent = reading("湿度", humidity)
+    assertEquals(sky.width, drop.width, 0f)
+    assertEquals(sky.left, drop.left, 0f)
+    assertEquals(degrees.left, percent.left, 0f)
+    assertTrue(sky.right <= degrees.left && drop.right <= percent.left)
+    assertEquals(sky.center.y, degrees.center.y, 1f)
+    assertEquals(drop.center.y, percent.center.y, 1f)
+    assertTrue(maxOf(sky.bottom, degrees.bottom) <= minOf(drop.top, percent.top))
+    assertEquals(frame.center.x, (sky.left + maxOf(degrees.right, percent.right)) / 2, 1f)
+
+    val top = minOf(sky.top, degrees.top)
+    val bottom = maxOf(drop.bottom, percent.bottom)
+    rule.onAllNodesWithText("Open-Meteo", useUnmergedTree = true).assertCountEquals(1)
+    val credit = child(hasText("Open-Meteo"))
+    if (showCredit) {
+        val source = line(credit, "Open-Meteo", credit = true)
+        assertTrue(bottom <= source.top)
+        // 出典が下にあるときだけ、中央から出典の占める分だけ上に寄せられる。
+        assertTrue((top + bottom) / 2 <= frame.center.y + 1f)
+        assertTrue((top + source.bottom) / 2 >= frame.center.y - 1f)
+    } else {
+        credit.assertDoesNotExist()
+        rule.onNode(hasAnyAncestor(hasTestTag("board_forecast")) and hasText("Open-Meteo")).assertIsDisplayed()
+        assertEquals(frame.center.y, (top + bottom) / 2, 1f)
+    }
+}
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w600dp-h1000dp")
@@ -115,28 +192,13 @@ class BoardTilesTest : BoardComposeTest() {
         assertEquals(bounds("board_week").right, left, 0f)
     }
 
-    private fun assertCenteredWeather(labels: List<String>) {
-        val frame = bounds("board_weather")
-        val icon = node("board_weather_icon").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertEquals(frame.center.x, icon.center.x, 1f)
-        assertTrue(icon.top >= frame.top && icon.bottom <= frame.bottom)
+    private fun assertOnlyCurrentWeather(condition: String, temperature: String?, humidity: String?) {
+        assertWeatherTile(condition, temperature, humidity)
         for (index in 0..4) node("board_hour_$index").assertDoesNotExist()
         rule.onNodeWithText("時", substring = true, useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText("明日", substring = true, useUnmergedTree = true).assertDoesNotExist()
         rule.onAllNodesWithContentDescription("気温", substring = true, useUnmergedTree = true).assertCountEquals(1)
-        var bottom = icon.bottom
-        for (label in labels) {
-            val text = rule.onNodeWithText(label).assertIsDisplayed()
-            val result = text.textLayout()
-            assertFalse(label, result.hasVisualOverflow)
-            assertEquals(1, result.lineCount)
-            assertEquals(TextAlign.Center, result.layoutInput.style.textAlign)
-            val rect = text.fetchSemanticsNode().boundsInRoot
-            assertEquals(frame.center.x, rect.center.x, 1f)
-            assertTrue(rect.left >= frame.left && rect.right <= frame.right)
-            assertTrue(rect.top >= bottom && rect.bottom <= frame.bottom)
-            bottom = rect.bottom
-        }
+        rule.onAllNodesWithContentDescription("湿度", substring = true, useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test fun wideWeatherCentersOnlyCurrentReadingsAcrossNewYear() {
@@ -150,23 +212,34 @@ class BoardTilesTest : BoardComposeTest() {
         node("board_date").assertDoesNotExist()
         rule.onNodeWithText("Open-Meteo").assertIsDisplayed()
         rule.onNodeWithText("-2℃").assertIsDisplayed()
-        val labels = listOf("-2℃", "晴れ", "湿度 67%", "Open-Meteo")
-        assertCenteredWeather(labels)
+        assertOnlyCurrentWeather("晴れ", "-2℃", "67%")
         rule.onNodeWithContentDescription("気温-2℃").assertTextEquals("-2℃")
-        rule.onNodeWithContentDescription("湿度67%").assertTextEquals("湿度 67%")
+        rule.onNodeWithContentDescription("湿度67%").assertTextEquals("67%")
         rule.onNodeWithText("雨").assertDoesNotExist()
         update { time = time.toLocalDate().plusDays(1).atStartOfDay() }
-        assertCenteredWeather(labels)
+        assertOnlyCurrentWeather("晴れ", "-2℃", "67%")
         rule.onNodeWithText("霧").assertDoesNotExist()
         update { weather = weather.copy(current = weather.current.copy(icon = null, temperatureC = Double.NaN)) }
         rule.onNodeWithContentDescription("気温不明").assertTextEquals("—")
-        assertCenteredWeather(listOf("—", "天気不明", "湿度 67%", "Open-Meteo"))
+        assertOnlyCurrentWeather("天気不明", null, "67%")
         update { weather = WeatherState(CurrentWeather(WeatherIcon.SNOW, -1.0, null)) }
-        rule.onNodeWithText("雪").assertIsDisplayed()
+        rule.onNodeWithText("雪").assertDoesNotExist()
         rule.onNodeWithText("-1℃").assertIsDisplayed()
-        rule.onAllNodesWithText("—", useUnmergedTree = true).assertCountEquals(0)
-        rule.onNodeWithContentDescription("湿度不明").assertTextEquals("湿度 —")
-        assertCenteredWeather(listOf("-1℃", "雪", "湿度 —", "Open-Meteo"))
+        rule.onAllNodesWithText("—", useUnmergedTree = true).assertCountEquals(1)
+        rule.onNodeWithContentDescription("湿度不明").assertTextEquals("—")
+        assertOnlyCurrentWeather("雪", "-1℃", null)
+    }
+
+    @Test fun wideWeatherKeepsCreditWhenSavedSplitForecastIsHidden() {
+        layout = BoardLayout(wide = true, right = BoardWidget.Forecast)
+        weather = WeatherState(CurrentWeather(WeatherIcon.CLEAR_DAY, 23.0, 50))
+        tiles(width = 600, scale = 1.3f)
+        node("board_forecast").assertDoesNotExist()
+        node("board_weather").assertWidthIsEqualTo(600.dp)
+        assertOnlyCurrentWeather("晴れ", "23℃", "50%")
+        update { layout = layout.copy(wide = false) }
+        node("board_weather").assertWidthIsEqualTo(296.dp)
+        assertWeatherTile("晴れ", "23℃", "50%", showCredit = false)
     }
 
     @Test fun rainBesideWeatherOwnsTheOnlySummaryAndCreditForAllFiveStates() {
@@ -183,12 +256,14 @@ class BoardTilesTest : BoardComposeTest() {
         )
         for ((rain, label) in cases) {
             update { weather = weather.copy(rain = rain) }
+            assertWeatherTile("天気不明", null, null)
             node("board_rain_tile").assertHasNoClickAction()
             node("board_rain").assertTextEquals(label)
             rule.onAllNodesWithText("Web Services by Yahoo! JAPAN").assertCountEquals(1)
             assertTrue(bounds("board_rain").left > bounds("board_weather").right)
         }
         update { layout = layout.swapped() }
+        assertWeatherTile("天気不明", null, null)
         assertTrue(bounds("board_rain").right < bounds("board_weather").left)
         for (minutes in 10..60 step 10) node("board_rain_bar_$minutes").assertIsDisplayed()
         rule.onAllNodesWithText("Web Services by Yahoo! JAPAN").assertCountEquals(1)
@@ -244,13 +319,35 @@ class BoardTilesTest : BoardComposeTest() {
         tiles()
         node("board_weather").assertHeightIsEqualTo(116.dp)
         node("board_date").assertHeightIsEqualTo(116.dp)
+        assertWeatherTile("ひょうを伴う雷雨", "-12℃", "100%")
         update { layout = BoardLayout(wide = true) }
         node("board_weather").assertHeightIsEqualTo(116.dp)
+        assertOnlyCurrentWeather("ひょうを伴う雷雨", "-12℃", "100%")
         rule.onNodeWithText("Open-Meteo").assertIsDisplayed()
         update { layout = BoardLayout(wide = true, single = BoardWidget.Rain) }
         node("board_rain_tile").assertHeightIsEqualTo(116.dp)
         val credit = rule.onNodeWithText("Web Services by Yahoo! JAPAN").assertIsDisplayed()
         assertTrue(credit.fetchSemanticsNode().boundsInRoot.bottom <= bounds("board_rain_tile").bottom)
+    }
+
+    @Test fun narrowSplitWeatherFitsBothReadingsOnEitherSideDuringPlayback() {
+        height = 116
+        layout = BoardLayout(right = BoardWidget.Empty, single = BoardWidget.Forecast)
+        weather = WeatherState(CurrentWeather(WeatherIcon.THUNDERSTORM_WITH_HAIL, -12.0, 100))
+        tiles(width = 320, scale = 1.3f)
+        fun checkTile() {
+            node("board_weather").assertWidthIsEqualTo(156.dp).assertHeightIsEqualTo(116.dp)
+            assertWeatherTile("ひょうを伴う雷雨", "-12℃", "100%")
+        }
+        node("board_forecast").assertDoesNotExist()
+        checkTile()
+        assertTrue(bounds("board_weather").right < bounds("board_add_right").left)
+        update { layout = layout.swapped() }
+        checkTile()
+        assertTrue(bounds("board_add_left").right < bounds("board_weather").left)
+        update { layout = layout.copy(left = BoardWidget.Forecast) }
+        node("board_weather").assertWidthIsEqualTo(156.dp).assertHeightIsEqualTo(116.dp)
+        assertWeatherTile("ひょうを伴う雷雨", "-12℃", "100%", showCredit = false)
     }
 
     @Test fun narrowLargeFontKeepsForecastAndRainReadable() {
@@ -259,8 +356,9 @@ class BoardTilesTest : BoardComposeTest() {
         weather = WeatherState(CurrentWeather(WeatherIcon.THUNDERSTORM_WITH_HAIL, -12.0, null),
             RainOutlook.StopsIn(60, List(5) { 1.0 } + 0.0))
         tiles(width = 320, scale = 1.3f)
-        assertCenteredWeather(listOf("-12℃", "ひょうを伴う雷雨", "Open-Meteo"))
+        assertOnlyCurrentWeather("ひょうを伴う雷雨", "-12℃", null)
         update { layout = BoardLayout(right = BoardWidget.Rain) }
+        assertWeatherTile("ひょうを伴う雷雨", "-12℃", null)
         assertEquals(bounds("board_weather").bottom, bounds("board_rain_tile").bottom, 0f)
         assertTrue(bounds("board_weather").right < bounds("board_rain_tile").left)
         assertFalse(node("board_rain").textLayout().hasVisualOverflow)

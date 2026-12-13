@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +25,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -70,7 +73,10 @@ internal class BoardTileSize(val width: Dp, val height: Dp, val idle: Boolean, v
     val room = height / scale
     val small = room < 160.dp
     val large = idle && room >= 260.dp
+    val verticalPadding = if (small) 4.dp else 8.dp
 }
+
+private fun BoardLayout.visibleSlots() = if (wide) listOf(single) else listOf(left, right)
 
 @Composable
 internal fun BoardWidgets(
@@ -85,16 +91,18 @@ internal fun BoardWidgets(
     lowerExit: State<Float>? = null,
 ) {
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val upperSlots = layout.visibleSlots()
+    val lowerSlots = lowerRow?.visibleSlots()
+    val showWeatherCredit = BoardWidget.Forecast !in upperSlots && BoardWidget.Forecast !in lowerSlots.orEmpty()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         @Composable
-        fun WidgetRow(row: BoardLayout, width: Dp, add: ((Boolean) -> Unit)?, modifier: Modifier) {
-            val size = BoardTileSize(width, height, idle, row.wide, scale)
-            val slots = if (row.wide) listOf(row.single) else listOf(row.left, row.right)
+        fun WidgetRow(slots: List<BoardWidget>, width: Dp, add: ((Boolean) -> Unit)?, modifier: Modifier) {
+            val size = BoardTileSize(width, height, idle, slots.size == 1, scale)
             Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BoardGap)) {
                 slots.forEachIndexed { index, widget ->
                     val right = index == 1
                     val tile = Modifier.weight(1f).fillMaxHeight().background(BoardTile, BoardShape)
-                    val padding = Modifier.padding(horizontal = 8.dp, vertical = if (size.small) 4.dp else 8.dp)
+                    val padding = Modifier.padding(horizontal = 8.dp, vertical = size.verticalPadding)
                     when (widget) {
                         BoardWidget.Empty -> Box(
                             tile.testTag(if (right) "board_add_right" else "board_add_left")
@@ -104,14 +112,9 @@ internal fun BoardWidgets(
                         ) {
                             Text("＋ 追加", color = Color.White, fontSize = Dims.BodyText, textAlign = TextAlign.Center)
                         }
-                        BoardWidget.Weather -> Column(
-                            tile.testTag("board_weather").then(padding),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(if (size.large) 4.dp else 2.dp, Alignment.CenterVertically),
-                        ) {
-                            BoardWeather(weather, size, compact = lowerRow != null, showRain = !row.wide &&
-                                BoardWidget.Rain !in slots && BoardWidget.Forecast !in slots)
-                        }
+                        BoardWidget.Weather -> BoardWeather(
+                            weather, size, showWeatherCredit, tile.testTag("board_weather").then(padding),
+                        )
                         BoardWidget.Calendar -> BoardCalendar(date, size, tile.testTag("board_date").then(padding))
                         BoardWidget.Rain -> Box(tile.testTag("board_rain_tile").then(padding), Alignment.Center) {
                             BoardRain(weather.rain, size)
@@ -127,20 +130,20 @@ internal fun BoardWidgets(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val width = maxWidth
             val minimum = Modifier.heightIn(min = height)
-            if (lowerRow == null) {
-                WidgetRow(layout, width, onAdd, minimum.height(IntrinsicSize.Min))
+            if (lowerSlots == null) {
+                WidgetRow(upperSlots, width, onAdd, minimum.height(IntrinsicSize.Min))
             } else {
                 // 折り返しで高くなる場合も、必要な高さが大きい方に両段を揃える。
                 Column(Modifier.height(IntrinsicSize.Min), verticalArrangement = Arrangement.spacedBy(BoardGap)) {
                     val row = minimum.weight(1f)
-                    WidgetRow(layout, width, onAdd, row)
+                    WidgetRow(upperSlots, width, onAdd, row)
                     // 固定した枠の内側で下段だけを動かし、進捗は描画時にだけ読む。
                     val lower = if (lowerExit == null) row else row.clipToBounds().graphicsLayer {
                         val progress = lowerExit.value
                         translationY = this.size.height * progress
                         alpha = 1f - progress
                     }
-                    WidgetRow(lowerRow, width, if (lowerExit == null) LocalEditLowerSlot.current else null,
+                    WidgetRow(lowerSlots, width, if (lowerExit == null) LocalEditLowerSlot.current else null,
                         lower.testTag("board_lower_row"))
                 }
             }
@@ -155,38 +158,63 @@ internal fun BoardNumber(value: String, size: Int, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun BoardWeather(state: WeatherState, tile: BoardTileSize, compact: Boolean, showRain: Boolean) {
+private fun BoardWeather(state: WeatherState, tile: BoardTileSize, showCredit: Boolean, modifier: Modifier) {
     val (icon, temperature, humidity) = state.current
     val degrees = boardDegrees(temperature)
-    val size = when {
-        compact || tile.small -> 28
-        tile.idle && tile.room < 232.dp -> 36
-        tile.large && !tile.wide -> 52
-        tile.wide -> 40
+    val percent = humidity?.let { "$it%" }
+    val preferred = when {
+        tile.height < 160.dp -> 26
+        tile.height < 200.dp -> 30
+        tile.height < 260.dp -> 36
         else -> 44
     }
+    // 親の IntrinsicSize に対応するため、行に配分された幅と高さから2行共通のサイズを決める。
+    val density = LocalDensity.current
+    val slot = if (tile.wide) tile.width else (tile.width - BoardGap) / 2
+    val width = slot - 16.dp
+    val gap = if (tile.small) 4.dp else BoardGap
+    // 出典の行高と余白を上下に確保し、出典の有無によらず2行の中心を枠の中心に置く。
+    val creditRoom = if (showCredit) with(density) { 11.sp.toDp() + 4.dp } else 0.dp
+    val rowHeight = (tile.height - gap) / 2 - tile.verticalPadding - creditRoom
+    val iconSize = minOf((preferred + 2).dp, width / 4, rowHeight).coerceAtLeast(0.dp)
+    val textWidth = width - iconSize - BoardGap - 2.dp
+    val measurer = rememberTextMeasurer()
+    val base = LocalTextStyle.current.copy(color = Color.White, fontWeight = FontWeight.ExtraBold,
+        textAlign = TextAlign.Start)
+    fun style(size: Int) = base.copy(fontSize = size.sp, lineHeight = (size + 2).sp)
+    fun fits(value: String?, candidate: TextStyle): Boolean {
+        val size = measurer.measure(value ?: "—", candidate, maxLines = 1).size
+        return with(density) { size.width.toDp() <= textWidth && size.height.toDp() <= rowHeight }
+    }
+    val size = (preferred downTo 9).firstOrNull {
+        val candidate = style(it)
+        fits(degrees, candidate) && fits(percent, candidate)
+    } ?: 8
+    val readingStyle = style(size)
+
     @Composable
-    fun Readings() {
-        BoardWeatherIcon(icon, Modifier.size(if (tile.large) 56.dp else size.dp).testTag("board_weather_icon"))
-        BoardNumber(degrees ?: "—", size, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
+    fun Reading(label: String, value: String?, symbol: @Composable () -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BoardGap)) {
+            symbol()
+            Text(value ?: "—", Modifier.width(IntrinsicSize.Max)
+                .semantics { contentDescription = "$label${value ?: "不明"}" },
+                style = readingStyle, maxLines = 1)
+        }
     }
-    if (compact) {
-        // 2段でも湿度・降雨の要約・出典を残せるよう、アイコンと気温だけ横に並べる。
-        Row(Modifier.width(IntrinsicSize.Max), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BoardGap)) { Readings() }
-    } else {
-        Readings()
+
+    Box(modifier, contentAlignment = Alignment.BottomCenter) {
+        Column(Modifier.align(Alignment.Center), verticalArrangement = Arrangement.spacedBy(gap)) {
+            Reading("気温", degrees) {
+                BoardWeatherIcon(icon, Modifier.size(iconSize).testTag("board_weather_icon")
+                    .semantics { contentDescription = weatherName(icon) })
+            }
+            Reading("湿度", percent) {
+                Icon(Icons.Default.WaterDrop, null, Modifier.size(iconSize).testTag("board_humidity_icon"),
+                    tint = Color(0xFF92C7EB))
+            }
+        }
+        if (showCredit) BoardCredit(WEATHER_CREDIT)
     }
-    val caption = if (compact || tile.small || tile.wide) 16.sp else 20.sp
-    Text(weatherName(icon), Modifier.fillMaxWidth(), color = BoardCaption, fontSize = caption,
-        lineHeight = caption, textAlign = TextAlign.Center)
-    if (tile.idle) {
-        val percent = humidity?.let { "$it%" }
-        Text("湿度 ${percent ?: "—"}", Modifier.fillMaxWidth().semantics { contentDescription = "湿度${percent ?: "不明"}" },
-            color = Color.White, fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-        if (showRain) BoardRainSummary(state.rain)
-    }
-    BoardCredit(WEATHER_CREDIT)
 }
 
 @Composable

@@ -10,10 +10,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -69,6 +71,71 @@ abstract class BoardComposeTest {
 
     protected fun node(tag: String) = rule.onNodeWithTag(tag)
     protected fun bounds(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot
+    protected val inLowerRow = hasAnyAncestor(hasTestTag("board_lower_row"))
+
+    protected fun SemanticsNodeInteraction.checkInside(frame: DpRect): DpRect {
+        val rect = assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("$rect / $frame", rect.left >= frame.left && rect.right <= frame.right)
+        assertTrue("$rect / $frame", rect.top >= frame.top && rect.bottom <= frame.bottom)
+        return rect
+    }
+
+    protected fun SemanticsNodeInteraction.checkTextInside(label: String, frame: DpRect): DpRect {
+        val rect = assertTextEquals(label).checkInside(frame)
+        val result = textLayout()
+        assertEquals(label, 1, result.lineCount)
+        assertFalse(label, result.hasVisualOverflow)
+        return rect
+    }
+
+    protected fun checkWeatherTile(
+        iconName: String, degrees: String?, humidity: String?, showCredit: Boolean, lower: Boolean = false,
+    ) {
+        // 上下段に同じ天気を置けるので、アイコン・数値・出典を同じ枠に限定する。
+        val tile = hasTestTag("board_weather") and (if (lower) inLowerRow else !inLowerRow)
+        val frame = rule.onNode(tile).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val inside = hasAnyAncestor(tile)
+        fun child(matcher: SemanticsMatcher) = rule.onNode(inside and matcher)
+        fun reading(name: String, value: String?): DpRect {
+            val description = name + (value ?: "不明")
+            return child(hasContentDescription(description)).assertContentDescriptionEquals(description)
+                .checkTextInside(value ?: "—", frame)
+        }
+        val icon = child(hasTestTag("board_weather_icon")).assertContentDescriptionEquals(iconName).checkInside(frame)
+        val drop = child(hasTestTag("board_humidity_icon"))
+            .assert(!SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)).checkInside(frame)
+        val temperature = reading("気温", degrees)
+        val percent = reading("湿度", humidity)
+        assertEquals(icon.left, drop.left)
+        assertEquals(icon.right, drop.right)
+        assertEquals(temperature.left, percent.left)
+        assertTrue(icon.right <= temperature.left)
+        assertTrue(maxOf(icon.bottom, temperature.bottom) <= minOf(drop.top, percent.top))
+        with(rule.density) {
+            fun centerY(rect: DpRect) = ((rect.top + rect.bottom) / 2).toPx()
+            assertEquals(centerY(icon), centerY(temperature), 1f)
+            assertEquals(centerY(drop), centerY(percent), 1f)
+            val right = maxOf(temperature.right, percent.right)
+            assertEquals(((frame.left + frame.right) / 2).toPx(), ((icon.left + right) / 2).toPx(), 1f)
+            if (!showCredit) {
+                val top = minOf(icon.top, temperature.top)
+                val bottom = maxOf(drop.bottom, percent.bottom)
+                assertEquals(centerY(frame), ((top + bottom) / 2).toPx(), 1f)
+            }
+        }
+        // 数値と必要な出典以外に天気名、湿度ラベル、降雨要約などの文字を出さない。
+        rule.onAllNodes(inside and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text), useUnmergedTree = true)
+            .assertCountEquals(if (showCredit) 3 else 2)
+        child(hasTestTag("board_rain")).assertDoesNotExist()
+        child(hasText(YAHOO_CREDIT)).assertDoesNotExist()
+        val credit = child(hasText(WEATHER_CREDIT))
+        if (showCredit) {
+            val rect = credit.checkTextInside(WEATHER_CREDIT, frame)
+            assertTrue(maxOf(drop.bottom, percent.bottom) <= rect.top)
+        } else {
+            credit.assertDoesNotExist()
+        }
+    }
 
     @After fun cleanup() {
         if (::controller.isInitialized) controller.pause().stop().destroy()
@@ -276,18 +343,36 @@ class MusicBoardTest : BoardComposeTest() {
         assertEquals(date.left, add.left)
         assertEquals(19.dp, weather.top - clock.bottom)
         assertEquals(19.dp, open.top - lower.bottom)
-        for (label in listOf("-12℃", "ひょうを伴う雷雨", "湿度 100%", "あと60分でやむ", WEATHER_CREDIT, YAHOO_CREDIT)) {
-            val text = rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("board_weather")))
-                .assertIsDisplayed()
-            assertFalse(label, text.textLayout().hasVisualOverflow)
-            val rect = text.getUnclippedBoundsInRoot()
-            assertTrue(label, rect.top >= weather.top && rect.bottom <= weather.bottom)
-        }
+        checkWeatherTile("ひょうを伴う雷雨", "-12℃", "100%", showCredit = false)
+        checkLowerForecast("あと60分でやむ")
         touch("board_idle_open").performClick()
         assertEquals(listOf("music"), launches)
+
+        update { state = state.copy(now = song) }
+        node("board_music").assertIsDisplayed()
+        node("board_lower_row").assertDoesNotExist()
+        node("board_forecast").assertDoesNotExist()
+        checkWeatherTile("ひょうを伴う雷雨", "-12℃", "100%", showCredit = true)
+        rule.onNodeWithText(YAHOO_CREDIT).assertDoesNotExist()
     }
 
-    private val inLowerRow = hasAnyAncestor(hasTestTag("board_lower_row"))
+    private fun checkLowerForecast(summary: String, wide: Boolean = false) {
+        val tile = inLowerRow and hasTestTag("board_forecast")
+        val frame = rule.onNode(tile).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val inside = hasAnyAncestor(tile)
+        rule.onNode(inside and hasTestTag("board_forecast_summary")).checkTextInside(summary, frame)
+        val meteo = rule.onNode(inside and hasText(WEATHER_CREDIT)).checkTextInside(WEATHER_CREDIT, frame)
+        val yahoo = rule.onNode(inside and hasText(YAHOO_CREDIT)).checkTextInside(YAHOO_CREDIT, frame)
+        if (wide) {
+            assertEquals(meteo.top, yahoo.top)
+            assertTrue(meteo.right < yahoo.left)
+            for (m in 10..60 step 10) {
+                rule.onNode(inside and hasTestTag("board_forecast_bar_$m")).checkInside(frame)
+                val tick = "+${m}分"
+                rule.onNode(inside and hasText(tick)).checkTextInside(tick, frame)
+            }
+        }
+    }
 
     private fun checkWideLowerTile(tag: String) {
         val frame = node("music_board").getUnclippedBoundsInRoot()
@@ -356,24 +441,16 @@ class MusicBoardTest : BoardComposeTest() {
         layout = BoardLayout(lowerWide = true, lowerSingle = BoardWidget.Forecast)
         gridBoard()
         checkWideLowerTile("board_forecast")
+        checkWeatherTile("晴れ", "23℃", "50%", showCredit = false)
         rule.onAllNodes(inLowerRow and hasContentDescription("今日の天気", substring = true)).assertCountEquals(1)
         node("board_forecast_icon").assertIsDisplayed().assertContentDescriptionEquals("今日の天気、雪")
-        node("board_forecast_summary").assertIsDisplayed().assertTextEquals("1時間以上雨")
-        for (m in 10..60 step 10) {
-            node("board_forecast_bar_$m").assertIsDisplayed()
-            rule.onNode(inLowerRow and hasText("+${m}分")).assertIsDisplayed()
-        }
-        val meteo = rule.onNode(inLowerRow and hasText(WEATHER_CREDIT)).assertIsDisplayed().getUnclippedBoundsInRoot()
-        val yahoo = rule.onNode(inLowerRow and hasText(YAHOO_CREDIT)).assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertEquals(meteo.top, yahoo.top)
-        assertTrue(meteo.right < yahoo.left)
+        checkLowerForecast("1時間以上雨", wide = true)
         rule.onNode(inLowerRow and hasText("23℃")).assertDoesNotExist()
         update { layout = layout.copy(lowerSingle = BoardWidget.Weather) }
         checkWideLowerTile("board_weather")
         node("board_forecast_icon").assertDoesNotExist()
-        for (label in listOf("晴れ", "23℃", "湿度 50%", WEATHER_CREDIT)) {
-            rule.onNode(inLowerRow and hasText(label)).assertIsDisplayed()
-        }
+        checkWeatherTile("晴れ", "23℃", "50%", showCredit = true)
+        checkWeatherTile("晴れ", "23℃", "50%", showCredit = true, lower = true)
         rule.onNode(inLowerRow and hasTestTag("board_rain")).assertDoesNotExist()
     }
 
@@ -999,6 +1076,7 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_idle_open").assertDoesNotExist()
         update { state = state.copy(idleApp = null) }
         node("board_idle_open").assertDoesNotExist()
-        node("board_rain").assertIsDisplayed()
+        node("board_rain").assertDoesNotExist()
+        checkWeatherTile("天気不明", null, null, showCredit = true)
     }
 }

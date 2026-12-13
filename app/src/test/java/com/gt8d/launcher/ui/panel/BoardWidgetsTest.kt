@@ -6,12 +6,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.gt8d.launcher.config.BoardLayout
+import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.ui.layout.textLayout
 import com.gt8d.launcher.weather.CurrentWeather
 import com.gt8d.launcher.weather.RainOutlook
@@ -34,6 +37,11 @@ import java.time.LocalDate
 @TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
 class BoardWidgetsTest : BoardComposeTest() {
     private val date = LocalDate.of(2024, 2, 29)
+
+    private fun update(change: () -> Unit) = rule.runOnIdle {
+        change()
+        Snapshot.sendApplyNotifications()
+    }
 
     private fun fittedClockSize(): Float {
         val layout = node("clock").assertIsDisplayed().assertTextEquals("23:59").textLayout()
@@ -96,23 +104,24 @@ class BoardWidgetsTest : BoardComposeTest() {
         }
         node("board_weather").assertIsDisplayed().assertHasNoClickAction()
         node("board_date").assertIsDisplayed().assertHasNoClickAction()
-        rule.onNodeWithText("天気不明").assertIsDisplayed()
+        assertWeatherTile("天気不明", null, null)
+        rule.onAllNodesWithText("—", useUnmergedTree = true).assertCountEquals(2)
         rule.onNodeWithContentDescription("気温不明").assertTextEquals("—")
-        rule.onNodeWithContentDescription("湿度不明").assertTextEquals("湿度 —")
-        node("board_rain").assertTextEquals("雨予報不明")
-        rule.runOnIdle { weather = WeatherState(CurrentWeather(null, -1.6, null)) }
+        rule.onNodeWithContentDescription("湿度不明").assertTextEquals("—")
+        node("board_rain").assertDoesNotExist()
+        update { weather = WeatherState(CurrentWeather(null, -1.6, null)) }
+        assertWeatherTile("天気不明", "-2℃", null)
         rule.onNodeWithText("-2℃").assertIsDisplayed()
-        rule.onNodeWithText("天気不明").assertIsDisplayed()
         rule.onNodeWithContentDescription("湿度不明").assertIsDisplayed()
-        rule.runOnIdle { weather = WeatherState(CurrentWeather(WeatherIcon.SNOW, null, 90)) }
-        rule.onNodeWithText("雪").assertIsDisplayed()
+        update { weather = WeatherState(CurrentWeather(WeatherIcon.SNOW, null, 90)) }
+        assertWeatherTile("雪", null, "90%")
         rule.onNodeWithContentDescription("気温不明").assertIsDisplayed()
-        rule.onNodeWithText("湿度 90%").assertIsDisplayed()
+        rule.onNodeWithText("90%").assertIsDisplayed()
     }
 
     @Test fun idleOutlookTracksRainChangesAndCompactTilesHideExtraLines() {
         val forecast = List(6) { 0.0 }
-        var rain by mutableStateOf<RainOutlook>(RainOutlook.None(forecast))
+        var rain by mutableStateOf<RainOutlook>(RainOutlook.Unknown)
         var idle by mutableStateOf(true)
         host {
             Column(Modifier.width(405.dp)) {
@@ -120,21 +129,62 @@ class BoardWidgetsTest : BoardComposeTest() {
                 BoardWidgets(date, weather, idle, if (idle) 272.dp else 166.dp)
             }
         }
-        rule.onNodeWithText("湿度 74%").assertIsDisplayed()
-        rule.onNodeWithText("Web Services by Yahoo! JAPAN").assertIsDisplayed()
-        node("board_rain").assertTextEquals("雨の予報なし")
-        rule.runOnIdle { rain = RainOutlook.StartsIn(20, forecast) }
-        node("board_rain").assertTextEquals("20分後に雨")
-        rule.runOnIdle { rain = RainOutlook.StopsIn(30, forecast) }
-        node("board_rain").assertTextEquals("あと30分でやむ")
-        rule.runOnIdle { rain = RainOutlook.AllHour(forecast) }
-        node("board_rain").assertTextEquals("1時間以上雨")
-        rule.runOnIdle { idle = false }
-        node("board_rain").assertDoesNotExist()
-        rule.onNodeWithText("湿度 74%").assertDoesNotExist()
-        rule.onNodeWithText("曇り").assertIsDisplayed()
+        fun checkReadings() {
+            assertWeatherTile("曇り", "17℃", "74%")
+            node("board_rain").assertDoesNotExist()
+            rule.onNodeWithText("Web Services by Yahoo! JAPAN").assertDoesNotExist()
+            rule.onNodeWithText("曇り").assertDoesNotExist()
+            rule.onNodeWithText("湿度", substring = true).assertDoesNotExist()
+        }
+        checkReadings()
+        for (outlook in listOf(RainOutlook.None(forecast), RainOutlook.StartsIn(20, forecast),
+            RainOutlook.StopsIn(30, forecast), RainOutlook.AllHour(forecast))) {
+            update { rain = outlook }
+            checkReadings()
+        }
+        update { idle = false }
+        node("board_weather").assertHeightIsEqualTo(166.dp)
+        checkReadings()
+        rule.onNodeWithText("74%").assertIsDisplayed()
         rule.onNodeWithText("17℃").assertIsDisplayed()
         rule.onNodeWithText("木曜日").assertIsDisplayed()
+    }
+
+    @Test fun onlyVisibleForecastTakesOverCreditAcrossRowsAndPlayback() {
+        var layout by mutableStateOf(BoardLayout(lowerWide = true, lowerSingle = BoardWidget.Forecast))
+        var idle by mutableStateOf(true)
+        var video by mutableStateOf(false)
+        var weather by mutableStateOf(WeatherState(CurrentWeather(WeatherIcon.CLEAR_DAY, 23.0, 50)))
+        host {
+            CompositionLocalProvider(LocalVideoBoard provides video) {
+                Column(Modifier.width(390.dp)) {
+                    BoardWidgets(date, weather, idle, 176.dp, layout = layout,
+                        lowerRow = layout.lowerRow.takeIf { idle && layout.hasLowerRow })
+                }
+            }
+        }
+        assertWeatherTile("晴れ", "23℃", "50%", showCredit = false)
+        assertTrue(bounds("board_weather").bottom < bounds("board_forecast").top)
+        update { idle = false }
+        node("board_lower_row").assertDoesNotExist()
+        assertWeatherTile("晴れ", "23℃", "50%")
+        update {
+            video = true
+            weather = WeatherState(CurrentWeather(WeatherIcon.SNOW, -1.7, 67))
+        }
+        node("board_lower_row").assertDoesNotExist()
+        assertWeatherTile("雪", "-2℃", "67%")
+        update {
+            video = false
+            idle = true
+            layout = BoardLayout(left = BoardWidget.Forecast, lowerRight = BoardWidget.Weather)
+        }
+        assertTrue(bounds("board_forecast").bottom < bounds("board_weather").top)
+        assertWeatherTile("雪", "-2℃", "67%", showCredit = false)
+        update { layout = layout.copy(left = BoardWidget.Empty, lowerWide = true, lowerSingle = BoardWidget.Weather) }
+        node("board_weather").assertWidthIsEqualTo(390.dp)
+        rule.onNode(hasAnyAncestor(hasTestTag("board_lower_row")) and hasTestTag("board_weather")).assertIsDisplayed()
+        assertWeatherTile("雪", "-2℃", "67%")
     }
 
     @Test fun longConditionAndLargeFontFitNarrowTilesWithoutOverlap() {
@@ -156,18 +206,8 @@ class BoardWidgetsTest : BoardComposeTest() {
         assertTrue(weather.right < calendar.left)
         assertEquals(weather.top, calendar.top, 0f)
         assertEquals(weather.bottom, calendar.bottom, 0f)
-        var bottom = weather.top
-        for (text in listOf("-12℃", "ひょうを伴う雷雨", "湿度 100%", "あと60分でやむ", "Web Services by Yahoo! JAPAN")) {
-            val label = rule.onNodeWithText(text).assertIsDisplayed()
-            val layout = label.textLayout()
-            assertFalse("$text size=${layout.size} paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
-                "lines=${layout.lineCount} constraints=${layout.layoutInput.constraints} tile=$weather", layout.hasVisualOverflow)
-            val rect = label.fetchSemanticsNode().boundsInRoot
-            assertTrue(text, rect.left >= weather.left && rect.right <= weather.right)
-            assertTrue(text, rect.top >= bottom && rect.bottom <= weather.bottom)
-            bottom = rect.bottom
-        }
-        bottom = calendar.top
+        assertWeatherTile("ひょうを伴う雷雨", "-12℃", "100%")
+        var bottom = calendar.top
         for (text in listOf("2月", "29", "木曜日")) {
             val label = rule.onNodeWithText(text).assertIsDisplayed()
             assertFalse(text, label.textLayout().hasVisualOverflow)

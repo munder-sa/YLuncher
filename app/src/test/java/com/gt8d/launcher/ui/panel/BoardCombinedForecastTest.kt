@@ -264,8 +264,12 @@ class BoardCombinedForecastTest : BoardComposeTest() {
         assertFits(296, 272)
         node("board_weather").assertIsDisplayed()
         node("board_rain").assertDoesNotExist()
-        rule.onNodeWithText("湿度 67%").assertIsDisplayed()
+        checkWeatherTile("晴れ", "-2℃", "67%", showCredit = false)
+        val inside = hasAnyAncestor(hasTestTag("board_forecast"))
+        rule.onNode(inside and hasTestTag("board_forecast_summary"))
+            .checkTextInside("1時間以上雨", node("board_forecast").getUnclippedBoundsInRoot())
         rule.onAllNodesWithText("1時間以上雨").assertCountEquals(1)
+        rule.onAllNodesWithText("Open-Meteo").assertCountEquals(1)
         rule.onAllNodesWithText("Web Services by Yahoo! JAPAN").assertCountEquals(1)
         update { layout = BoardLayout(left = BoardWidget.Forecast, right = BoardWidget.Rain) }
         assertFits(296, 272)

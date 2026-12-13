@@ -49,13 +49,6 @@ internal fun rainDescription(values: List<Double>?): String =
 internal fun rainTick(index: Int) = "+${(index + 1) * 10}分"
 
 @Composable
-internal fun BoardRainSummary(outlook: RainOutlook) {
-    Text(rainSummary(validOutlook(outlook)), Modifier.fillMaxWidth().testTag("board_rain"), color = BoardCaption,
-        fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-    BoardCredit(YAHOO_CREDIT)
-}
-
-@Composable
 internal fun BoardRain(outlook: RainOutlook, tile: BoardTileSize) {
     val rain = validOutlook(outlook)
     val wide = tile.wide

@@ -1,0 +1,3 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardWidgets.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardForecast.kt
+write gradle.properties
