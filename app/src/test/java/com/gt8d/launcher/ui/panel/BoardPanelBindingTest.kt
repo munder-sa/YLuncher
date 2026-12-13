@@ -506,7 +506,7 @@ class BoardPanelBindingTest : BoardComposeTest() {
         val lyrics by derivedStateOf { fetched.value }
         var result: LyricsState? = null
         host {
-            val current = boardLyrics(displayed, source, fetched)
+            val current = boardLyrics(displayed, source.lyricsKey(), fetched)
             SideEffect { result = current }
         }
         rule.runOnIdle {

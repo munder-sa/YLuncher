@@ -124,7 +124,7 @@ object AppGraph {
         val amll = AmllClient(AmllUrlConnectionTransport(), userAgent, index)
         LyricsRepository(
             scope = lyricsScope,
-            nowPlaying = lyricsSource.selected,
+            keys = lyricsSource.selected,
             enabled = enabled,
             cache = LyricsCache(File(app.filesDir, "lyrics"), System::currentTimeMillis),
             fetch = { q -> withContext(Dispatchers.IO) { client.fetch(q) } },

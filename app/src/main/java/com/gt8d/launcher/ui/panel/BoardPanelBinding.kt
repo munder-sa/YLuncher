@@ -19,10 +19,10 @@ import com.gt8d.launcher.media.BoardPlaybackMemory
 import com.gt8d.launcher.media.BoardPlaybackState
 import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.NowPlaying
+import com.gt8d.launcher.media.lyrics.LyricsKey
 import com.gt8d.launcher.media.lyrics.LyricsResult
 import com.gt8d.launcher.media.lyrics.LyricsSource
 import com.gt8d.launcher.media.lyrics.LyricsState
-import com.gt8d.launcher.media.lyrics.lyricsKey
 import com.gt8d.launcher.ui.lifecycle.VisibleUiEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -149,15 +149,15 @@ internal fun rememberBoardBinding(splitMemory: BoardPlaybackMemory?): State<Boar
     return binding
 }
 
-internal fun boardLyrics(now: NowPlaying?, source: NowPlaying?, lyrics: LyricsResult): LyricsState =
-    if (lyrics.key == source?.lyricsKey()) lyrics.forTrack(now) else LyricsState.Off
+internal fun boardLyrics(now: NowPlaying?, source: LyricsKey?, lyrics: LyricsResult): LyricsState =
+    if (lyrics.key == source) lyrics.forTrack(now) else LyricsState.Off
 
 @Composable
 internal fun rememberBoardLyricsSource(
     source: LyricsSource,
     enabled: Boolean,
     splitPlayback: State<BoardPanelBinding?>?,
-): NowPlaying? {
+): LyricsKey? {
     if (!enabled) return null
     if (splitPlayback != null) {
         VisibleUiEffect(source, splitPlayback) {

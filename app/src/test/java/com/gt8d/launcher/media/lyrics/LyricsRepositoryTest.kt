@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -111,7 +112,7 @@ class LyricsRepositoryTest {
         val amllCache = AmllCache(folder.newFolder(), { scope.testScheduler.currentTime })
         val amllCalls = mutableListOf<LyricsRequest>()
         val amllTimes = mutableListOf<Long>()
-        val repo = LyricsRepository(scope.backgroundScope, now, enabled, cache, {
+        val repo = LyricsRepository(scope.backgroundScope, now.map { it?.lyricsKey() }, enabled, cache, {
             calls += it
             times += scope.testScheduler.currentTime
             answer(it)

@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 internal data class LyricsKey(val pkg: String, val request: LyricsRequest)
 
@@ -21,11 +21,12 @@ internal data class LyricsResult(val key: LyricsKey?, val value: LyricsState) {
 
 /** 歌詞だけの選択。通常の再生先は購読者がいる間だけ参照する。 */
 internal class LyricsSource(normal: StateFlow<NowPlaying?>) {
-    private val preferred = MutableStateFlow<NowPlaying?>(null)
+    private val preferred = MutableStateFlow<LyricsKey?>(null)
     private var owner: Any? = null
 
-    val selected = combine(normal, preferred) { current, split -> split ?: current }
-        .distinctUntilChangedBy { it?.lyricsKey() }
+    val selected: Flow<LyricsKey?> = combine(normal, preferred) { current, split ->
+        split ?: current?.lyricsKey()
+    }.distinctUntilChanged()
 
     /** 表示中の分割ボードから Main 上で呼ぶ。古い画面の更新・終了は無視する。 */
     suspend fun whileVisible(playback: Flow<BoardPlaybackState?>) {
@@ -35,11 +36,9 @@ internal class LyricsSource(normal: StateFlow<NowPlaying?>) {
             playback.collect { board ->
                 if (owner !== token) return@collect
                 // 広告などの保留中は表示用の前曲が残るが、操作キーは失効している。
-                val song = if (board?.kind == BoardKind.Music && board.key != null) board.nowPlaying else null
-                val key = song?.lyricsKey()
-                if (key != preferred.value?.lyricsKey()) {
-                    preferred.value = if (key != null) song?.copy(artwork = null) else null
-                }
+                preferred.value = if (board?.kind == BoardKind.Music && board.key != null) {
+                    board.nowPlaying?.lyricsKey()
+                } else null
             }
         } finally {
             if (owner === token) {

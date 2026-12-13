@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
@@ -17,7 +18,7 @@ class AppleMusicRestoreTriggerTest {
         val playing = MutableStateFlow<NowPlaying?>(song())
         val enabled = MutableStateFlow(false)
         var calls = 0
-        val watch = observeAppleMusicRestore(backgroundScope, playing, enabled) { calls++ }
+        val watch = observeAppleMusicRestore(backgroundScope, playing.map { it?.lyricsKey() }, enabled) { calls++ }
         runCurrent()
         assertEquals(0, calls)
         playing.value = song().copy(pkg = "other.music")
@@ -44,7 +45,7 @@ class AppleMusicRestoreTriggerTest {
         val playing = MutableStateFlow<NowPlaying?>(song())
         val enabled = MutableStateFlow(false)
         var calls = 0
-        observeAppleMusicRestore(backgroundScope, playing, enabled) { calls++ }
+        observeAppleMusicRestore(backgroundScope, playing.map { it?.lyricsKey() }, enabled) { calls++ }
         runCurrent()
         enabled.value = true
         runCurrent()
@@ -61,7 +62,7 @@ class AppleMusicRestoreTriggerTest {
         val playing = MutableStateFlow<NowPlaying?>(song())
         val enabled = MutableStateFlow(true)
         var calls = 0
-        observeAppleMusicRestore(backgroundScope, playing, enabled) { calls++ }
+        observeAppleMusicRestore(backgroundScope, playing.map { it?.lyricsKey() }, enabled) { calls++ }
         runCurrent()
         assertEquals(1, calls)
         playing.value = song().copy(lyricsIdentity = LyricsIdentity("456"))
@@ -88,7 +89,7 @@ class AppleMusicRestoreTriggerTest {
         val playing = MutableStateFlow<NowPlaying?>(song())
         val enabled = MutableStateFlow(true)
         var calls = 0
-        val watch = observeAppleMusicRestore(scope, playing, enabled) { calls++ }
+        val watch = observeAppleMusicRestore(scope, playing.map { it?.lyricsKey() }, enabled) { calls++ }
         runCurrent()
         assertEquals(1, calls)
         scope.cancel()

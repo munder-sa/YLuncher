@@ -41,22 +41,22 @@ class LyricsSourceTest {
         val first = MutableStateFlow(music(split))
         val old = backgroundScope.launch { source.whileVisible(first) }
         runCurrent()
-        assertEquals(split, source.selected.first())
+        assertEquals(requireNotNull(split.lyricsKey()), source.selected.first())
         val next = split.copy(lyricsIdentity = LyricsIdentity("456"))
         val second = MutableStateFlow(music(next))
         val current = backgroundScope.launch { source.whileVisible(second) }
         runCurrent()
         first.value = music(normal)
         runCurrent()
-        assertEquals(next, source.selected.first())
+        assertEquals(requireNotNull(next.lyricsKey()), source.selected.first())
         old.cancelAndJoin()
-        assertEquals(next, source.selected.first())
+        assertEquals(requireNotNull(next.lyricsKey()), source.selected.first())
         assertEquals(normal, playing.value)
         playing.value = normal.copy(title = "C", metaTitle = "C")
         runCurrent()
-        assertEquals(next, source.selected.first())
+        assertEquals(requireNotNull(next.lyricsKey()), source.selected.first())
         current.cancelAndJoin()
-        assertEquals(playing.value, source.selected.first())
+        assertEquals(requireNotNull(playing.value?.lyricsKey()), source.selected.first())
     }
 
     @Test fun heldItemVideoMissingMetadataAndEndReleasePriority() = runTest {
@@ -68,11 +68,45 @@ class LyricsSourceTest {
                 music(split.copy(artist = null)), active.copy(nowPlaying = null), BoardPlaybackState())) {
             board.value = active
             runCurrent()
-            assertEquals(split, source.selected.first())
+            assertEquals(requireNotNull(split.lyricsKey()), source.selected.first())
             board.value = invalid
             runCurrent()
-            assertEquals(normal, source.selected.first())
+            assertEquals(requireNotNull(normal.lyricsKey()), source.selected.first())
         }
+    }
+
+    @Test fun sameTitleChangesReachRepositoryForNormalAndSplitPlayback() = runTest {
+        val playing = MutableStateFlow<NowPlaying?>(normal)
+        val source = LyricsSource(playing)
+        val board = MutableStateFlow<BoardPlaybackState?>(null)
+        backgroundScope.launch { source.whileVisible(board) }
+        val clock = { testScheduler.currentTime }
+        val repo = LyricsRepository(
+            backgroundScope, source.selected, MutableStateFlow(true), LyricsCache(folder.newFolder(), clock),
+            fetch = { FetchResult(LyricsState.Missing) }, clock = clock,
+            io = StandardTestDispatcher(testScheduler), amllCache = AmllCache(folder.newFolder(), clock),
+            fetchAmll = { AmllResult(LyricsState.Missing, AmllReason.NOT_FOUND) },
+        )
+        fun checkChanges(select: (NowPlaying) -> Unit) {
+            for (variant in listOf(
+                split.copy(pkg = "other.music"),
+                split.copy(lyricsIdentity = LyricsIdentity("456")),
+                split.copy(lyricsIdentity = LyricsIdentity("123", "other")),
+                split.copy(artist = "別の歌手"),
+                split.copy(album = "別盤"),
+                split.copy(durationMs = 121_000L),
+            )) {
+                for (track in listOf(split, variant)) {
+                    select(track)
+                    runCurrent()
+                    assertEquals(LyricsKey(track.pkg, requireNotNull(track.lyricsRequest)), repo.state.key)
+                }
+            }
+        }
+        checkChanges { playing.value = it }
+        playing.value = normal
+        runCurrent()
+        checkChanges { board.value = music(it) }
     }
 
     @Test fun repositoryAndRestoreFollowOneSelectionAndIgnoreNonTrackChangesAndOff() = runTest {

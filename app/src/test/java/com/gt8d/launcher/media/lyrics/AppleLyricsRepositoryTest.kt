@@ -10,6 +10,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -73,7 +74,7 @@ class AppleLyricsRepositoryTest {
         val calls = mutableListOf<LyricsQuery>()
         val times = mutableListOf<Long>()
         val repo = LyricsRepository(
-            scope.backgroundScope, now, enabled, cache,
+            scope.backgroundScope, now.map { it?.lyricsKey() }, enabled, cache,
             { calls += it; times += scope.testScheduler.currentTime; answer(it) },
             { scope.testScheduler.currentTime }, StandardTestDispatcher(scope.testScheduler), amllCache,
             { amllCalls += it; amllTimes += scope.testScheduler.currentTime; amllAnswer(it) },

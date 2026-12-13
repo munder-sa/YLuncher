@@ -1,6 +1,5 @@
 package com.gt8d.launcher.media.lyrics
 
-import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.diag.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,9 +19,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class LyricsRepository(
+class LyricsRepository internal constructor(
     scope: CoroutineScope,
-    nowPlaying: Flow<NowPlaying?>,
+    keys: Flow<LyricsKey?>,
     enabled: Flow<Boolean>,
     private val cache: LyricsCache,
     private val fetch: suspend (LyricsQuery) -> FetchResult,
@@ -45,13 +44,12 @@ class LyricsRepository(
 
     init {
         scope.launch {
-            val keys = nowPlaying.map { it?.lyricsKey() }.distinctUntilChanged()
             val connections = appleConnection
                 // Runs upstream of collectLatest's cancel-and-join, even for a slow old fetch.
                 .onEach { appleCache.activateGeneration(it.generation) }
                 .map { it.copy(reason = null, retryAfterSec = null) }
                 .distinctUntilChanged()
-            combine(keys, enabled.distinctUntilChanged(), connections) { key, on, connection ->
+            combine(keys.distinctUntilChanged(), enabled.distinctUntilChanged(), connections) { key, on, connection ->
                 Triple(key, on, connection)
             }.onEach { (key, on, _) ->
                 if (!on || key == null) mutableState.value = off

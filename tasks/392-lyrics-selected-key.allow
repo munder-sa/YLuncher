@@ -1,0 +1,11 @@
+write app/src/main/java/com/gt8d/launcher/AppGraph.kt
+write app/src/main/java/com/gt8d/launcher/media/lyrics/LyricsSource.kt
+write app/src/main/java/com/gt8d/launcher/media/lyrics/LyricsRepository.kt
+write app/src/main/java/com/gt8d/launcher/media/lyrics/AppleMusicRestoreTrigger.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelBinding.kt
+write app/src/test/java/com/gt8d/launcher/media/lyrics/LyricsSourceTest.kt
+write app/src/test/java/com/gt8d/launcher/media/lyrics/LyricsRepositoryTest.kt
+write app/src/test/java/com/gt8d/launcher/media/lyrics/AppleMusicRestoreTriggerTest.kt
+write app/src/test/java/com/gt8d/launcher/media/lyrics/AppleLyricsRepositoryTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardLyricsTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardPanelBindingTest.kt

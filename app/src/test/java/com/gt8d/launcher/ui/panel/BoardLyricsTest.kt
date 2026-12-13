@@ -12,6 +12,7 @@ import com.gt8d.launcher.media.BoardPlaybackKey
 import com.gt8d.launcher.media.BoardPlaybackState
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.media.lyrics.LyricsIdentity
+import com.gt8d.launcher.media.lyrics.LyricsKey
 import com.gt8d.launcher.media.lyrics.LyricsResult
 import com.gt8d.launcher.media.lyrics.LyricsSource
 import com.gt8d.launcher.media.lyrics.LyricsState
@@ -34,25 +35,25 @@ class BoardLyricsTest : BoardComposeTest() {
         val old = LyricsResult(a.lyricsKey(), LyricsState.Plain("元の歌詞"))
         for (next in listOf(b, a.copy(pkg = "other"), a.copy(album = "別盤"),
                 a.copy(durationMs = 121_000L), a.copy(lyricsIdentity = LyricsIdentity("123", "other")))) {
-            assertEquals(LyricsState.Off, boardLyrics(next, next, old))
-            assertEquals(LyricsState.Off, boardLyrics(a, next, old))
-            assertEquals(LyricsState.Off, boardLyrics(next, a, old))
+            assertEquals(LyricsState.Off, boardLyrics(next, next.lyricsKey(), old))
+            assertEquals(LyricsState.Off, boardLyrics(a, next.lyricsKey(), old))
+            assertEquals(LyricsState.Off, boardLyrics(next, a.lyricsKey(), old))
             assertEquals(LyricsState.Off, old.forTrack(next))
             val result = LyricsResult(next.lyricsKey(), LyricsState.Plain("元の歌詞"))
-            assertEquals(old.value, boardLyrics(next, next, result))
-            assertEquals(LyricsState.Off, boardLyrics(a, a, result))
+            assertEquals(old.value, boardLyrics(next, next.lyricsKey(), result))
+            assertEquals(LyricsState.Off, boardLyrics(a, a.lyricsKey(), result))
             assertEquals(LyricsState.Off, result.forTrack(a))
-            assertEquals(old.value, boardLyrics(a, a, old))
+            assertEquals(old.value, boardLyrics(a, a.lyricsKey(), old))
         }
     }
 
     @Test fun consecutiveMissesReachThePlayerOnlyAfterMatching() {
         val first = LyricsResult(a.lyricsKey(), LyricsState.Missing)
-        assertEquals(LyricsState.Missing, boardLyrics(a, a, first))
-        assertEquals(LyricsState.Off, boardLyrics(b, b, first))
+        assertEquals(LyricsState.Missing, boardLyrics(a, a.lyricsKey(), first))
+        assertEquals(LyricsState.Off, boardLyrics(b, b.lyricsKey(), first))
         val second = LyricsResult(b.lyricsKey(), LyricsState.Missing)
-        assertEquals(LyricsState.Missing, boardLyrics(b, b, second))
-        assertEquals(LyricsState.Off, boardLyrics(a, a, second))
+        assertEquals(LyricsState.Missing, boardLyrics(b, b.lyricsKey(), second))
+        assertEquals(LyricsState.Off, boardLyrics(a, a.lyricsKey(), second))
     }
 
     @Test fun stopOffAndLeavingTheBoardReleasePriorityAndRestartReadsTheLatestTrack() {
@@ -65,7 +66,7 @@ class BoardLyricsTest : BoardComposeTest() {
         val playback = mutableStateOf<BoardPanelBinding?>(binding(b))
         var shown by mutableStateOf(true)
         var enabled by mutableStateOf(true)
-        var selected: NowPlaying? = null
+        var selected: LyricsKey? = null
         host {
             // ホームは分割と同じ取得先を照合するが、自身の曲を優先指定しない。
             val current = rememberBoardLyricsSource(source, enabled = true, splitPlayback = null)
@@ -75,7 +76,7 @@ class BoardLyricsTest : BoardComposeTest() {
             }
         }
         fun checkAndChange(expected: NowPlaying, subscriptions: Int, change: () -> Unit) = rule.runOnIdle {
-            assertEquals(expected, selected)
+            assertEquals(requireNotNull(expected.lyricsKey()), selected)
             assertEquals(subscriptions, normal.subscriptionCount.value)
             change()
             Snapshot.sendApplyNotifications()
@@ -89,6 +90,6 @@ class BoardLyricsTest : BoardComposeTest() {
         checkAndChange(c, 2) { shown = false }
         checkAndChange(a, 1) { shown = true }
         checkAndChange(c, 2) { playback.value = null }
-        rule.runOnIdle { assertEquals(a, selected) }
+        rule.runOnIdle { assertEquals(requireNotNull(a.lyricsKey()), selected) }
     }
 }
