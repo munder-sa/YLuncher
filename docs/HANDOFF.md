@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta11（版117、2026-12-13）**。Task 366〜368、`feat/v4-panel-redesign` の `ffd5d01`。分割ボードの動画は通常音楽と同じ上段の再生カードと下段のウィジェットに統一。GT8Dで縦横とも12pxを実測。関連127件成功。両APKを更新し、セット2の左にApple MusicのPVを全画面で一時停止、右にボードを復元。設定変更なし。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta10（版116、2026-12-13）**。Task 362〜365、`feat/v4-panel-redesign` の `4191bea`。同じ音楽アプリの曲替わりで通常・拡大ジャケット・歌詞の選択を維持。β9で再現した4件を含む関連165件成功。GT8Dは両APKともβ10。セット2の左はApple Music、右は拡大歌詞のまま1曲送り後に一時停止。設定変更なし。次は普段使いでの確認。正式化・公開は別途。
 - **4.0.0-beta9（版115、2026-12-13）**。Task 357〜361、`feat/v4-panel-redesign` の `59d8814`。分割ボードの「天気」を天気アイコン＋気温と水滴＋湿度の2行に統一。関連119件成功。GT8Dは両APKともβ9。セット2の上段カレンダーと天気、下段横長の降雨専用を維持。次はユーザーの見やすさ確認。正式化・公開は別途。
 - **4.0.0-beta8（版114、2026-12-13）**。Task 353〜356、`feat/v4-panel-redesign` の `7771fa2`。待機時の「下段横長」を追加。関連222件成功。GT8Dの両APKを更新し、セット2で上段のカレンダーと天気を保持、下段の「天気＋降雨」を横長に設定。次はユーザーの見やすさ確認。正式化・公開は別途。
@@ -61,6 +62,14 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta11　分割ボードの動画を上段に配置（2026-12-13）
+
+- 起点 `74ddf72`、実装 `ffd5d01`。[仕様](superpowers/plans/2026-12-12-v4-panel-redesign.md)。動画だけウィジェットが上で、再生カードの上に大きな余白が残っていた。上に時計・鉛筆・タイトル・動画操作、下にウィジェットを1段配置。通常音楽と高さの計算・角丸・内側の余白・縦横8dpの間隔を共用。動画の横長カレンダーは月表示を維持する。動画では拡大・歌詞・ジャケットを出さず、操作は項目と動画区分が替わると作り直す。待機時の2段とホーム表示を維持。
+- `codex-run tasks/366-video-player-first.md` と `codex-run tasks/367-video-spacing-tests.md` は終了0。ユーザーが既存2件の旧動画配置に限り検証の更新を承認。3件追加。Task 368で実装・版・テストの4ファイルと各allow、報告を照合。`git diff --cached --check` とコミット・各作業場所の `cmp` 成功。ログは `.codex-bak/v4-366/`、`.codex-bak/v4-367/`。一時worktreeは片付け済み。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.Board*' --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest' --tests 'com.gt8d.launcher.ui.panel.HomeBoard*' :app:assembleRelease :panelhost:assembleRelease` で11クラス127件成功。失敗・エラー・スキップ0。通常音楽との座標一致、シーク・お気に入り・左右の操作有無、再生と一時停止、横長月表示、320×200dpで左ドック・文字1.3倍のスクロールを確認。XMLは `.codex-bak/v4-beta11-tests/01-board.tar.gz`。両APKのビルド・版・署名検証成功。全テストは正式化前に行う。
+- GT8Dで `adb install -r` により両APKを更新し、`dumpsys package` と `sha256sum` で版・APK一致を確認。セット2を開き、ドックから左をApple Musicに復帰。一時停止中のため右は待機表示で、アプリタブからボードに戻すと動画情報が表示された。左は同じPVの全画面に戻し、`dumpsys media_session` で更新前後とも20.301秒の一時停止を確認。設定ファイルのSHA-256、SystemUI・launcher3のPIDは更新前後で一致。再起動・push・公開なし。
+- `adb exec-out screencap -p` の右パネルを実測。再生カード幅580px、下段各284px、上下の間隔は51pxから12pxへ変わり横と一致。上段高556px、下段高249px。時計と鉛筆も同じ位置。比較はローカルの `build/reports/v4-panel-beta11/index.html`。全画面の一時画像は削除。実機はApple MusicのPV一時停止のみ。動画再生中の操作感、他の動画アプリの実機表示は未確認。
 
 ## 4.0.0-beta10　曲送りでもミニプレーヤーの表示を維持（2026-12-13）
 
