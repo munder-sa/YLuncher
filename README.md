@@ -4,7 +4,7 @@
 
 車に乗ったら、いつものセットをひと押し。左でプレイリストを眺めていると、右のボードに「20分後に雨」。純正ナビに道案内を任せて、GT8Dの画面を音楽と天気に使う。そんな日のためのランチャーです。
 
-**[v4.0.0 を入手](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release)**　·　[ブラウザで試す](docs/README.md#ブラウザで試す)　·　[導入と更新](docs/install.md)　·　[画面ガイド](docs/board.md)　·　[変更履歴](docs/CHANGELOG.md)
+**[v4.0.1 を入手](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)**　·　[ブラウザで試す](docs/README.md#ブラウザで試す)　·　[導入と更新](docs/install.md)　·　[画面ガイド](docs/board.md)　·　[変更履歴](docs/CHANGELOG.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/site/img/journey/dusk-normal.webp">
@@ -21,7 +21,7 @@
 
 ## v4の新しいパネル
 
-**設定 → パネルとホーム → 新しいパネル** をオンにし、片側にパネルを置いたセットを開きます。新規導入時とv3からの更新時はオフです。v4のβ版で選んだ表示と配置はそのまま使えます。
+**設定 → パネルとホーム → 新しいパネル** をオンにし、片側にパネルを置いたセットを開きます。新規導入時とv3からの更新時はオフです。v4からの更新では、選んだ表示と配置を引き継ぎます。
 
 | こんなとき | ボードの使い方 |
 | --- | --- |
@@ -50,12 +50,14 @@
 
 ## 導入と更新
 
-[v4.0.0 の配布ページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release)から **本体・中継の両APKと `SHA256SUMS.txt`** を同じフォルダに保存します。ADBでGT8Dに接続し、そのフォルダで実行します。
+**v4.0.1** では、歌詞のない曲が続いても、次に歌詞が見つかれば同じ場所に表示します。続けて曲を送ったときは、[操作する曲が分かるまでシークとお気に入りを保留します](docs/board.md#曲を続けて送ったとき)。
+
+[v4.0.1 の配布ページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)から **本体・中継の両APKと `SHA256SUMS.txt`** を同じフォルダに保存します。ADBでGT8Dに接続し、そのフォルダで実行します。
 
 ```sh
 sha256sum -c SHA256SUMS.txt &&
-adb install -r YLuncher-4.0.0.apk &&
-adb install -r YLuncher-panel-4.0.0.apk
+adb install -r YLuncher-4.0.1.apk &&
+adb install -r YLuncher-panel-4.0.1.apk
 ```
 
 本体がホームと分割を制御し、中継がパネルを分割の片側に開きます。両方を同じ版にそろえてください。初回はYLuncherを既定のホームに設定し、**設定 → 許可のチェック** で使用状況・通知へのアクセス、ほかのアプリの上への表示などを確認します。

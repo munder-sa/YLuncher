@@ -2,7 +2,7 @@
 
 [README](../README.md) ／ [ボードの使い方](board.md) ／ [変更履歴](CHANGELOG.md) ／ [資料一覧](README.md)
 
-**v4.0.0（版118）**　GT8DのAndroid 15（API 35、1920×954）で確認しています。分割にはGT8Dのメーカー機能を使います。インストールや設定変更は停車中に行ってください。
+**v4.0.1（版121）**　GT8DのAndroid 15（API 35、1920×954）で確認しています。分割にはGT8Dのメーカー機能を使います。インストールや設定変更は停車中に行ってください。
 
 | 目的 | 進め方 |
 | --- | --- |
@@ -33,13 +33,13 @@ GT8Dが `device` と表示されることを確認します。複数台が出る
 
 ### 配布版を使う場合
 
-ビルドは不要です。[v4.0.0 のリリースページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release) の「Assets」から以下の3ファイルを同じフォルダに保存し、[インストール](#3-インストール更新)へ進みます。
+ビルドは不要です。[v4.0.1 のリリースページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release) の「Assets」から以下の3ファイルを同じフォルダに保存し、[インストール](#3-インストール更新)へ進みます。
 
 | ファイル | パッケージ名 | 用途 |
 | --- | --- | --- |
-| [YLuncher-4.0.0.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.0-release/YLuncher-4.0.0.apk) | `com.gt8d.launcher` | 本体「YLuncher」。ホーム、設定、分割の制御 |
-| [YLuncher-panel-4.0.0.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.0-release/YLuncher-panel-4.0.0.apk) | `com.gt8d.launcher.panel` | 中継「YLuncher パネル」。分割の片側にパネルを置く |
-| [SHA256SUMS.txt](https://github.com/munder-sa/YLuncher/releases/download/v4.0.0-release/SHA256SUMS.txt) | — | 本体と中継のSHA-256照合用 |
+| [YLuncher-4.0.1.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.1-release/YLuncher-4.0.1.apk) | `com.gt8d.launcher` | 本体「YLuncher」。ホーム、設定、分割の制御 |
+| [YLuncher-panel-4.0.1.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.1-release/YLuncher-panel-4.0.1.apk) | `com.gt8d.launcher.panel` | 中継「YLuncher パネル」。分割の片側にパネルを置く |
+| [SHA256SUMS.txt](https://github.com/munder-sa/YLuncher/releases/download/v4.0.1-release/SHA256SUMS.txt) | — | 本体と中継のSHA-256照合用 |
 
 ### 自分でビルドする場合
 
@@ -62,8 +62,8 @@ JDK 17とAndroid SDK 35を用意し、リポジトリ直下で実行します。
 
 ```sh
 sha256sum -c SHA256SUMS.txt &&
-adb.exe install -r YLuncher-4.0.0.apk &&
-adb.exe install -r YLuncher-panel-4.0.0.apk
+adb.exe install -r YLuncher-4.0.1.apk &&
+adb.exe install -r YLuncher-panel-4.0.1.apk
 ```
 
 自分でビルドした場合は、リポジトリ直下でインストールします。以下はWSLのパスをWindows用に変換する例です。WSL以外では各APKのパスを直接指定します。
@@ -84,7 +84,7 @@ adb.exe install -r "$(wslpath -w "$PWD/panelhost/build/outputs/apk/release/panel
 
 ### 更新した後に確かめること
 
-まず両パッケージの版を確認します。どちらも `versionName=4.0.0`、`versionCode=118` なら更新完了です。途中で失敗したらエラーを確認し、残った旧版の更新を済ませます。
+まず両パッケージの版を確認します。どちらも `versionName=4.0.1`、`versionCode=121` なら更新完了です。途中で失敗したらエラーを確認し、残った旧版の更新を済ませます。
 
 ```sh
 adb.exe shell dumpsys package com.gt8d.launcher | grep -E 'versionName=|versionCode='
@@ -93,7 +93,9 @@ adb.exe shell dumpsys package com.gt8d.launcher.panel | grep -E 'versionName=|ve
 
 YLuncherを開き、数秒後に「設定 → 許可のチェック」を確認します。メーカーのシステム機能（carsyso）が使える場合、以前に付けた通知へのアクセス・他のアプリの上に表示・使用状況へのアクセス・ユーザー補助・Bluetoothの復元を試みます。外れたままのものは、次の表で必要な許可を付け直します。強制停止後はユーザー補助も確認してください。
 
-**v3から更新した方へ**　従来の表示が続くのは正常です。「設定 → パネルとホーム → 新しいパネル」をオンにするとボードを使えます。v4のβ版で設定済みなら、選んだ表示・タブ・配置を引き継ぎます。
+**v3から更新した方へ**　従来の表示が続くのは正常です。「設定 → パネルとホーム → 新しいパネル」をオンにするとボードを使えます。
+
+**v4から更新した方へ**　選んだ表示・タブ・配置を引き継ぎます。更新のためにアプリを削除したり、データを消したりする必要はありません。
 
 ## 4. 初回の設定
 
@@ -145,6 +147,8 @@ Androidの既定のブラウザにYLuncherを設定し、「設定 → リンク
 ### 歌詞表示
 
 横広のホーム、または分割ボードの音楽を拡大した画面で、歌詞ボタンを押してジャケットと歌詞を切り替えます。歌詞表示は既定でオフです。オンの間だけ、取得先に応じて曲のカタログID・曲名・アーティスト・アルバム名・長さを歌詞の取得に使います。オフの間は歌詞を取得しません。
+
+複数のアプリを同時に再生しているときは、分割ボードに表示中の曲を優先して歌詞を探します。
 
 接続済みのApple Musicの単語同期歌詞、[AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db)、[LRCLIB](https://lrclib.net/)の同期歌詞、LRCLIBの平文の順に探します。
 
@@ -204,6 +208,7 @@ Androidの既定のブラウザにYLuncherを設定し、「設定 → リンク
 | 更新後も従来の表示が出る | 本体と中継を両方更新し、[新しいパネル](#新しいパネル)をオンにします。 |
 | 下段が見えない、鉛筆がない | 再生情報が残っている間は下段が隠れます。横広のホームで編集する場合は先にパネルを含むセットを開きます。[配置の違い](board.md#日付と天気の下に雨量グラフを置く)を参照してください。 |
 | ミニプレイヤーに曲が出ない | 音楽アプリで一度再生し、「通知へのアクセス」を確認します。必要に応じて許可をオフからオンに切り替えて再接続します。アプリによっては操作用の情報が届きません。 |
+| 曲送りのあと、シークやお気に入りが使えない | 操作先を確認中です。同名曲などで曲を区別できないときは、音楽アプリで操作してください。[曲を続けて送ったとき](board.md#曲を続けて送ったとき) |
 | 「雨予報不明」や「—」が出る | 位置情報と通信状態を確認します。降雨予報にはYahoo! JAPANのClient IDも必要です。「雨の予報なし」は、この先60分に降雨を見込まない場合の表示です。 |
 | 分割できず全画面で開く | 設定 → 許可のチェック → 分割の方式を確認します。分割に対応するアプリを選び、必要に応じて「メーカー方式に戻す」を押します。 |
 | 起動直後に設定画面が黒い | 一度ホームに戻って設定を開き直します。原因は未特定です。 |
@@ -238,7 +243,7 @@ bash scripts/device-scenarios.sh --only set_cancel_thenOpen
   ```
 
 - **従来のパネルに戻す**には、設定 →「パネルとホーム」→「新しいパネル」をオフにします。v4のまま配置を保持できます。
-- **前の版に戻す**場合は、端末がダウングレードを許可しているときに限り、同じ署名の旧版 APK を本体 → 中継の順に `install -r -d` で上書きする。v2.x〜v4.0.0 は設定の形式が同じ版3。旧版で再保存すると、新パネルの選択・タブ・配置が失われる場合がある。v1.0 まで戻す場合は [archive/install-v1.0.md §9](archive/install-v1.0.md#9-v15-から-v10-に戻す) に従う。
+- **前の版に戻す**場合は、端末がダウングレードを許可しているときに限り、同じ署名の旧版 APK を本体 → 中継の順に `install -r -d` で上書きする。v2.x〜v4.0.1 は設定の形式が同じ版3。旧版で再保存すると、新パネルの選択・タブ・配置が失われる場合がある。v1.0 まで戻す場合は [archive/install-v1.0.md §9](archive/install-v1.0.md#9-v15-から-v10-に戻す) に従う。
 - **削除する**場合は純正のホームに戻し、既定のブラウザも確認してから、**中継 → 本体**の順にアンインストールします。アプリ内の設定も消える。
 
   ```sh

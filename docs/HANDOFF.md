@@ -12,9 +12,8 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **v4.0.1-beta2（版120、2026-12-13、Task 372〜399）**。`fix/v4-board-playback` で公開後のボード9件に続き、連続曲送り・操作復帰・設定往復・縦移動・歌詞キーの追加5項目を修正。全5,572件成功。`6a90263` の両APKをGT8Dに導入し、地図との分割とホームで確認。セット2のままホームへ復帰。ユーザーから完了後のPushとリリースの依頼があり、Task 400で正式版を検証中。
-- **正式版 v4.0.0（版118、2026-12-13）**。Task 369、`c90d904`。mainに取り込み、タグ `v4.0.0-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release)を公開済み。全5,422件成功。GT8Dの本体・中継とも再取得した配布APKと一致。設定を保持し、セット2の左にApple MusicのPVを一時停止、右にボードを復元した。新規導入とv3からの更新では「設定 → パネルとホーム → 新しいパネル」で有効にする。
-- **v4の公開資料（2026-12-13）**。Task 371、`4404279` をmainにPush済み。[README](../README.md)とリリースの冒頭で、帰り道の選曲から歌詞を表示したままの曲送りまでを5場面で紹介。[画面ガイド](board.md#帰り道に一曲)、[ブラウザの無音デモ](README.md#ブラウザで試す)、[再生中も雨を見る配置](board.md#曲を聴く間も雨を見る)を案内した。リリース本文の画像と資料はこのコミットに固定。正式タグ、配布3点、GT8DはTask 369から変更なし。公開・資料更新に未解決の作業はない。
+- **v4.0.1（版121、2026-12-13、Task 372〜400）**。`fix/v4-board-playback` でボード9件と追加5項目を修正。β2から版だけを変更して全5,572件成功。GT8Dに本体・中継を上書きし、セット2の地図とボードを確認してホームに復帰。ユーザーがPushとリリースを依頼。次はmainへの取り込み、`v4.0.1-release` の公開・配布物3点の再取得と照合。
+- **v4の画面と公開資料（2026-12-13）**。ボードは「設定 → パネルとホーム → 新しいパネル」で有効にする。v4の表示・配置は上書きで引き継ぐ。画面例はTask 371のサンプルデータ。v4.0.0の記録はTask 369〜371を参照。[帰り道の5場面](board.md#帰り道に一曲)と[曲を続けて送ったとき](board.md#曲を続けて送ったとき)を案内。
 - **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは無効。HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
 
 <details>
@@ -73,6 +72,16 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 400　v4.0.1 正式版の検証とGT8Dへの導入（2026-12-13）
+
+- ユーザーがβ2の作業完了後のPushとリリースを依頼。Task 372〜399の追加検証までを対象とした。公開版からの修正は `19d0a86`、`cc64fae`、`2997a81`、`6054978`。β2は `6a90263`、実機検証の記録は `14c1599`。
+- `codex-run tasks/400-release-401.md` が終了0、逸脱なし。共通版の2行のみ変更、両モジュールで4.0.1、版121。`git diff --exit-code 6a90263 -- app panelhost .codex.conf` 成功。試験・配布ビルド・取り込みで `git diff --binary 0c8fb84 -- app panelhost gradle.properties .codex.conf | sha256sum` が一致。
+- `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/400-release-401.md` 成功。Debug・Releaseとも本体2,777件、中継9件、延べ5,572件。失敗・エラー・スキップ0。クラスとテスト名は両構成とβ2で一致し、v4.0.0から各構成75件追加、削除なし。テスト時のLog.isLoggableの警告も旧版と同数。両Debug APKを `unzip -tq` で確認。XML 374ファイルと委譲記録は `.codex-bak/v4-401/`。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。`build/releases/v4.0.1/` に両APKとSHA256SUMS.txt。`zipalign -c 4`、`apksigner verify --print-certs`、`aapt dump badging`、`aapt dump permissions`、`aapt dump xmltree`、`sha256sum -c SHA256SUMS.txt` が成功。公開済みv4.0.0と同じ署名鍵（Android Debug）でReleaseビルド、デバッグ無効。権限と版以外のマニフェストに変更なし。検証ログは `build/verification/v4.0.1/`。
+- GT8Dへ本体、中継の順で `adb install -r`。端末内の両APKを `dumpsys package` とSHA-256で照合。セット2の左に地図、右に日付と天気、下段に横長の降雨グラフ。ホームに戻し、設定ハッシュ・選択セット・通知関連の許可・ユーザー補助・SystemUIとlauncher3のPIDが一致。一時停止位置1,783msを維持。導入後の対象ログでクラッシュ・ANRなし。一時画像を削除。追加の曲送り・再生・音量変更・再起動は行っていない。
+- README・画面ガイド・導入手順・資料一覧・更新履歴とデモのリンクを更新。画面例の出典はv4.0.0のまま。`python3 build/verification/v4.0.1/check_docs.py` に資料8件を指定し、内部参照183件、PNG 10枚、WebP 20点と配布3点、スクリプトを確認、失敗0。Chromeの最初の計測ではスクロールバーを含む枠と実寸が異なり80件失敗。変更前のv4.0.0の保存済みデモでも同じ80件。検査内容はそのまま `--headless --hide-scrollbars --dump-dom` で実寸320〜1,920pxの12幅に合わせ、6,696項目の失敗0。幅320px未満は対象外。
+- 曲を識別できない場合の保留、連続送りなど実機未確認の場面、別件の広告・動画・ホームの歌詞については直下のβ2記録を参照。次はmain・タグのPushと公開物の照合。
 
 ## Task 390〜399　曲送りが重なる場合と設定からの復帰をβ2で確認（2026-12-13）
 
