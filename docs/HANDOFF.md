@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta6（版112、2026-12-13）**。Task 344〜347、`feat/v4-panel-redesign` の `10e977b`。分割ボードを小型化し、「天気＋降雨」は今日のアイコン1つと直近1時間の雨に変更。関連337件成功。GT8Dに本体と中継を導入し、セット1で左Apple Music、右カレンダーと天気＋降雨に復帰。次はユーザーの見やすさ確認。正式化と公開は別途。
 - **4.0.0-beta5（版111、2026-12-13）**。Task 335〜343、`feat/v4-panel-redesign` の `d82cd5f`。横広ホーム右側は再生専用。分割パネルでは「天気＋降雨」を追加し、「アプリ」を幅に応じた全件表示に変更。全5,306件成功。GT8Dに両APKを導入してホームへ復帰。分割の左枠はカレンダー、右枠は天気＋降雨。歌詞オフ。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta4（版110、2026-12-13）**。Task 334、`feat/v4-panel-redesign` の `516e807`。分割の待機・動画時の時計を旧パネルと同じ最大44spに戻した。関連56件成功。GT8Dに本体・中継を導入し、セット1の左をApple Musicに切り替え、右を横長の天気にした元の状態に復帰。次は実際の見やすさをユーザーにも確認してもらう。正式化と公開は未実施。
 - **4.0.0-beta3（版109、2026-12-13）**。[横広ホーム右側](superpowers/plans/2026-12-13-v4-home-board.md)にもボードを適用し、分割とウィジェット配置を共有。Task 330〜333、`feat/v4-panel-redesign` の `58297c9`、全5,234件成功。GT8Dの本体・中継を上書きし、ホームで天気とカレンダーに復元済み。次はホームの見た目・押しやすさをユーザーにも確認してもらう。再生中の負荷と正式化・公開は別途。
@@ -56,6 +57,13 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta6　分割ボードの小型化と日別天気（2026-12-13）
+
+- 起点 `bc9fece`、実装 `10e977b`。[仕様](superpowers/plans/2026-12-13-v4-board-widgets.md)。ユーザー画像で待機中のカードが縦に伸び、時別の天気アイコンが密集していた。待機・動画のカードを時計と下端操作の間に中央配置。2枠カレンダーの数字を通常52spに縮小。天気＋降雨は当日の予報1つ、欠けたら現在値、どちらもなければ不明。単独天気でも時別気温を撤去。旧仕様に固定された大きさ・時別予報のテストに限り、新仕様への更新をユーザーが明示承認。
+- 分離した作業場所で `codex-run tasks/344-daily-weather.md`、`codex-run tasks/345-single-forecast.md`、`codex-run tasks/346-compact-widgets.md`。ログは `.codex-bak/v4-344/`、345、346。344は終了1。指示書・allowの更新時刻が検査マーカーより約0.21秒新しかった。原本と両ファイルの `cmp` が一致し、events.jsonlの全操作、更新ファイル、Git差分を照合して許可した5ファイルのみの変更と確認。345と346は終了0。347のallowと本体・テスト・版の14ファイルが一致。`git diff --cached --check`、統合版と取り込み先の `cmp` 成功。作業用worktreeは片付け済み。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.weather.*' --tests 'com.gt8d.launcher.ui.panel.*' --tests 'com.gt8d.launcher.ui.home.WeatherBadgeTest' :app:assembleRelease :panelhost:assembleRelease` 成功。Debug 33クラス337件、失敗・エラー・スキップ0。年越し、欠損、文字倍率1.3、低い枠、雨量6点、月間表示、動画の配置を含む。XMLは `.codex-bak/v4-beta6-tests/debug-tests.tar.gz`。変更に関係する範囲のみ。全テストは正式化前に行う。
+- GT8Dで `adb install -r` を両APKに実施。版とSHA-256がビルド結果と一致。セット1を開き左をApple Musicに切替。2枠と横長の待機画面でカード高579px→262px（176dp）、両方とも天気アイコン1個。日別の傘と直近1時間の「雨の予報なし」が並ぶ場合も、ユーザー希望で文言を維持。2枠に戻した後の設定ファイルのハッシュは更新前と一致。SystemUI・launcher3のPID変化なし。比較はローカルの `build/reports/v4-panel-beta6/index.html`。雨量のある状態と動画時の実機確認は未実施。再起動、push、公開なし。
 
 ## 4.0.0-beta5　統合予報、再生専用ホーム、分割アプリ一覧（2026-12-13）
 
