@@ -62,6 +62,39 @@ class MediaWatcherTest {
         assertTrue(h.cache.boardCandidates().isEmpty())
     }
 
+    @Test fun sameSessionRefreshWithMissingArtistKeepsSameTitleTracksWithoutIdsDistinguishable() {
+        val h = Harness()
+        fun track(artist: String?) = MediaMetadata.Builder(metadata("Song"))
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            .build()
+        fun playback(queue: Long) = PlaybackState.Builder(state(action = favorite))
+            .setActiveQueueItemId(queue)
+            .setActions(PlaybackState.ACTION_SEEK_TO)
+            .build()
+        val controller = Controller(apple, track("A"), playback(1))
+        val ready = setOf(BoardAction.Seek, BoardAction.Favorite)
+        fun assertTrack(artist: String?, actions: Set<BoardAction>) {
+            val candidate = h.cache.boardCandidates().single()
+            assertEquals("Song", h.now!!.title)
+            assertEquals(artist, h.now!!.artist)
+            assertEquals(artist, candidate.item.artist)
+            assertEquals(actions, candidate.supported())
+        }
+
+        h.cache.replaceControllers(listOf(controller))
+        assertTrack("A", ready)
+        controller.state = playback(2)
+        controller.callback.onPlaybackStateChanged(controller.state)
+        assertTrack("A", emptySet())
+        controller.metadata = track(null)
+        controller.callback.onMetadataChanged(controller.metadata)
+        assertTrack(null, emptySet())
+        h.cache.replaceControllers(listOf(controller))
+        assertTrack(null, emptySet())
+        controller.callback.onMetadataChanged(track("B"))
+        assertTrack("B", ready)
+    }
+
     @Test fun validatedNetworkTrackerRetriesOnAvailableAndValidatedRisingEdgeOnly() {
         var retries = 0
         val tracker = ValidatedNetworkTracker<String> { retries++ }
@@ -792,6 +825,231 @@ class MediaWatcherTest {
             MediaWatcher.stop()
             session.release()
             other?.release()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun sameSessionRereadingUnchangedPlaybackKeepsEarlyMetadataForOneQueueChange() =
+        checkEarlyMetadataRefresh()
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun differentSessionWithSameSnapshotDoesNotInheritEarlyMetadata() =
+        checkEarlyMetadataRefresh(differentToken = true)
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun sameQueueProgressCallbackAfterRefreshConfirmsEarlyMetadataBeforeQueueChange() =
+        checkEarlyMetadataRefresh(confirmProgress = true)
+
+    private fun checkEarlyMetadataRefresh(
+        differentToken: Boolean = false,
+        confirmProgress: Boolean = false,
+    ) = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val session = MediaSession(app, "original")
+        val other = if (differentToken) MediaSession(app, "other") else null
+        fun playback(queue: Long, position: Long = 1000) = PlaybackState.Builder()
+            .setState(PlaybackState.STATE_PLAYING, position, 1f, 1000)
+            .setActiveQueueItemId(queue)
+            .setActions(PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SEEK_TO)
+            .addCustomAction(favorite, "Favorite", 1)
+            .build()
+        fun ControllerShadow.assertReads(count: Int) {
+            assertEquals(count, metadataReads)
+            assertEquals(count, stateReads)
+        }
+        try {
+            val original = Shadow.extract<ControllerShadow>(session.controller)
+            original.pkg = apple
+            original.metadataValue = metadata("A", "123")
+            original.state = playback(41)
+            Shadows.shadowOf(app.getSystemService(MediaSessionManager::class.java)).addController(session.controller)
+            MediaWatcher.start(app)
+            val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+            val ready = setOf(BoardAction.Pause, BoardAction.Seek, BoardAction.Favorite)
+            val initial = board.state.value
+            assertEquals("A", initial.nowPlaying!!.title)
+            assertEquals(ready, initial.actions)
+            val oldCallback = original.callbacks.single()
+            oldCallback.onMetadataChanged(metadata("B", "456"))
+            val early = board.state.value
+            assertEquals("B", early.nowPlaying!!.title)
+            assertEquals(ready, early.actions)
+            val oldKeys = mutableSetOf(initial.key!!, early.key!!)
+            assertNotSame(initial.key, early.key)
+            original.assertReads(1)
+
+            // 一覧から読み直すのは別オブジェクトでも、位置と更新時刻は A のときのまま。
+            val controller = (other ?: session).controller
+            if (differentToken) assertNotEquals(session.controller.sessionToken, controller.sessionToken)
+            val current = Shadow.extract<ControllerShadow>(controller)
+            current.pkg = apple
+            current.metadataValue = metadata("B", "456")
+            current.state = playback(41)
+            val field = MediaWatcher::class.java.getDeclaredField("sessionsChangedListener").apply { isAccessible = true }
+            val listener = field.get(MediaWatcher) as MediaSessionManager.OnActiveSessionsChangedListener
+            listener.onActiveSessionsChanged(mutableListOf(controller))
+            val callback = current.callbacks.single()
+            assertNotSame(oldCallback, callback)
+            assertFalse(oldCallback in original.callbacks)
+            val reads = if (differentToken) 1 else 2
+            current.assertReads(reads)
+            val sent = Shadow.extract<TransportShadow>(current.controls).actions
+
+            fun assertBlocked(key: BoardPlaybackKey) {
+                assertFalse(board.send(key, BoardAction.Seek, 42000))
+                assertFalse(board.send(key, BoardAction.Favorite))
+            }
+            fun assertOldKeysInvalid() {
+                for (key in oldKeys) {
+                    assertFalse(board.send(key, BoardAction.Pause))
+                    assertBlocked(key)
+                }
+            }
+            fun assertReady(title: String) {
+                val shown = board.state.value
+                assertEquals(title, shown.nowPlaying!!.title)
+                assertEquals(ready, shown.actions)
+                assertOldKeysInvalid()
+                val key = shown.key!!
+                assertTrue(board.send(key, BoardAction.Seek, 42000))
+                assertTrue(board.send(key, BoardAction.Favorite))
+                oldKeys += key
+            }
+
+            val refreshed = board.state.value
+            assertEquals("B", refreshed.nowPlaying!!.title)
+            assertEquals(ready, refreshed.actions)
+            assertOldKeysInvalid()
+            oldCallback.onMetadataChanged(metadata("Stale", "321"))
+            assertEquals(refreshed, board.state.value)
+            oldCallback.onPlaybackStateChanged(playback(41, position = 1500))
+            assertEquals(refreshed, board.state.value)
+            oldCallback.onSessionDestroyed()
+            assertEquals(refreshed, board.state.value)
+            val refreshedKey = refreshed.key!!
+            assertTrue(board.send(refreshedKey, BoardAction.Pause))
+            oldKeys += refreshedKey
+
+            if (confirmProgress) {
+                callback.onPlaybackStateChanged(playback(41, position = 1500))
+                assertEquals(1500L, board.state.value.nowPlaying!!.positionMs)
+                oldKeys += board.state.value.key!!
+            }
+            callback.onPlaybackStateChanged(playback(7, position = 0))
+            val keepsEarlyTrack = !differentToken && !confirmProgress
+            if (keepsEarlyTrack) {
+                assertReady("B")
+                assertEquals(listOf("pause", "seek:42000", favorite), sent)
+                callback.onPlaybackStateChanged(playback(26, position = 0))
+            }
+            val pending = board.state.value
+            assertEquals("B", pending.nowPlaying!!.title)
+            assertEquals(setOf(BoardAction.Pause), pending.actions)
+            assertOldKeysInvalid()
+            val pendingKey = pending.key!!
+            assertBlocked(pendingKey)
+            oldKeys += pendingKey
+            callback.onMetadataChanged(metadata("C", "789"))
+            assertReady("C")
+            val expected = if (keepsEarlyTrack) {
+                listOf("pause", "seek:42000", favorite, "seek:42000", favorite)
+            } else {
+                listOf("pause", "seek:42000", favorite)
+            }
+            assertEquals(expected, sent)
+            if (differentToken) {
+                assertTrue(Shadow.extract<TransportShadow>(original.controls).actions.isEmpty())
+                original.assertReads(1)
+            }
+            current.assertReads(reads)
+        } finally {
+            MediaWatcher.stop()
+            session.release()
+            other?.release()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun sameSessionRefreshKeepsBothQueueChangesPendingUntilTwoDistinctTracksArrive() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val session = MediaSession(app, "original")
+        fun playback(queue: Long) = PlaybackState.Builder(state(action = favorite))
+            .setActiveQueueItemId(queue)
+            .setActions(PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SEEK_TO)
+            .build()
+        try {
+            val song = Shadow.extract<ControllerShadow>(session.controller)
+            song.pkg = apple
+            song.metadataValue = metadata("A", "123")
+            song.state = playback(1)
+            Shadows.shadowOf(app.getSystemService(MediaSessionManager::class.java)).addController(session.controller)
+            MediaWatcher.start(app)
+            val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+            val sent = Shadow.extract<TransportShadow>(song.controls).actions
+            val ready = setOf(BoardAction.Pause, BoardAction.Seek, BoardAction.Favorite)
+            val initial = board.state.value
+            assertEquals("A", initial.nowPlaying!!.title)
+            assertEquals(ready, initial.actions)
+            val oldKeys = mutableSetOf(initial.key!!)
+            fun assertBlocked() {
+                for (key in oldKeys) {
+                    assertFalse(board.send(key, BoardAction.Seek, 42000))
+                    assertFalse(board.send(key, BoardAction.Favorite))
+                }
+                assertTrue(sent.isEmpty())
+            }
+            fun assertPending(title: String) {
+                val shown = board.state.value
+                assertEquals(title, shown.nowPlaying!!.title)
+                assertEquals(setOf(BoardAction.Pause), shown.actions)
+                oldKeys += shown.key!!
+                assertBlocked()
+            }
+
+            val stale = song.callbacks.single()
+            for (queue in listOf(2L, 3L)) {
+                song.state = playback(queue)
+                stale.onPlaybackStateChanged(song.state)
+                assertPending("A")
+            }
+            val beforeRefresh = board.state.value.key!!
+            val field = MediaWatcher::class.java.getDeclaredField("sessionsChangedListener").apply { isAccessible = true }
+            val listener = field.get(MediaWatcher) as MediaSessionManager.OnActiveSessionsChangedListener
+            listener.onActiveSessionsChanged(mutableListOf(session.controller))
+            val callback = song.callbacks.single()
+            assertNotSame(stale, callback)
+            assertPending("A")
+            val refreshed = board.state.value
+            assertFalse(board.send(beforeRefresh, BoardAction.Pause))
+            stale.onMetadataChanged(metadata("Stale", "321"))
+            assertEquals(refreshed, board.state.value)
+            stale.onPlaybackStateChanged(playback(4))
+            assertEquals(refreshed, board.state.value)
+            stale.onSessionDestroyed()
+            assertEquals(refreshed, board.state.value)
+
+            repeat(2) {
+                callback.onMetadataChanged(metadata("B", "456"))
+                assertPending("B")
+            }
+            callback.onMetadataChanged(metadata("C", "789"))
+            val current = board.state.value
+            assertEquals("C", current.nowPlaying!!.title)
+            assertEquals(ready, current.actions)
+            assertBlocked()
+            val fresh = current.key!!
+            assertTrue(board.send(fresh, BoardAction.Seek, 42000))
+            assertTrue(board.send(fresh, BoardAction.Favorite))
+            assertEquals(listOf("seek:42000", favorite), sent)
+            assertEquals(2, song.metadataReads)
+            assertEquals(2, song.stateReads)
+        } finally {
+            MediaWatcher.stop()
+            session.release()
         }
     }
 

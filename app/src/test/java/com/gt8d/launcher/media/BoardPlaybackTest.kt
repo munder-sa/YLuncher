@@ -1116,4 +1116,306 @@ class BoardPlaybackTest {
         assertTrue(board.send(board.state.value.key!!, BoardAction.Favorite))
         assertEquals(listOf("seek:600", favorite), song.sent)
     }
+
+    // 両画面で、途中の表示から取得できたキーも復帰後まで追跡する。
+    private inner class MusicBoards(
+        scope: CoroutineScope,
+        initialState: PlaybackState,
+        initialTrack: MediaMetadata = metadata(),
+    ) {
+        private val song = add(apple, initialState).also { it.metadataValue = initialTrack }
+        val callback get() = song.callback
+
+        init {
+            MediaWatcher.start(app)
+        }
+
+        private val boards = listOf(MediaWatcher.homeBoardPlayback(scope), MediaWatcher.boardPlayback(scope, apple))
+        private val keys = boards.associateWith { board ->
+            val initial = board.state.value
+            assertTrack(initial, initialTrack)
+            assertTrue(BoardAction.Seek in initial.actions)
+            assertTrue(BoardAction.Favorite in initial.actions)
+            mutableSetOf(initial.key!!)
+        }
+
+        private fun assertTrack(shown: BoardPlaybackState, track: MediaMetadata) {
+            val now = shown.nowPlaying!!
+            assertEquals(track.getString(MediaMetadata.METADATA_KEY_TITLE), now.title)
+            assertEquals(track.getString(MediaMetadata.METADATA_KEY_MEDIA_ID), now.lyricsIdentity.appleMusicId)
+            assertEquals(track.getString(MediaMetadata.METADATA_KEY_ARTIST), now.artist)
+            assertEquals(track.getString(MediaMetadata.METADATA_KEY_ALBUM), now.album)
+        }
+
+        fun assertSkipping() {
+            for ((board, old) in keys) {
+                assertNull(board.state.value.key)
+                assertTrue(board.state.value.actions.isEmpty())
+                old.forEach { assertItemActionsBlocked(board, it) }
+            }
+            assertTrue(song.sent.isEmpty())
+        }
+
+        fun assertPending(track: MediaMetadata) {
+            for ((board, seen) in keys) {
+                val shown = board.state.value
+                assertTrack(shown, track)
+                assertFalse(BoardAction.Seek in shown.actions)
+                assertFalse(BoardAction.Favorite in shown.actions)
+                seen += shown.key!!
+                seen.forEach { assertItemActionsBlocked(board, it) }
+            }
+            assertTrue(song.sent.isEmpty())
+        }
+
+        fun assertRecovered(track: MediaMetadata) {
+            for ((board, old) in keys) {
+                val shown = board.state.value
+                assertTrack(shown, track)
+                assertTrue(BoardAction.Seek in shown.actions)
+                assertTrue(BoardAction.Favorite in shown.actions)
+                old.forEach { assertItemActionsBlocked(board, it) }
+                val fresh = shown.key!!
+                assertTrue(board.send(fresh, BoardAction.Seek, 200))
+                assertTrue(board.send(fresh, BoardAction.Favorite))
+            }
+            assertEquals(listOf("seek:200", favorite, "seek:200", favorite), song.sent)
+            assertEquals(1, song.metadataReads)
+            assertEquals(1, song.stateReads)
+        }
+    }
+
+    @Test fun twoQueueChangesBlockIntermediateTrackThroughDuplicatesProgressAndAlbumCorrection() = runTest {
+        val boards = MusicBoards(backgroundScope, playback(queueId = 41))
+        val callback = boards.callback
+        callback.onPlaybackStateChanged(playback(queueId = 7))
+        boards.assertPending(metadata())
+        callback.onPlaybackStateChanged(playback(queueId = 26))
+        boards.assertPending(metadata())
+
+        val trackB = MediaMetadata.Builder(metadata("456"))
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Original").build()
+        callback.onMetadataChanged(trackB)
+        boards.assertPending(trackB)
+        callback.onPlaybackStateChanged(playback(queueId = 26))
+        boards.assertPending(trackB)
+        callback.onPlaybackStateChanged(playback(queueId = 26, position = 350))
+        boards.assertPending(trackB)
+        callback.onMetadataChanged(MediaMetadata.Builder(trackB).build())
+        boards.assertPending(trackB)
+        val corrected = MediaMetadata.Builder(trackB)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Corrected").build()
+        callback.onMetadataChanged(corrected)
+        boards.assertPending(corrected)
+        callback.onMetadataChanged(metadata("789"))
+        boards.assertRecovered(metadata("789"))
+    }
+
+    @Test fun threeQueueChangesRequireThreeDistinctTrackNotifications() = runTest {
+        val boards = MusicBoards(backgroundScope, playback(queueId = 41))
+        for (queue in listOf(7L, 26L, 12L)) {
+            boards.callback.onPlaybackStateChanged(playback(queueId = queue))
+            boards.assertPending(metadata())
+        }
+        for (id in listOf("456", "789")) {
+            boards.callback.onMetadataChanged(metadata(id))
+            boards.assertPending(metadata(id))
+        }
+        boards.callback.onMetadataChanged(metadata("321"))
+        boards.assertRecovered(metadata("321"))
+    }
+
+    @Test fun skippingAndItsQueueChangeCountAsOneTransitionInABurst() = runTest {
+        val boards = MusicBoards(backgroundScope, playback(queueId = 41))
+        val callback = boards.callback
+        callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_NEXT, queueId = 41))
+        boards.assertSkipping()
+        callback.onPlaybackStateChanged(playback(queueId = 7))
+        boards.assertPending(metadata())
+        callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_NEXT, queueId = 26))
+        boards.assertSkipping()
+        callback.onPlaybackStateChanged(playback(queueId = 26))
+        boards.assertPending(metadata())
+        callback.onMetadataChanged(metadata("456"))
+        boards.assertPending(metadata("456"))
+        callback.onMetadataChanged(metadata("789"))
+        boards.assertRecovered(metadata("789"))
+    }
+
+    @Test fun previousAtMidSongNeedsBothReturnToStartAndSameIdMetadata() = runTest {
+        val boards = MusicBoards(backgroundScope, playback(position = 30000))
+        boards.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_PREVIOUS, position = 30000))
+        boards.assertSkipping()
+        boards.callback.onPlaybackStateChanged(playback(position = 0))
+        boards.assertPending(metadata())
+        boards.callback.onMetadataChanged(metadata())
+        boards.assertRecovered(metadata())
+    }
+
+    @Test fun sameIdMetadataDuringPreviousWaitsForPlayingAtStart() = runTest {
+        val boards = MusicBoards(backgroundScope, playback(position = 30000))
+        boards.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_PREVIOUS, position = 30000))
+        boards.assertSkipping()
+        boards.callback.onMetadataChanged(metadata())
+        boards.assertSkipping()
+        boards.callback.onPlaybackStateChanged(playback(position = 0))
+        boards.assertRecovered(metadata())
+    }
+
+    @Test fun previousWithoutMetadataStaysBlockedThroughReturnToStartTimeAndProgress() = runTest {
+        val boards = MusicBoards(backgroundScope, playback(position = 30000))
+        boards.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_PREVIOUS, position = 30000))
+        boards.assertSkipping()
+        boards.callback.onPlaybackStateChanged(playback(position = 0))
+        boards.assertPending(metadata())
+        ShadowSystemClock.advanceBy(Duration.ofMillis(2000))
+        advanceTimeBy(2000)
+        runCurrent()
+        boards.assertPending(metadata())
+        boards.callback.onPlaybackStateChanged(playback(position = 2000))
+        boards.assertPending(metadata())
+        boards.callback.onMetadataChanged(metadata("456"))
+        boards.assertRecovered(metadata("456"))
+    }
+
+    @Test fun previousWithOnlyProgressAndSameIdDoesNotConfirmRestart() =
+        checkUnconfirmedPrevious(position = 31000)
+
+    @Test fun previousReturningToStartOnAnotherQueueRejectsOldMetadata() =
+        checkUnconfirmedPrevious(nextQueue = 17)
+
+    @Test fun previousReturningToStartWithoutKnownQueueCannotConfirmRestart() =
+        checkUnconfirmedPrevious(queue = -1)
+
+    @Test fun previousReturningToStartWithoutMediaIdCannotConfirmRestart() =
+        checkUnconfirmedPrevious(track = trackWithoutId("Title", "Artist"))
+
+    private fun checkUnconfirmedPrevious(
+        queue: Long = 1,
+        nextQueue: Long = queue,
+        position: Long = 0,
+        track: MediaMetadata = metadata(),
+    ) = runTest {
+        val boards = MusicBoards(backgroundScope, playback(queueId = queue, position = 30000), track)
+        boards.callback.onPlaybackStateChanged(
+            playback(PlaybackState.STATE_SKIPPING_TO_PREVIOUS, queueId = queue, position = 30000),
+        )
+        boards.assertSkipping()
+        boards.callback.onPlaybackStateChanged(playback(queueId = nextQueue, position = position))
+        boards.assertPending(track)
+        boards.callback.onMetadataChanged(MediaMetadata.Builder(track).build())
+        boards.assertPending(track)
+        val next = MediaMetadata.Builder(metadata("456")).putString(MediaMetadata.METADATA_KEY_TITLE, "Next").build()
+        boards.callback.onMetadataChanged(next)
+        boards.assertRecovered(next)
+    }
+
+    private fun trackWithoutId(title: String, artist: String? = null) = MediaMetadata.Builder()
+        .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+        .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+        .putLong(MediaMetadata.METADATA_KEY_DURATION, 120000L)
+        .build()
+
+    @Test fun sameTitleWithoutIdOrArtistWaitsForAnIdentifiableNewTrack() = runTest {
+        val first = trackWithoutId("Title")
+        val boards = MusicBoards(backgroundScope, playback(queueId = 41), first)
+        boards.callback.onPlaybackStateChanged(playback(queueId = 7))
+        boards.assertPending(first)
+        boards.callback.onMetadataChanged(trackWithoutId("Title"))
+        boards.assertPending(first)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(2000))
+        advanceTimeBy(2000)
+        runCurrent()
+        boards.assertPending(first)
+        boards.callback.onPlaybackStateChanged(playback(queueId = 7, position = 2000))
+        boards.assertPending(first)
+        val next = trackWithoutId("Next")
+        boards.callback.onMetadataChanged(next)
+        boards.assertRecovered(next)
+    }
+
+    @Test fun differentKnownArtistsDistinguishSameTitleTracksWithoutIds() = runTest {
+        val first = trackWithoutId("Title", "First Artist")
+        val boards = MusicBoards(backgroundScope, playback(queueId = 41), first)
+        boards.callback.onPlaybackStateChanged(playback(queueId = 7))
+        boards.assertPending(first)
+        val next = trackWithoutId("Title", "Second Artist")
+        boards.callback.onMetadataChanged(next)
+        boards.assertRecovered(next)
+    }
+
+    @Test fun pausedPreviousOnSplitNeedsBothReturnToStartAndSameIdMetadata() = runTest {
+        val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO
+        val song = add(apple, playback(PlaybackState.STATE_PAUSED, actions, position = 30000))
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        fun assertPausedAt(position: Long): BoardPlaybackKey {
+            val shown = board.state.value
+            val now = shown.nowPlaying!!
+            assertFalse(now.playing)
+            assertEquals(position, now.positionMs)
+            assertEquals("123", now.lyricsIdentity.appleMusicId)
+            assertTrue(BoardAction.Play in shown.actions)
+            return shown.key!!
+        }
+
+        val initial = assertPausedAt(30000)
+        val ready = setOf(BoardAction.Play, BoardAction.Previous, BoardAction.Seek, BoardAction.Favorite)
+        assertEquals(ready, board.state.value.actions)
+        assertTrue(board.send(initial, BoardAction.Previous))
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_PREVIOUS, actions, position = 30000))
+        assertNull(board.state.value.key)
+        assertTrue(board.state.value.actions.isEmpty())
+        assertItemActionsBlocked(board, initial)
+
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, actions, position = 0))
+        val pending = assertPausedAt(0)
+        assertEquals(setOf(BoardAction.Play, BoardAction.Previous), board.state.value.actions)
+        assertItemActionsBlocked(board, pending)
+        assertEquals(listOf("previous"), song.sent)
+
+        song.callback.onMetadataChanged(metadata())
+        val fresh = assertPausedAt(0)
+        assertEquals(ready, board.state.value.actions)
+        assertItemActionsBlocked(board, initial)
+        assertItemActionsBlocked(board, pending)
+        assertTrue(board.send(fresh, BoardAction.Seek, 200))
+        assertTrue(board.send(fresh, BoardAction.Favorite))
+        assertEquals(listOf("previous", "seek:200", favorite), song.sent)
+    }
+
+    private fun TestScope.boardsAfterMissingArtist(): MusicBoards {
+        val first = trackWithoutId("Title", "First Artist")
+        val boards = MusicBoards(backgroundScope, playback(), first)
+        boards.callback.onPlaybackStateChanged(playback(queueId = 2))
+        boards.assertPending(first)
+        val missing = trackWithoutId("Title")
+        boards.callback.onMetadataChanged(missing)
+        boards.assertPending(missing)
+        return boards
+    }
+
+    @Test fun differentArtistAfterMissingArtistConfirmsSameTitleWithoutIds() = runTest {
+        val boards = boardsAfterMissingArtist()
+        val next = trackWithoutId("Title", "Second Artist")
+        boards.callback.onMetadataChanged(next)
+        boards.assertRecovered(next)
+    }
+
+    @Test fun returningArtistAfterMissingArtistCannotConfirmSameTitleWithoutIds() = runTest {
+        val boards = boardsAfterMissingArtist()
+        val first = trackWithoutId("Title", "First Artist")
+        boards.callback.onMetadataChanged(first)
+        boards.assertPending(first)
+    }
+
+    @Test fun artistCorrectionWithSameKnownIdCannotConfirmQueueChange() = runTest {
+        val boards = MusicBoards(backgroundScope, playback())
+        boards.callback.onPlaybackStateChanged(playback(queueId = 2))
+        boards.assertPending(metadata())
+        val corrected = MediaMetadata.Builder(metadata())
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, "Corrected Artist").build()
+        boards.callback.onMetadataChanged(corrected)
+        boards.assertPending(corrected)
+    }
 }

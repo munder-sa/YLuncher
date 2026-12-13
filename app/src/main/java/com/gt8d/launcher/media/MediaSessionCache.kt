@@ -214,8 +214,8 @@ internal class MediaSessionCache<C : Any>(
     }
 
     private fun readSnapshot(entry: Entry, controller: C) =
-        withMetadata(entry, emptySnapshot(entry), access.metadata(controller))
-            .withPlaybackState(entry, access.playbackState(controller))
+        withMetadata(entry, emptySnapshot(entry), access.metadata(controller), fromSnapshot = true)
+            .withPlaybackState(entry, access.playbackState(controller), fromSnapshot = true)
 
     private fun publish() {
         val picked = pickSession(entries.mapNotNull { it.snapshot }, lastActivePkg)
@@ -241,7 +241,12 @@ internal class MediaSessionCache<C : Any>(
         hasFavoriteAction = false,
     )
 
-    private fun withMetadata(entry: Entry, snapshot: SessionSnapshot, metadata: MediaMetadata?): SessionSnapshot {
+    private fun withMetadata(
+        entry: Entry,
+        snapshot: SessionSnapshot,
+        metadata: MediaMetadata?,
+        fromSnapshot: Boolean = false,
+    ): SessionSnapshot {
         val title = metadata?.getText(MediaMetadata.METADATA_KEY_TITLE)?.toString()
         if (!entry.metadataSeen || entry.lastTitle != title) {
             entry.metadataSeen = true
@@ -289,11 +294,11 @@ internal class MediaSessionCache<C : Any>(
         entry.advertised = metadata?.getLong("android.media.metadata.ADVERTISEMENT") == 1L
         if (wasAdvertised && !entry.advertised) {
             // 広告中の一時的なキューを除き、復帰時に残った変更だけを先に照合する。
-            entry.transition.onPlayback(entry.queueId, entry.state)
+            entry.transition.onPlayback(entry.queueId, entry.state, snapshot, item, fromSnapshot = true)
         }
         when {
-            entry.advertised || title.isNullOrBlank() -> entry.transition.discardEarlyMetadata()
-            item.kind(entry.pkg) == BoardKind.Music -> entry.transition.onMetadata(item)
+            entry.advertised || title.isNullOrBlank() -> entry.transition.discardEvidence()
+            item.kind(entry.pkg) == BoardKind.Music -> entry.transition.onMetadata(item, fromSnapshot)
             else -> entry.transition.clear()
         }
         return updated
@@ -338,13 +343,16 @@ internal class MediaSessionCache<C : Any>(
         return entry.fallbackBitmap
     }
 
-    private fun SessionSnapshot.withPlaybackState(entry: Entry, state: PlaybackState?): SessionSnapshot {
+    private fun SessionSnapshot.withPlaybackState(
+        entry: Entry,
+        state: PlaybackState?,
+        fromSnapshot: Boolean = false,
+    ): SessionSnapshot {
         entry.state = state?.state
         entry.actions = state?.actions ?: 0L
         entry.queueId = state?.activeQueueItemId ?: -1L
-        if (!entry.advertised) entry.transition.onPlayback(entry.queueId, entry.state)
         entry.favorite = state?.customActions?.firstOrNull { it.action in FAVORITE_ACTION_IDS }
-        return copy(
+        val updated = copy(
             positionMs = state?.position ?: 0L,
             positionUpdatedAt = state?.lastPositionUpdateTime ?: 0L,
             speed = state?.playbackSpeed ?: 1f,
@@ -352,6 +360,10 @@ internal class MediaSessionCache<C : Any>(
             paused = state?.state == PlaybackState.STATE_PAUSED,
             hasFavoriteAction = entry.favorite != null,
         )
+        if (!entry.advertised) {
+            entry.transition.onPlayback(entry.queueId, entry.state, updated, entry.item, fromSnapshot)
+        }
+        return updated
     }
 
     companion object {
@@ -359,74 +371,155 @@ internal class MediaSessionCache<C : Any>(
     }
 }
 
-/** セッションごとに通知順を照合する。位置通知で先着の曲情報は確定するが、曲情報待ちは解除しない。 */
+/** キューの実際の変更と、区別できた曲の変更をセッションごとに一対一で照合する。 */
 private class MusicTransition {
-    private enum class Phase { Matched, MetadataFirst, QueueFirst, SkipFirst }
+    private data class Playback(
+        val queueId: Long,
+        val state: Int?,
+        val position: Long,
+        val updatedAt: Long,
+        val speed: Float,
+    ) {
+        fun isMidSongOn(queue: Long) = queue != -1L && queue == queueId && position > 0L &&
+            (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED)
+    }
 
-    private var phase = Phase.Matched
+    private enum class Skip { Other, Previous, PreviousWithMetadata, PreviousAtStart }
+
     private var lastItem: BoardItem? = null
+    private var lastPlayback: Playback? = null
     private var knownQueueId = -1L
-    val awaitingMetadata get() = phase == Phase.QueueFirst || phase == Phase.SkipFirst
+    // キューが先行した分だけ数える。キュー未着のスキップと先着の曲情報は各一回分で、三者は排他。
+    private var pendingQueues = 0L
+    private var skip: Skip? = null
+    private var earlyMetadata = false
+    val awaitingMetadata get() = pendingQueues > 0 || skip != null
 
     fun copyFrom(previous: MusicTransition) {
-        phase = previous.phase
         lastItem = previous.lastItem
+        lastPlayback = previous.lastPlayback
         knownQueueId = previous.knownQueueId
+        pendingQueues = previous.pendingQueues
+        skip = previous.skip
+        earlyMetadata = previous.earlyMetadata
     }
 
     fun clear() {
-        phase = Phase.Matched
         lastItem = null
+        lastPlayback = null
         knownQueueId = -1L
+        pendingQueues = 0L
+        skip = null
+        earlyMetadata = false
     }
 
-    fun discardEarlyMetadata() {
-        if (phase == Phase.MetadataFirst) phase = Phase.Matched
+    fun discardEvidence() {
+        // 広告やタイトル欠落をまたいで、ID のない曲の歌手を比較に使わない。
+        val item = lastItem
+        if (item != null && !item.hasId() && !item.artist.isNullOrBlank()) {
+            lastItem = item.copy(artist = null)
+        }
+        discardPendingEvidence()
     }
 
-    fun onMetadata(item: BoardItem) {
+    private fun discardPendingEvidence() {
+        earlyMetadata = false
+        if (skip != null) skip = Skip.Other
+    }
+
+    fun onMetadata(item: BoardItem, fromSnapshot: Boolean) {
         val previous = lastItem
-        if (previous == null) {
-            lastItem = item
+        val changed = previous != null && item.differsFrom(previous)
+        // ID が欠けただけなら照合せず、比較には最後の既知値を残す。
+        if (!changed && previous != null && item.missingIdFrom(previous)) {
+            discardPendingEvidence()
             return
         }
-        if (!item.differsFrom(previous)) {
-            // ID が欠けた通知を次のキューに対応付けず、比較には最後の既知値を残す。
-            if ((!previous.mediaId.isNullOrBlank() && item.mediaId.isNullOrBlank()) ||
-                (!previous.appleId.isNullOrBlank() && item.appleId.isNullOrBlank())
-            ) {
-                discardEarlyMetadata()
-            } else {
-                lastItem = item
+        // 表示用の曲情報は通知どおり。ID のない同名曲で歌手が欠けたときだけ比較元を残す。
+        if (!changed && previous != null && !previous.hasId() && !item.hasId() &&
+            !previous.artist.isNullOrBlank() && item.artist.isNullOrBlank()
+        ) return
+        lastItem = item
+        if (!changed) {
+            // Previous は既知 ID からのみ開始する。ID の欠落・相違を除いた実通知だけが再通知。
+            if (!fromSnapshot) {
+                skip = when (skip) {
+                    Skip.Previous -> Skip.PreviousWithMetadata
+                    Skip.PreviousAtStart -> null
+                    else -> skip
+                }
             }
             return
         }
-        lastItem = item
-        // スキップだけ先に届いた場合、キュー変更は曲情報よりも後に来ることがある。
-        phase = if (phase == Phase.QueueFirst || knownQueueId == -1L) Phase.Matched else Phase.MetadataFirst
+        if (pendingQueues > 0) {
+            pendingQueues--
+        } else {
+            // スキップだけ先に届いた場合、対応するキュー変更は曲情報よりも後に来ることがある。
+            skip = null
+            earlyMetadata = knownQueueId != -1L
+        }
     }
 
-    fun onPlayback(queueId: Long, state: Int?) {
+    fun onPlayback(
+        queueId: Long,
+        state: Int?,
+        snapshot: SessionSnapshot,
+        item: BoardItem?,
+        fromSnapshot: Boolean,
+    ) {
+        val previous = lastPlayback
+        val current = Playback(queueId, state, snapshot.positionMs, snapshot.positionUpdatedAt, snapshot.speed)
+        lastPlayback = current
         if (state == null || state == PlaybackState.STATE_STOPPED || state == PlaybackState.STATE_ERROR) {
-            discardEarlyMetadata()
+            discardPendingEvidence()
             return
         }
+        // 読み直しは曲情報が先。同じ既知の再生状態なら、今初めて得た先着分も確定させない。
+        if (fromSnapshot && queueId != -1L && current == previous) return
         val changed = queueId != -1L && knownQueueId != -1L && queueId != knownQueueId
         if (queueId != -1L) knownQueueId = queueId
         if (lastItem == null) return
+        if (queueId == -1L && skip != null) skip = Skip.Other
+        // 同じ種類のスキップが続く間も、既知キューの変更自体は毎回数える。
+        val newSkip = state.isSkipping() && (previous == null || previous.state != state ||
+            previous.queueId == -1L || queueId == -1L)
         when {
-            // 曲情報の後にもう一度スキップされたら、その先の曲情報が必要。
-            changed && phase == Phase.MetadataFirst && !state.isSkipping() -> phase = Phase.Matched
-            changed -> phase = Phase.QueueFirst
-            state.isSkipping() && phase != Phase.QueueFirst -> phase = Phase.SkipFirst
-            // 通常再生に戻った時点で、先着分を後のキュー変更には持ち越さない。
-            state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED -> discardEarlyMetadata()
+            changed -> {
+                // スキップ待ちは実際の変更に置き換える。スキップ中に先着した曲も一度だけ使う。
+                if (!earlyMetadata || newSkip) pendingQueues++
+                skip = null
+                earlyMetadata = false
+            }
+            newSkip && pendingQueues == 0L -> {
+                skip = if (!fromSnapshot && !earlyMetadata && skip == null &&
+                    state == PlaybackState.STATE_SKIPPING_TO_PREVIOUS &&
+                    previous?.isMidSongOn(queueId) == true &&
+                    item != null && item == lastItem && item.hasId()
+                ) Skip.Previous else Skip.Other
+                earlyMetadata = false
+            }
+            state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED -> {
+                earlyMetadata = false
+                if (!fromSnapshot && current.position == 0L) {
+                    skip = when (skip) {
+                        Skip.Previous -> Skip.PreviousAtStart
+                        Skip.PreviousWithMetadata -> null
+                        else -> skip
+                    }
+                }
+            }
         }
     }
 
-    // 同じタイトルで ID の変化も観測できない曲は、アルバムや長さの補正と区別できない。
+    private fun BoardItem.hasId() = !mediaId.isNullOrBlank() || !appleId.isNullOrBlank()
+
+    private fun BoardItem.missingIdFrom(old: BoardItem) =
+        (!old.mediaId.isNullOrBlank() && mediaId.isNullOrBlank()) ||
+            (!old.appleId.isNullOrBlank() && appleId.isNullOrBlank())
+
     private fun BoardItem.differsFrom(old: BoardItem): Boolean {
         fun changed(a: String?, b: String?) = !a.isNullOrBlank() && !b.isNullOrBlank() && a != b
-        return title != old.title || changed(mediaId, old.mediaId) || changed(appleId, old.appleId)
+        return title != old.title || changed(mediaId, old.mediaId) || changed(appleId, old.appleId) ||
+            (!hasId() && !old.hasId() && changed(artist, old.artist))
     }
 }
