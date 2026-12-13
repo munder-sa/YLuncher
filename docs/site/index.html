@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="GT8D用の車載ランチャー YLuncher v4.0.0。左右のアプリをセットで開き、音楽や動画の再生操作とウィジェットを分割ボードにまとめられます。">
-<title>YLuncher v4.0.0 | GT8D用 車載ランチャー</title>
+<meta name="description" content="帰り道の雨を確かめて、「夕凪」をひと曲。歌詞を開いたまま、次の曲へ。GT8D用の車載ランチャー YLuncher v4.0.0 のボードをブラウザで試せます。">
+<title>帰り道、何を聴こう。 | YLuncher v4.0.0 for GT8D</title>
 <link rel="icon" href="../../design/assets/icon_full.svg">
 <style>
 :root{
@@ -37,14 +37,11 @@ nav a{display:flex;align-items:center;min-height:44px}
 nav a:last-child{color:var(--accent);font-weight:700}
 section{padding-block:clamp(54px,6.6vw,94px)}
 h1,h2,h3{font-weight:740;line-height:1.36;letter-spacing:-.035em}
-h1{font-size:clamp(2.5rem,4.22vw,3.58rem);margin:18px 0 24px}
 h2{font-size:clamp(1.85rem,3.1vw,2.7rem);margin-bottom:19px}
 h3{font-size:1.28rem;margin-bottom:10px}
 p{color:var(--muted);text-wrap:pretty}
 strong{color:white}
 .eyebrow{color:var(--accent);font-size:.9rem;font-weight:700;letter-spacing:.04em;margin-bottom:12px}
-.hero{display:grid;align-items:center;grid-template-columns:40% minmax(0,1fr);gap:4%;padding-block:clamp(62px,7.1vw,112px)}
-.hero-copy>p:not(.eyebrow){max-width:26em;font-size:1.05rem}
 .actions{gap:12px;flex-wrap:wrap;margin-top:28px}
 .button{
   display:inline-flex;align-items:center;justify-content:center;border:1px solid #51515f;
@@ -56,7 +53,8 @@ strong{color:white}
 .primary:hover{background:#ffab97;color:#24100b}
 .home{position:relative;isolation:isolate}
 .home::before{position:absolute;content:"";inset:4% 0 18%;box-shadow:0 24px 110px 4px #6a4c643b;z-index:-1}
-.home a,.shot a{display:block;border:1px solid #444451;border-radius:18px;padding:8px;background:#070709}
+.home>a,.shot a{display:block;border:1px solid #444451;border-radius:18px;padding:8px;background:#070709}
+.home figcaption a{flex:none}
 .home img,.shot img{border-radius:10px}
 figcaption{margin-top:14px;color:var(--subtle);font-size:.84rem;gap:12px;line-height:1.6}
 #screens{display:grid;grid-template-columns:1.2fr 1fr;grid-template-rows:auto 1fr;gap:26px 9%;align-items:start}
@@ -90,17 +88,9 @@ details p{padding-bottom:20px}
 footer{padding:32px 0 42px;font-size:.87rem}
 .footlinks{gap:10px 22px;flex-wrap:wrap;margin-bottom:18px}
 footer p{color:var(--subtle);font-size:.82rem}
-@media(max-width:1000px) and (min-width:851px){
-  .hero{grid-template-columns:43% minmax(0,1fr);gap:3%}
-  .hero .button{font-size:.89rem;padding-inline:11px}
-}
 @media(max-width:850px){
   .wrap{max-width:660px}
-  .hero,#screens,#install,#faq,.steps{grid-template-columns:1fr;gap:25px}
-  .hero{gap:40px}
-  .hero-copy>p:not(.eyebrow){max-width:none}
-  h1{margin:8px 0 16px}
-  .hero br{display:none}
+  #screens,#install,#faq,.steps{grid-template-columns:1fr;gap:25px}
   .shot{grid-column:auto;grid-row:auto;width:min(86%,350px)}
   .explainer{border:none;padding-top:0}
   .explainer p{min-height:0}
@@ -117,13 +107,9 @@ footer p{color:var(--subtle);font-size:.82rem}
   .logo img{width:34px;border-radius:9px}
   nav{font-size:.85rem;gap:18px}
   nav a:nth-child(2),nav a:nth-child(4){display:none}
-  .hero{padding-block:43px;gap:30px}
-  h1{font-size:clamp(1.9rem,8.7vw,2.75rem)}
-  .hero br{display:inline}
-  .hero-copy>p:not(.eyebrow){font-size:1rem}
   .button{font-size:.89rem;flex:auto;padding:12px 10px;min-height:49px}
   .actions{gap:8px;margin-top:22px}
-  .home a{padding:5px;border-radius:14px}
+  .home>a{padding:5px;border-radius:14px}
   figcaption{font-size:.76rem}
   h2{font-size:1.73rem}
   .selector{gap:7px;margin-top:21px}
@@ -135,6 +121,108 @@ footer p{color:var(--subtle);font-size:.82rem}
   nav{gap:12px}
   nav a:first-child{display:none}
   .selector a{font-size:.8rem}
+}
+/* A silent walkthrough. The screen at right is rendered by the Android board. */
+.journey{padding:clamp(18px,3.5vw,44px) 0 24px}
+.stage{display:grid;grid-template-columns:1168fr 752fr;overflow:hidden;background:#09090e;
+  border-radius:24px;box-shadow:0 0 0 1px var(--rule)}
+.scene{position:relative;isolation:isolate;display:flex;align-items:flex-end;min-width:0;overflow:hidden;background:#18101b}
+.scenery{position:absolute;inset:0;object-fit:cover;object-position:60% 50%;width:100%;height:100%;z-index:-2}
+.scene::before{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(0deg,rgba(9,7,16,.97),rgba(9,7,16,.7) 33%,rgba(9,7,16,.05) 73%),
+             linear-gradient(90deg,rgba(19,10,17,.36),transparent 85%)}
+.story{padding:clamp(24px,4.1vw,62px);padding-right:4%;width:100%}
+#moment{color:#fff0df;font-size:.9rem;letter-spacing:.06em;font-weight:650}
+#journey-title{font-size:clamp(1.94rem,4vw,3.65rem);margin:9px 0 14px;color:#fff;letter-spacing:-.05em;line-height:1.28}
+#cue{color:#f4eef2;line-height:1.8;font-size:clamp(.94rem,1.29vw,1.125rem)}
+button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;touch-action:manipulation;padding:0}
+[hidden]{display:none!important}
+.transport{display:flex;align-items:center;gap:20px;margin-top:28px}
+#advance{min-height:56px;background:#fff6ed;color:#171119;border-color:transparent;
+  font-size:1rem;gap:8px;padding:12px 24px 12px 18px}
+#advance svg{flex:none}
+#advance:hover{background:#ffdabc}
+#advance:active{background:#ffbdab}
+#silent,#restart{color:#e7dce1;font-size:.875rem}
+#restart{min-height:44px;padding:0 5px;text-decoration:underline;text-underline-offset:4px}
+.device{align-self:center;position:relative;border-left:5px solid #14131b;user-select:none;background:#09090e}
+#board{width:100%;height:auto;aspect-ratio:752 / 954}
+.device button,.device .pen{
+  position:absolute;width:13%;min-width:44px;aspect-ratio:1;transform:translate(-50%,-50%);
+  border-radius:16px;left:var(--x);top:var(--y);background:transparent
+}
+.device .pen{--x:56.4%;--y:7.9%}
+.device :is(button,.pen):is(:hover,:focus-visible){background:#ffffff14;box-shadow:inset 0 0 0 2px #ffffff9e}
+[data-key=expand]{--x:71.7%;--y:7.9%}
+[data-key=lyrics]{--x:56.4%;--y:7.9%}
+.hits{--y:52.5%}
+.hits.large{--y:78.3%}
+[data-key=back]{--x:19.5%}
+[data-key=play]{--x:41.45%;width:17%!important;border-radius:50%!important}
+[data-key=next]{--x:63.4%}
+.large [data-key=back]{--x:18.4%}
+.large [data-key=next]{--x:64.4%}
+.trackbar,.chapters{display:flex;align-items:center}
+.trackbar{gap:8px 28px;justify-content:space-between;margin-top:18px}
+.trackbar p{color:var(--subtle);font-size:.84rem}
+.chapters{gap:clamp(8px,2vw,30px)}
+.chapters button{color:var(--muted);font-size:.94rem;min-height:46px;border-bottom:3px solid transparent;padding:0 6px;font-weight:600;min-width:46px}
+.chapters button:hover{color:white}
+.chapters button[aria-pressed="true"]{border-color:var(--accent);color:white}
+.ride{display:grid;align-items:center;grid-template-columns:34% minmax(0,1fr);gap:6%}
+.ride p+p{margin-top:12px}
+.ride div>a{display:inline-block;margin-top:20px}
+.rainChoice{display:flex;align-items:center;gap:24px;justify-content:space-between}
+.rainChoice p{max-width:40em}
+.rainChoice .button{white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+  .scenery.changed{animation:appear .32s ease-out}
+  #board.changed{animation:appear .15s ease-out}
+  @keyframes appear{from{opacity:.72}to{opacity:1}}
+}
+@media(max-width:1100px) and (min-width:851px){
+  .story{padding:28px}
+  .transport{margin-top:20px}
+  #journey-title{font-size:3.65vw}
+}
+@media(max-width:850px){
+  .journey{padding-block:24px}
+  .stage{grid-template-columns:1fr}
+  .scene{min-height:clamp(268px,55vw,360px)}
+  .story{padding:30px}
+  .transport{margin-top:17px}
+  #advance{min-height:49px;font-size:.94rem;padding:11px 20px 11px 14px}
+  #journey-title{font-size:clamp(1.8rem,6vw,2.7rem);margin:5px 0 10px}
+  .device{justify-self:center;width:min(100%,352px);border:0;margin:8px 0}
+  .trackbar{flex-direction:column;margin-top:10px}
+  .chapters{width:100%;justify-content:space-between;max-width:440px;gap:1px}
+  .ride{grid-template-columns:1fr;gap:28px}
+  .ride br{display:none}
+  .rainChoice{display:block}
+  .rainChoice .button{margin-top:22px}
+}
+@media(max-width:630px){
+  .wrap{width:92%}
+  .journey{padding:16px 0 22px}
+  .stage{border-radius:18px}
+  .story{padding:20px 19px}
+  .scene{min-height:260px}
+  #moment{font-size:.76rem}
+  #journey-title{font-size:clamp(1.5rem,6.65vw,1.93rem)}
+  #cue{font-size:clamp(.8rem,3.45vw,.94rem);line-height:1.7}
+  #advance{flex:none;font-size:.88rem}
+  .transport{gap:12px}
+  #restart,#silent{font-size:.78rem}
+  .device{width:min(100%,330px);margin:4px 0}
+  .chapters button{font-size:.85rem}
+  .trackbar p{font-size:.76rem;text-align:center}
+}
+@media(max-width:365px){
+  .story{padding:17px 14px}
+  .transport{gap:8px}
+  #advance{padding:10px;font-size:.82rem;gap:4px}
+  #restart,#silent{font-size:.73rem}
+  .chapters button{font-size:.8rem;padding:0 2px}
 }
 </style>
 </head>
@@ -148,33 +236,85 @@ footer p{color:var(--subtle);font-size:.82rem}
       <a href="#usage">使い方</a>
       <a href="#install">導入</a>
       <a href="#faq">よくある質問</a>
-      <a href="../design/yluncher-widget-editor.html">操作デモ</a>
+      <a href="https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release">v4.0.0 を入手</a>
     </nav>
   </div>
 </header>
 <main id="main" class="wrap">
-  <section class="hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <p class="eyebrow">GT8D　/　Android 15</p>
-      <h1 id="hero-title">いつもの2画面を、<br>ひと押しで。</h1>
-      <p>左右に開くアプリと分割比率をセットで保存。片側には、音楽の操作や天気をまとめたボードも置けます。</p>
-      <div class="actions">
-        <a class="button primary" href="https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release">v4.0.0 を入手</a>
-        <a class="button" href="../design/yluncher-widget-editor.html">編集デモを試す</a>
+  <section class="journey" aria-labelledby="journey-title">
+    <div class="stage">
+      <div class="scene">
+        <img class="scenery" id="backdrop" src="img/journey/coast.webp" alt="" width="1672" height="941" fetchpriority="high">
+        <div class="story">
+          <div aria-live="polite" aria-atomic="true">
+            <p id="moment">GT8D　/　Android 15</p>
+            <h1 id="journey-title">帰り道、何を聴こう。</h1>
+            <p id="cue">20分後に、ひと雨の予報。<br>曲を選びながら、空模様もひと目で。</p>
+          </div>
+          <div class="transport">
+            <button type="button" id="advance" class="button">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11 -7Z"/></svg>
+              <span>「夕凪」をかける</span>
+            </button>
+            <button type="button" id="restart" hidden>最初に戻る</button>
+            <span id="silent">音は出ません</span>
+          </div>
+        </div>
       </div>
+      <figure class="device" id="device" aria-label="分割ボードの画面例">
+        <img id="board" width="752" height="954" src="img/journey/idle.webp" alt="待機時。日付と天気の下に20分後からの雨量グラフ" fetchpriority="high">
+        <a class="pen" href="../design/yluncher-widget-editor.html" aria-label="この配置を編集デモで試す"></a>
+        <div class="hits" hidden>
+          <button data-key="expand" aria-label="音楽を拡大"></button>
+          <button data-key="lyrics" aria-label="歌詞を表示"></button>
+          <button data-key="back" aria-label="前の曲"></button>
+          <button data-key="play" aria-label="一時停止"></button>
+          <button data-key="next" aria-label="次の曲"></button>
+        </div>
+      </figure>
+    </div>
+    <div class="trackbar">
+      <div role="group" aria-label="場面を選ぶ" class="chapters">
+        <button type="button" data-step="0" aria-pressed="true">選曲前</button>
+        <button type="button" data-step="1" aria-pressed="false">再生</button>
+        <button type="button" data-step="2" aria-pressed="false">拡大</button>
+        <button type="button" data-step="3" aria-pressed="false">歌詞</button>
+        <button type="button" data-step="4" aria-pressed="false">次の曲</button>
+      </div>
+      <p>v4.0.0 の画面を使った無音のデモです。</p>
+    </div>
+    <noscript><p>場面を切り替えるにはJavaScriptを有効にしてください。<a href="#screens">画面例を見る</a></p></noscript>
+  </section>
+
+  <section class="ride" aria-labelledby="ride-title">
+    <div>
+      <p class="eyebrow">GT8Dのためのランチャー</p>
+      <h2 id="ride-title">いつものふたつを、<br>ひと押しで。</h2>
+      <p>車に乗ったら、ホームでいつものセットをひと押し。左に音楽アプリ、右にボード。画面の幅も、前に決めたとおりに開きます。</p>
+      <p>純正ナビを使う日は、GT8Dを音楽と天気のために。アプリだけを左右に並べたセットも保存できます。</p>
+      <a href="#usage">画面セットをつくる</a>
     </div>
     <figure class="home">
-      <a href="img/v4/home.png" aria-label="横広のホームを原寸で開く">
-        <img width="1920" height="954" src="img/v4/home.png" alt="ホーム左側に時計、天気、画面セットとアプリ、右側に音楽プレイヤー">
+      <a href="img/journey/home.webp" aria-label="横広のホームを原寸で開く">
+        <img width="1920" height="954" src="img/journey/home.webp" alt="ホーム左側で画面セットを選び、右側で「夕凪」を再生している例">
       </a>
-      <figcaption>横広のホーム。左にセット、右にプレイヤー。<span>1920 × 954</span></figcaption>
+      <figcaption><span>曲を聴きながら、次のセットを選べます。</span><a href="img/v4/home.png">別の表示例</a></figcaption>
     </figure>
+  </section>
+
+  <section class="rainChoice" aria-labelledby="rain-title">
+    <div>
+      <p class="eyebrow">ウィジェット編集</p>
+      <h2 id="rain-title">曲を聴く間も、雨が気になる。</h2>
+      <p>そんな日は、上段に「降雨予報」を。音楽が始まっても、雨のグラフがプレイヤーの下に残ります。</p>
+    </div>
+    <a class="button primary" href="../design/yluncher-widget-editor.html#rain">雨を残す配置を試す</a>
   </section>
 
   <section id="screens" aria-labelledby="screens-title">
     <div class="heading" id="features">
       <p class="eyebrow">v4 の新しいパネル</p>
-      <h2 id="screens-title">ボードのある分割画面</h2>
+      <h2 id="screens-title">こんなとき、どう見える？</h2>
       <p>片側はいつものアプリのまま。もう片側のパネルで、音楽や動画の操作、アプリ一覧、画面セットを切り替えられます。</p>
       <div class="selector" role="group" aria-label="パネルの表示例">
         <a href="img/v4/idle.png" data-title="必要な情報を、最大4枠に" data-detail="上段は日付と気温・湿度、下段は横長の降雨予報。この先60分の雨を10分ごとに確認できます。" data-alt="カレンダーと天気の下に横長の雨量グラフ" aria-current="true">待機</a>
@@ -215,7 +355,7 @@ footer p{color:var(--subtle);font-size:.82rem}
       <li><span>02</span><h3>左右の組み合わせを保存</h3>
         <p>「画面セット」で片側にアプリ、もう片側にパネルを選びます。比率を決めて保存し、ホームからセットを開きます。</p></li>
       <li><span>03</span><h3>鉛筆から配置を編集</h3>
-        <p>「ボード」で枠を選び、天気やカレンダーを置いて「完了」を押します。待機中は最大2枠×2段。下段だけ横長にもできます。</p></li>
+        <p>「ボード」の鉛筆を押し、枠を選んで天気やカレンダーを置いて「完了」を押します。待機中は最大2枠×2段。下段だけ横長にもできます。</p></li>
     </ol>
   </section>
 
@@ -257,10 +397,134 @@ footer p{color:var(--subtle);font-size:.82rem}
       <a href="https://open-meteo.com/">Open-Meteo</a>
       <a href="https://developer.yahoo.co.jp/sitemap/">Web Services by Yahoo! JAPAN</a>
     </div>
-    <p>画面はv4.0.0にサンプルデータを入れた表示例です。画像を選ぶと原寸で開けます。</p>
+    <p>ボードとホームの画面はv4.0.0にサンプルデータを入れた表示例です。風景は紹介用のイメージで、曲・歌詞・天気はデモ用です。</p>
   </div>
 </footer>
 <script>
+// Each still is an unmodified render of the v4.0.0 Android panel with sample media.
+// The controls switch frames locally. No media, location or account access is requested.
+const sceneArt = document.getElementById('backdrop')
+const panelFrame = document.getElementById('board')
+const pen = document.querySelector('.device .pen')
+const controls = document.querySelector('.hits')
+const advance = document.getElementById('advance')
+const restart = document.getElementById('restart')
+const chapters = document.querySelectorAll('.chapters button')
+const imageBase = 'img/journey/'
+const tracks = {dusk:'夕凪', rain:'雨あがり'}
+const pictures = {idle:'coast', dusk:'sunset', rain:'city'}
+const steps = [
+  ['idle', 'idle'], ['dusk', 'normal'], ['dusk', 'expanded'],
+  ['dusk', 'lyrics'], ['rain', 'lyrics']
+]
+// Google Material Icons via AndroidX Compose. The license is included in the linked editor demo.
+const symbols = {
+  "start": "M8 5v14l11 -7Z",
+  "art": "M7 14L5 14v5h5v-2L7 17v-3ZM5 10h2L7 7h3L10 5L5 5v5ZM17 17h-3v2h5v-5h-2v3ZM14 5v2h3v3h2L19 5h-5Z",
+  "forward": "M6 18l8.5 -6L6 6v12ZM16 6v12h2V6h-2Z",
+  "end": "M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6 -6 6s-6 -2.69 -6 -6H4c0 4.42 3.58 8 8 8s8 -3.58 8 -8s-3.58 -8 -8 -8Z",
+  "words": "M20 2L4 2c-1.1 0 -1.99 0.9 -1.99 2L2 22l4 -4h14c1.1 0 2 -0.9 2 -2L22 4c0 -1.1 -0.9 -2 -2 -2ZM6 9h12v2L6 11L6 9ZM14 14L6 14v-2h8v2ZM18 8L6 8L6 6h12v2Z"
+}
+const idleText = {
+  heading:document.getElementById('journey-title').textContent,
+  lines:document.getElementById('cue').innerHTML,
+  alt:panelFrame.alt, label:'「夕凪」をかける', symbol:'start'
+}
+const textFor = (track, mode) => {
+  const name = tracks[track]
+  if (mode === 'idle') return idleText
+  if (mode === 'normal') return {
+    heading:'「' + name + '」が始まる。',
+    lines:'雨のグラフが引いて、プレイヤーが登場。<br>日付と気温は、そのすぐ下に残ります。',
+    alt:'「' + name + '」のプレイヤーの下に日付、気温、湿度',
+    label:'ジャケットを広げる', symbol:'art'
+  }
+  if (mode === 'expanded') return {
+    heading:'いま、何て歌った？',
+    lines:'曲を選んだアプリは開いたまま。<br>吹き出しを押すと、歌詞が開きます。',
+    alt:'「' + name + '」の拡大表示。上部に歌詞ボタン',
+    label:'歌詞を開く', symbol:'words'
+  }
+  if (track === 'dusk') return {
+    heading:'「夕凪に染まる街」',
+    lines:'歌っている一行が白く浮かびます。<br>このまま、次の曲へ送ってみましょう。',
+    alt:'夕凪の歌詞。「夕凪に染まる街」が白く強調されている',
+    label:'次の曲へ', symbol:'forward'
+  }
+  return {
+    heading:'次の曲も、歌詞のまま。',
+    lines:'「夕凪」から「雨あがり」へ。<br>次の歌い出しも、同じ場所で。',
+    alt:'雨あがりの歌詞。「雨あがりの街を」が白く表示されている',
+    label:'選曲前に戻る', symbol:'end'
+  }
+}
+let currentTrack = 'idle'
+let currentMode = 'idle'
+let paused = false
+const hot = key => controls.querySelector('[data-key="' + key + '"]')
+function setFrame(img, file) {
+  const src = imageBase + file + '.webp'
+  if (img.getAttribute('src') === src) return
+  img.classList.remove('changed')
+  img.src = src
+  // Overlapping loads from rapid clicks must always leave the newest frame visible.
+  img.decode().then(() => {
+    if (img.getAttribute('src') === src) img.classList.add('changed')
+  }).catch(() => { /* the browser cancelled an older image request */ })
+}
+function display(track, mode, stopped = false) {
+  currentTrack = track
+  currentMode = mode
+  paused = stopped
+  const scene = textFor(track, mode)
+  const idle = mode === 'idle'
+  const large = !idle && mode !== 'normal'
+  const words = mode === 'lyrics'
+  const index = idle ? 0 : !large ? 1 : !words ? 2 : track === 'dusk' ? 3 : 4
+  const playState = paused ? '一時停止中' : '再生中'
+  document.getElementById('moment').textContent = idle ? 'GT8D　/　Android 15' :
+    tracks[track] + '　/　Haru　·　' + playState
+  document.getElementById('journey-title').textContent = scene.heading
+  document.getElementById('cue').innerHTML = scene.lines
+  advance.querySelector('span').textContent = scene.label
+  advance.querySelector('path').setAttribute('d', symbols[scene.symbol])
+  restart.hidden = idle || index === 4
+  document.getElementById('silent').hidden = !idle
+  setFrame(sceneArt, pictures[track])
+  setFrame(panelFrame, idle ? 'idle' : track + '-' + mode + (paused ? '-paused' : ''))
+  panelFrame.alt = scene.alt + (idle ? '' : '。' + playState)
+  controls.hidden = idle
+  pen.hidden = large
+  pen.hash = idle ? '' : 'music'
+  controls.classList.toggle('large', large)
+  hot('lyrics').hidden = !large
+  hot('lyrics').setAttribute('aria-label', words ? 'ジャケットを表示' : '歌詞を表示')
+  hot('expand').setAttribute('aria-label', large ? 'ボードに戻る' : '音楽を拡大')
+  hot('play').setAttribute('aria-label', paused ? '再生' : '一時停止')
+  chapters.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)))
+}
+advance.addEventListener('click', () => {
+  switch (currentMode) {
+    case 'idle': return display('dusk','normal')
+    case 'normal': return display(currentTrack,'expanded',paused)
+    case 'expanded': return display(currentTrack,'lyrics',paused)
+    case 'lyrics': return currentTrack === 'dusk' ? display('rain','lyrics') : display('idle','idle')
+  }
+})
+restart.addEventListener('click', () => {
+  display('idle','idle')
+  advance.focus({preventScroll:true})
+})
+chapters.forEach((button, i) => button.addEventListener('click', () => display(...steps[i])))
+controls.addEventListener('click', event => {
+  const key = event.target.dataset.key
+  if (key === 'play') display(currentTrack,currentMode,!paused)
+  if (key === 'expand') display(currentTrack,currentMode === 'normal' ? 'expanded' : 'normal',paused)
+  if (key === 'lyrics') display(currentTrack,currentMode === 'lyrics' ? 'expanded' : 'lyrics',paused)
+  if (key === 'back' || key === 'next') display(currentTrack === 'dusk' ? 'rain' : 'dusk',currentMode)
+})
+display('idle','idle')
+
 const choices = document.querySelectorAll('.selector a')
 const source = document.getElementById('source')
 const screenImage = document.getElementById('screen')

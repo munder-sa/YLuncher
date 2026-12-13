@@ -149,8 +149,8 @@ footer span{display:flex;gap:12px;flex-wrap:wrap}
 }
 </style>
 </head>
-<body>
-<header>
+<body id="rain">
+<header id="music">
   <a class="logo" href="https://github.com/munder-sa/YLuncher">YLuncher <span>v4.0.0</span></a>
   <a href="https://github.com/munder-sa/YLuncher/blob/main/docs/board.md">画面ガイドを見る</a>
 </header>
@@ -158,8 +158,8 @@ footer span{display:flex;gap:12px;flex-wrap:wrap}
   <aside>
     <div>
       <p class="tag">ウィジェット編集デモ</p>
-      <h1>ボードの配置を<br>試してみよう。</h1>
-      <p class="intro">時計の横の鉛筆から編集できます。待機・音楽・動画を切り替えて、残したい情報が見えるか確かめてみましょう。</p>
+      <h1>曲を聴く間も、<br>何を見たい？</h1>
+      <p class="intro">「待機」と「音楽」を切り替えてみてください。再生中も見たいものは、時計の横の鉛筆から上段に置けます。</p>
     </div>
     <ol>
       <li><b>2枠</b> なら、待機中は上下に2つずつ。枠を選んで置くものを決めます。</li>
@@ -167,8 +167,9 @@ footer span{display:flex;gap:12px;flex-wrap:wrap}
       <li><b>横長</b> なら1段だけ。「天気＋降雨」で今日の天気とこの先60分の雨をまとめて見られます。</li>
     </ol>
     <div class="actions">
+      <button data-do="example">待機中に雨を大きく</button>
+      <button data-do="rain">再生中も雨を見る</button>
       <button data-do="initial">初期配置に戻す</button>
-      <button data-do="example">配置例を表示</button>
     </div>
   </aside>
   <section class="device" aria-label="分割ボードのプレビュー">
@@ -209,10 +210,12 @@ const initial = {
   lowerLeft:'empty', lowerRight:'empty', lowerSingle:'empty'
 }
 const example = {...initial, left:'date', right:'weather', lowerWide:true, lowerSingle:'rain'}
+const rainExample = {...initial, right:'rain', lowerWide:true, lowerSingle:'date'}
+const rainHint = '「降雨予報」を上段に置いた例です。「待機」に戻すと、下段のカレンダーも見えます。'
 const opposite = {left:'right', right:'left', lowerLeft:'lowerRight', lowerRight:'lowerLeft'}
 const isLower = key => key.startsWith('lower')
 let state = 'idle'
-let saved = {...example}
+let saved
 let draft = null
 let target = 'left'
 
@@ -259,8 +262,8 @@ function tile(key, wide, showSource) {
 function player() {
   const music = state === 'music'
   return '<div class="media"><div class="line">' + icon(music ? 'music' : 'movie') +
-    (music ? '音楽を再生中' : '動画を一時停止中') + '</div><b>' + (music ? 'Evening Drive' : '海辺を走る') +
-    '</b><span>' + (music ? 'YLuncher Sessions' : '動画') + '</span>' +
+    (music ? '音楽を再生中' : '動画を一時停止中') + '</div><b>' + (music ? '夕凪' : '海辺を走る') +
+    '</b><span>' + (music ? 'Haru' : '動画') + '</span>' +
     '<progress aria-label="再生位置の例" value="' + (music ? 86 : 192) + '" max="' + (music ? 228 : 480) +
     '"></progress><small>' + (music ? '1:26 / 3:48' : '3:12 / 8:00') + '</small></div>'
 }
@@ -272,7 +275,7 @@ function preview() {
   const showSource = !rows.flat().some(k => saved[k] === 'forecast')
   const tiles = rows.map(row => '<div class="pair' + (row.length === 1 ? ' wide' : '') + '">' +
     row.map(key => tile(key, row.length === 1, showSource)).join('') + '</div>').join('')
-  return '<div class="clock"><b>16:43</b>' + button('edit', icon('edit'), 'aria-label="ウィジェット編集" title="ウィジェット編集"') +
+  return '<div class="clock"><b>17:12</b>' + button('edit', icon('edit'), 'aria-label="ウィジェット編集" title="ウィジェット編集"') +
     '</div>' + (state !== 'idle' ? player() : '') + '<div class="stack">' + tiles + '</div>'
 }
 
@@ -335,6 +338,11 @@ function swap(key) {
 function act(action) {
   const [op, key] = action.split('-')
   if (!draft) {
+    if (op === 'rain') {
+      saved = {...rainExample}
+      state = 'music'
+      return render(null, rainHint)
+    }
     if (op === 'initial' || op === 'example') {
       saved = {...(op === 'initial' ? initial : example)}
       state = 'idle'
@@ -385,7 +393,8 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && draft) act('cancel')
 })
-render(null, '下段横長の配置例を表示しています。')
+act(location.hash === '#rain' ? 'rain' : 'example')
+if (location.hash === '#music') act('music')
 </script>
 <!--
 Material Design Icons, Google / AndroidX Compose, Apache License 2.0.
