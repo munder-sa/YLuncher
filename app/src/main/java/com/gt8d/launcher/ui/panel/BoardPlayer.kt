@@ -52,6 +52,8 @@ internal fun BoardPlayer(
     onEdit: () -> Unit = {},
     homeApp: AppInfo? = null,
 ) {
+    val homeVideo = video && homeApp != null
+    val splitVideo = video && homeApp == null
     val canToggle = expanded && now.lyricsQuery != null
     val paneLyrics = if (!canToggle || !lyricsEnabled) null else when (lyrics) {
         // 曲替わりで取得元の照合を待つ間も、歌詞欄を開いたままにする。
@@ -85,10 +87,10 @@ internal fun BoardPlayer(
         }
         Column(
             Modifier.fillMaxWidth().heightIn(min = height)
-                .padding(horizontal = 16.dp, vertical = if (video) 4.dp else 8.dp),
-            verticalArrangement = if (video) Arrangement.Center else Arrangement.SpaceBetween,
+                .padding(horizontal = 16.dp, vertical = if (homeVideo) 4.dp else 8.dp),
+            verticalArrangement = if (homeVideo) Arrangement.Center else Arrangement.SpaceBetween,
         ) {
-            if (!video) {
+            if (!homeVideo) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     if (homeApp == null) {
                         BoardClock(requireNotNull(time), Dims.MinTouch, Modifier.weight(1f), compact = true)
@@ -108,7 +110,9 @@ internal fun BoardPlayer(
                         }
                         LyricsToggle(lyricsEnabled, !lyricsEnabled || showLyrics, description, actions.onToggleLyrics)
                     }
-                    if (onExpand != null) {
+                    if (video) {
+                        Spacer(Modifier.width(Dims.MinTouch))
+                    } else if (onExpand != null) {
                         IconButton(onClick = onExpand, modifier = Modifier.size(Dims.MinTouch).testTag("board_expand")) {
                             Icon(if (expanded) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
                                 if (expanded) "ボードに戻る" else "音楽を拡大", Modifier.size(40.dp), tint = Color.White)
@@ -122,13 +126,20 @@ internal fun BoardPlayer(
                     LyricsPane(paneLyrics, now, Modifier.fillMaxWidth().height(maxOf(120.dp, height - reserved)))
                 }
             }
+            if (splitVideo) {
+                // 時計と操作部の間に置く。シークがない時はその高さを上下に分け、文字拡大時も外寸を保つ。
+                val inset = if (duration == null) Dims.MinTouch / 2 else 0.dp
+                Box(Modifier.padding(vertical = inset)) {
+                    BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
+                }
+            }
             Column {
                 if (video && homeApp != null) {
                     OneLineText(homeApp.boardLabel, Modifier.fillMaxWidth().testTag("board_heading"),
                         color = BoardCaption, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(BoardGap))
                 }
-                BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
+                if (!splitVideo) BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
                 if (duration != null) {
                     // 同じ曲のままでも再登録などで表示時のキーを持つ送信先が変わる。
                     // 親が持つ拡大状態はそのままに、進行中のドラッグだけを破棄する。
@@ -138,7 +149,7 @@ internal fun BoardPlayer(
                         SeekBar(duration, position, { if (active) actions.onSeek(it) },
                             tag = "board_seek", showTimes = !video, timesTag = "board_times")
                     }
-                } else {
+                } else if (!splitVideo) {
                     Spacer(Modifier.height(BoardGap))
                 }
                 BoardTransport(now.playing, controls, expanded, actions.onMediaAction)
@@ -175,22 +186,17 @@ private fun BoardMetadata(
     now: NowPlaying, video: Boolean, expanded: Boolean, onAction: (MediaAction) -> Unit, homeApp: AppInfo?,
 ) {
     // ホームの動画は見出しにアプリ名があるので、配信元の行には繰り返さない。
-    val compactVideo = video && homeApp == null
-    val app = if (compactVideo) videoAppName(now.pkg) else null
+    val app = if (video && homeApp == null) videoAppName(now.pkg) else null
     val title = now.title.ifBlank { app ?: if (video) "タイトル未取得" else "曲名未取得" }
     val subtitle = (app?.takeUnless { it == title } ?: now.artist)
         ?.takeIf { it.isNotBlank() && (!video || (it != title && it != homeApp?.boardLabel)) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             MarqueeText(title, Modifier.fillMaxWidth(), tag = "board_title",
-                fontSize = when {
-                    compactVideo -> 20.sp
-                    expanded -> 34.sp
-                    else -> 28.sp
-                }, fontWeight = FontWeight.Bold)
+                fontSize = if (expanded) 34.sp else 28.sp, fontWeight = FontWeight.Bold)
             if (subtitle != null) {
                 MarqueeText(subtitle, Modifier.fillMaxWidth(), tag = "board_subtitle",
-                    fontSize = if (compactVideo) 16.sp else 20.sp, color = Color(0xFFD4D2DB))
+                    fontSize = 20.sp, color = Color(0xFFD4D2DB))
             }
         }
         if (now.hasFavorite) {

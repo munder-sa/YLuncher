@@ -117,43 +117,40 @@ internal fun MusicBoard(
             // 退場中は待機時のスクロール位置を保ち、再生画面で先頭に戻す。
             val scrollKey = if (now == null) null else itemKey
             val scroll = key(scrollKey, now == null, music, expanded) { rememberScrollState() }
+            // 待機と動画の横長カレンダーは文字拡大時も月表示を保つ。
+            val monthHeight = if (!music && layout.wide && layout.single == BoardWidget.Calendar) {
+                216.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            } else null
             // 小さなウィンドウや大きな文字でも操作領域は縮めない。
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll, enabled = exiting == null),
-                verticalArrangement = if (music) Arrangement.spacedBy(BoardGap) else Arrangement.SpaceBetween,
+                verticalArrangement = if (now == null) Arrangement.SpaceBetween else Arrangement.spacedBy(BoardGap),
             ) {
-                if (music) {
-                    val playerHeight = if (expanded) height else maxOf(336.dp, height * .68f)
-                    key(itemKey) {
+                if (now != null) {
+                    val playerHeight = when {
+                        expanded -> height
+                        monthHeight != null -> maxOf(304.dp, height - monthHeight - BoardGap)
+                        else -> maxOf(336.dp, height * .68f)
+                    }
+                    key(itemKey, video) {
                         BoardPlayer(
-                            now = requireNotNull(now), position = state.position, actions = actions,
-                            controls = capabilities, video = false, height = playerHeight, time = time,
+                            now = now, position = state.position, actions = actions,
+                            controls = capabilities, video = video, height = playerHeight, time = time,
                             expanded = expanded, onExpand = { expanded = !expanded },
                             lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled,
                             onEdit = { onEdit(false) },
                         )
                     }
                     if (!expanded) {
-                        BoardWidgets(time.toLocalDate(), state.weather, idle = false,
-                            height = maxOf(116.dp, height - playerHeight - BoardGap),
-                            layout = layout, onAdd = onEdit, time = time)
+                        CompositionLocalProvider(LocalVideoBoard provides video) {
+                            BoardWidgets(time.toLocalDate(), state.weather, idle = false,
+                                height = monthHeight ?: maxOf(116.dp, height - playerHeight - BoardGap),
+                                layout = layout, onAdd = onEdit, time = time)
+                        }
                     }
                 } else {
-                    val idle = now == null
-                    val app = when {
-                        exiting != null -> exiting.app
-                        idle -> state.idleApp
-                        else -> null
-                    }?.takeIf { it.installed }
-                    val bottom = when {
-                        now != null -> {
-                            val metadata = if (now.hasFavorite) Dims.MinTouch else 48.dp
-                            val seek = if (capabilities.seek && (now.durationMs ?: 0L) > 0L) Dims.MinTouch else BoardGap
-                            maxOf(height * .35f, metadata + seek + Dims.MinTouch + 8.dp)
-                        }
-                        app != null -> Dims.MinTouch
-                        else -> 0.dp
-                    }
+                    val app = (if (exiting != null) exiting.app else state.idleApp)?.takeIf { it.installed }
+                    val bottom = if (app != null) Dims.MinTouch else 0.dp
                     // 通常音楽の BoardPlayer と同じ時計幅にする。拡大ボタンの場所は空けておく。
                     val headerTop = 8.dp
                     Row(
@@ -165,30 +162,22 @@ internal fun MusicBoard(
                         Spacer(Modifier.width(Dims.MinTouch))
                     }
                     val available = height - headerTop - Dims.MinTouch - bottom - BoardGap * 2
-                    val lower = if (idle && layout.hasLowerRow) layout.lowerRow else null
+                    val lower = if (layout.hasLowerRow) layout.lowerRow else null
                     val hasWeather = if (layout.wide) layout.single == BoardWidget.Weather
                         else layout.left == BoardWidget.Weather || layout.right == BoardWidget.Weather
                     val tileHeight = when {
                         lower != null -> ((available - BoardGap) / 2).coerceIn(116.dp, 176.dp)
-                        layout.wide && layout.single == BoardWidget.Calendar ->
-                            216.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                        idle && hasWeather -> available.coerceIn(116.dp, 216.dp)
+                        monthHeight != null -> monthHeight
+                        hasWeather -> available.coerceIn(116.dp, 216.dp)
                         else -> available.coerceIn(116.dp, 176.dp)
                     }
                     // 文字が折り返す場合はカードの実測高を優先し、余白だけを上下に等分する。
                     Box(Modifier.padding(vertical = BoardGap)) {
-                        CompositionLocalProvider(LocalVideoBoard provides !idle) {
-                            BoardWidgets(time.toLocalDate(), exiting?.weather ?: state.weather, idle, height = tileHeight,
-                                layout = layout, onAdd = onEdit, time = time, lowerRow = lower,
-                                lowerExit = exiting?.exit?.asState())
-                        }
+                        BoardWidgets(time.toLocalDate(), exiting?.weather ?: state.weather, idle = true, height = tileHeight,
+                            layout = layout, onAdd = onEdit, time = time, lowerRow = lower,
+                            lowerExit = exiting?.exit?.asState())
                     }
-                    if (now != null) {
-                        key(itemKey) {
-                            BoardPlayer(now, state.position, actions, capabilities, video = true,
-                                height = bottom, time = time)
-                        }
-                    } else if (app != null) {
+                    if (app != null) {
                         BoardIdleApp(app, if (exiting == null) actions.onLaunch else null)
                     } else {
                         // 下端行がなくても SpaceBetween で時計より下の中央に置く。

@@ -220,11 +220,30 @@ class MusicBoardTest : BoardComposeTest() {
         }
     }
 
+    private data class PlaybackBounds(val player: DpRect, val weather: DpRect, val date: DpRect)
+
+    private fun checkPlayerAndTiles(playerTag: String, frame: DpRect): PlaybackBounds {
+        val player = node(playerTag).checkInside(frame)
+        val weather = node("board_weather").checkInside(frame)
+        val date = node("board_date").checkInside(frame)
+        assertEquals(frame.top, player.top)
+        assertEquals(frame.left, player.left)
+        assertEquals(frame.right, player.right)
+        assertEquals(player.bottom + 8.dp, weather.top)
+        assertEquals(weather.top, date.top)
+        assertEquals(player.left, weather.left)
+        assertEquals(weather.right + 8.dp, date.left)
+        assertEquals(player.right, date.right)
+        assertEquals(frame.bottom, weather.bottom)
+        assertEquals(frame.bottom, date.bottom)
+        return PlaybackBounds(player, weather, date)
+    }
+
     @Test fun idleAndVideoKeepOneTouchRowAboveWidgets() {
         state = state.copy(now = null)
         board()
         val frame = node("music_board").getUnclippedBoundsInRoot()
-        fun checkHeaderAndTiles(height: Dp, bottom: Dp) {
+        fun checkHeaderAndDate() {
             val clock = node("board_clock").assertIsDisplayed().assertHeightIsEqualTo(72.dp)
                 .getUnclippedBoundsInRoot()
             val edit = touch("board_edit").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
@@ -233,20 +252,23 @@ class MusicBoardTest : BoardComposeTest() {
             assertEquals(frame.right - 16.dp - 144.dp, clock.right)
             assertEquals(clock.top, edit.top)
             assertTrue(clock.right <= edit.left)
-            for (tag in listOf("board_weather", "board_date")) {
-                checkCenteredTile(tag, height, bottom)
-            }
             assertTrue(bounds("board_weather").right < bounds("board_date").left)
             checkCompactDate()
         }
-        checkHeaderAndTiles(216.dp, frame.bottom)
+        checkHeaderAndDate()
+        for (tag in listOf("board_weather", "board_date")) {
+            checkCenteredTile(tag, 216.dp, frame.bottom)
+        }
         update {
             video = true
             state = state.copy(now = song)
         }
-        val player = node("board_video").assertIsDisplayed().getUnclippedBoundsInRoot()
-        assertEquals(frame.bottom, player.bottom)
-        checkHeaderAndTiles(176.dp, player.top)
+        checkHeaderAndDate()
+        val player = checkPlayerAndTiles("board_video", frame).player
+        node("board_video").assertHeightIsEqualTo(545.dp * .68f)
+        for (tag in listOf("board_clock", "board_edit")) {
+            rule.onNode(hasTestTag(tag) and hasAnyAncestor(hasTestTag("board_video"))).checkInside(player)
+        }
     }
 
     private fun gridBoard(
@@ -812,6 +834,41 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_video").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun wideVideoTileKeepsGapAndOnlyCalendarReservesMonthHeight() {
+        video = true
+        layout = BoardLayout(wide = true, single = BoardWidget.Weather)
+        var scale by mutableStateOf(1f)
+        gridBoard(scale = { scale })
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        fun checkWideTile(tag: String, playerHeight: Dp, tileHeight: Dp, scroll: Boolean = false) {
+            val player = node("board_video").assertHeightIsEqualTo(playerHeight).checkInside(frame)
+            val tile = node(tag).assertHeightIsEqualTo(tileHeight).getUnclippedBoundsInRoot()
+            assertEquals(frame.top, player.top)
+            assertEquals(frame.left, player.left)
+            assertEquals(frame.right, player.right)
+            assertEquals(player.left, tile.left)
+            assertEquals(player.right, tile.right)
+            assertEquals(player.bottom + 8.dp, tile.top)
+            if (scroll) {
+                assertTrue(tile.bottom > frame.bottom)
+                node(tag).performScrollTo()
+            }
+            assertEquals(frame.bottom, node(tag).checkInside(frame).bottom)
+        }
+        checkWideTile("board_weather", 374.dp, 168.dp)
+        update { layout = layout.copy(single = BoardWidget.Calendar) }
+        checkWideTile("board_date", 326.dp, 216.dp)
+        node("board_month").assertIsDisplayed()
+        node("board_week").assertDoesNotExist()
+
+        update { scale = .85f }
+        checkWideTile("board_date", 326.dp, 216.dp)
+        update { scale = 1.3f }
+        checkWideTile("board_date", 304.dp, 216.dp * 1.3f, scroll = true)
+        node("board_month").checkInside(node("board_date").getUnclippedBoundsInRoot())
+        node("board_week").assertDoesNotExist()
+    }
+
     @Test fun shortIdleBoardScrollsPastMinimumForecastToOpenRow() {
         state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true))
         layout = BoardLayout(wide = true, single = BoardWidget.Forecast)
@@ -868,6 +925,65 @@ class MusicBoardTest : BoardComposeTest() {
         assertTrue(bounds("board_weather").right < bounds("board_date").left)
     }
 
+    @Test fun videoMatchesMusicBoundsWithAndWithoutSeekAndFavoriteEvenWhenPaused() {
+        gridBoard()
+        val frame = node("music_board").assertWidthIsEqualTo(390.dp).assertHeightIsEqualTo(550.dp)
+            .getUnclippedBoundsInRoot()
+        val music = checkPlayerAndTiles("board_music", frame)
+        // 上段は 550dp の 68%。下段の高さは 550 - 374 - 8、各幅は (390 - 8) / 2。
+        assertEquals(374.dp, music.player.height)
+        for (tile in listOf(music.weather, music.date)) {
+            assertEquals(191.dp, tile.right - tile.left)
+            assertEquals(168.dp, tile.height)
+        }
+        fun transport() = listOf("board_prev", "board_play", "board_next").map {
+            touch(it).checkInside(music.player)
+        }
+        val buttons = transport()
+        val (prev, play, next) = buttons
+        val musicSeek = touch("board_seek").checkInside(music.player)
+        assertEquals(frame.left + 16.dp, musicSeek.left)
+        assertEquals(frame.right - 16.dp, musicSeek.right)
+        assertTrue(prev.left >= frame.left + 16.dp && next.right <= frame.right - 16.dp)
+        assertTrue(prev.right < play.left && play.right < next.left)
+        assertEquals(frame.left + frame.right, play.left + play.right)
+        for (button in buttons) assertEquals(music.player.bottom - 8.dp, button.bottom)
+
+        fun checkVideo() {
+            assertEquals(music, checkPlayerAndTiles("board_video", frame))
+            assertEquals(buttons, transport())
+            node("board_music").assertDoesNotExist()
+            node("board_expand").assertDoesNotExist()
+            node("board_times").assertDoesNotExist()
+            node("player_lyrics").assertDoesNotExist()
+            node("player_lyrics_toggle").assertDoesNotExist()
+        }
+        update { video = true }
+        checkVideo()
+        val clock = node("board_clock").checkInside(music.player)
+        val title = node("board_title").assertTextEquals("曲名").checkInside(music.player)
+        val source = node("board_subtitle").assertTextEquals("Apple Music").checkInside(music.player)
+        val seek = touch("board_seek").checkInside(music.player)
+        assertEquals(musicSeek.left, seek.left)
+        assertEquals(musicSeek.right, seek.right)
+        assertTrue(clock.bottom <= title.top && title.bottom <= source.top)
+        assertTrue(source.bottom <= seek.top && seek.bottom <= play.top)
+        touch("board_favorite").performClick()
+
+        update { controls = controls.copy(seek = false) }
+        checkVideo()
+        node("board_seek").assertDoesNotExist()
+        touch("board_favorite")
+        touch("board_play").assertContentDescriptionEquals("一時停止").performClick()
+
+        update { state = state.copy(now = song.copy(playing = false, hasFavorite = false)) }
+        checkVideo()
+        node("board_seek").assertDoesNotExist()
+        node("board_favorite").assertDoesNotExist()
+        touch("board_play").assertContentDescriptionEquals("再生").performClick()
+        assertEquals(listOf(MediaAction.Favorite, MediaAction.Pause, MediaAction.Play), media)
+    }
+
     @Test fun videoIgnoresArtworkAndKeepsPlayCenteredWithEitherSideMissing() {
         video = true
         state = state.copy(now = song.copy(pkg = Defaults.PKG_UNEXT, title = "本編",
@@ -882,12 +998,13 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_title").assertTextEquals("本編")
         node("board_subtitle").assertTextEquals("U-NEXT")
         assertTrue(bounds("board_clock").bottom < bounds("board_date").top)
-        assertTrue(bounds("board_weather").bottom < bounds("board_video").top)
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        val player = checkPlayerAndTiles("board_video", frame).player
         touch("board_seek")
         touch("board_prev")
         node("board_next").assertDoesNotExist()
         fun assertCentered() {
-            touch("board_play")
+            assertEquals(player.bottom - 8.dp, touch("board_play").checkInside(player).bottom)
             assertEquals(bounds("board_video").center.x, bounds("board_play").center.x, 1f)
         }
         assertCentered()
@@ -1195,6 +1312,46 @@ class MusicBoardTest : BoardComposeTest() {
         node("player_lyrics_toggle").assertDoesNotExist()
         changeTrack(song, lyrics)
         checkExpandedLyrics("歌詞のある曲")
+    }
+
+    @Test fun shortNarrowRtlVideoScrollsToControlsAndTilesWithLargeText() {
+        video = true
+        layout = BoardLayout(right = BoardWidget.Empty)
+        val edits = mutableListOf<Boolean>()
+        gridBoard(width = 320, height = 200, direction = LayoutDirection.Rtl, scale = { 1.3f },
+            onEdit = { edits += it })
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        val player = node("board_video").assertWidthIsEqualTo(320.dp).assertHeightIsEqualTo(336.dp)
+            .getUnclippedBoundsInRoot()
+        assertEquals(frame.top, player.top)
+        assertTrue(node("board_play").getUnclippedBoundsInRoot().top > frame.bottom)
+        assertEquals(player.bottom + 8.dp, node("board_weather").getUnclippedBoundsInRoot().top)
+        touch("board_edit").performClick()
+        node("board_favorite").performScrollTo()
+        touch("board_favorite").checkInside(frame)
+        touch("board_favorite").performClick()
+        node("board_seek").performScrollTo()
+        touch("board_seek").checkInside(frame)
+        node("board_play").performScrollTo()
+        val prev = touch("board_prev").checkInside(frame)
+        val play = touch("board_play").checkInside(frame)
+        val next = touch("board_next").checkInside(frame)
+        assertTrue(prev.right < play.left && play.right < next.left)
+        assertEquals(frame.left + frame.right, play.left + play.right)
+        assertEquals(node("board_video").getUnclippedBoundsInRoot().bottom - 8.dp, play.bottom)
+        touch("board_play").performClick()
+        assertEquals(listOf(MediaAction.Favorite, MediaAction.Pause), media)
+
+        node("board_add_right").performScrollTo()
+        val weather = node("board_weather").assertHeightIsEqualTo(116.dp).checkInside(frame)
+        val add = touch("board_add_right").assertHeightIsEqualTo(116.dp).checkInside(frame)
+        assertEquals(frame.left, weather.left)
+        assertEquals(weather.right + 8.dp, add.left)
+        assertEquals(frame.right, add.right)
+        assertEquals(weather.top, add.top)
+        assertEquals(frame.bottom, add.bottom)
+        touch("board_add_right").performClick()
+        assertEquals(listOf(false, true), edits)
     }
 
     @Test fun shortBoardScrollsToTilesWithoutShrinkingTheControls() {
