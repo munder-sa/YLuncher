@@ -1,7 +1,20 @@
 # YLuncher
 
-GT8D（Android 15）のための、車載向けカスタムランチャー。v3.1.3。
+GT8D（Android 15）のための、車載向けカスタムランチャー。v4.0.0。
 **いつもの左右の組み合わせを、ひと押しで。確実に、純正と同じ仕上がりで開きます。**
+
+## v4の新しいパネル
+
+**設定 → パネルとホーム → 新しいパネル** をオンにすると、分割画面で「ボード」「アプリ」「セット」を切り替えられます。初期設定はオフです。いつでも従来の表示に戻せます。
+
+- **ボード**では、鉛筆から天気・カレンダー・降雨予報・天気＋降雨を配置できます。待機時は最大2枠×2段。下段だけ横長にすることもできます。
+- **音楽や動画**の再生情報があるときは、上にプレイヤー、下にウィジェットが並びます。音楽を拡大して歌詞を表示したまま、同じアプリで次の曲に進めます。
+- **アプリ**には起動できるアプリをすべて表示します。パネルに登録したものが先頭に並び、列数は画面の幅に合わせて変わります。
+- **横広のホーム**は右側を再生専用にし、左側の時計や天気と重複する表示を省きました。
+
+[使い方と設定](docs/install.md#新しいパネル) ・ [v4.0.0のダウンロード](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release)
+
+## 従来の表示
 
 ![ホーム：画面セットも音楽も、ここから。](docs/site/img/home.png)
 
@@ -56,8 +69,8 @@ v3 で分割の仕組みを作り直し、「開かない」「崩れる」を�
 動作環境は GT8D・Android 15 です。最新の APK は [Releases](https://github.com/munder-sa/YLuncher/releases/latest) にあります。本体 → 中継（panel）の順にインストールし、YLuncher を既定のホームにします。
 
 ```sh
-adb install -r YLuncher-3.1.3.apk
-adb install -r YLuncher-panel-3.1.3.apk
+adb install -r YLuncher-4.0.0.apk
+adb install -r YLuncher-panel-4.0.0.apk
 adb shell cmd notification allow_listener com.gt8d.launcher/com.gt8d.launcher.media.MediaListenerService
 adb shell cmd role add-role-holder android.app.role.HOME com.gt8d.launcher 0
 ```
@@ -140,6 +153,6 @@ bash scripts/device-scenarios.sh --only set_cancel_cold
 bash scripts/device-scenarios.sh --only set_cancel_thenOpen
 ```
 
-準備と確認内容は [導入手順 §8](docs/install.md#8-場面テスト開発用) を参照してください。紹介ページは [docs/site/index.html](docs/site/index.html) です。
+準備と確認内容は [導入手順 §8](docs/install.md#8-場面テスト開発用) を参照してください。従来の画面は [v2.3.2当時の紹介ページ](docs/site/index.html) でも確認できます。
 
 自分用のプロジェクトです。

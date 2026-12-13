@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0（版118、2026-12-13）公開準備**。Task 369。ユーザーが4.0.0のPush・Releaseを依頼。実装はβ11と同じで、全5,422件成功。GT8D本体・中継とも配布用の正式版に更新し、設定・セット2・一時停止位置を維持。次はmainへの取り込み、タグ `v4.0.0-release` のPushとGitHub Releaseの公開・添付照合。
 - **4.0.0-beta11（版117、2026-12-13）**。Task 366〜368、`feat/v4-panel-redesign` の `ffd5d01`。分割ボードの動画は通常音楽と同じ上段の再生カードと下段のウィジェットに統一。GT8Dで縦横とも12pxを実測。関連127件成功。両APKを更新し、セット2の左にApple MusicのPVを全画面で一時停止、右にボードを復元。設定変更なし。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta10（版116、2026-12-13）**。Task 362〜365、`feat/v4-panel-redesign` の `4191bea`。同じ音楽アプリの曲替わりで通常・拡大ジャケット・歌詞の選択を維持。β9で再現した4件を含む関連165件成功。GT8Dは両APKともβ10。セット2の左はApple Music、右は拡大歌詞のまま1曲送り後に一時停止。設定変更なし。次は普段使いでの確認。正式化・公開は別途。
 - **4.0.0-beta9（版115、2026-12-13）**。Task 357〜361、`feat/v4-panel-redesign` の `59d8814`。分割ボードの「天気」を天気アイコン＋気温と水滴＋湿度の2行に統一。関連119件成功。GT8Dは両APKともβ9。セット2の上段カレンダーと天気、下段横長の降雨専用を維持。次はユーザーの見やすさ確認。正式化・公開は別途。
@@ -24,7 +25,7 @@
 - **4.0.0-beta2（版108、2026-12-13）**。ユーザー承認でタイマーを撤回し、[天気・カレンダー・降雨予報の2枠／横長](superpowers/plans/2026-12-13-v4-board-widgets.md)を実装。[操作デモ](design/yluncher-widget-editor.html)も更新。Task 325〜329、`feat/v4-panel-redesign`。GT8Dに本体・中継を導入済み。最後はセット5、右パネル6対4、天気とカレンダー。次はユーザーの見た目・押しやすさの確認。優先表示・アプリ別補正と⑤の正式化・公開は別途判断。
 - **4.0.0-beta1（版107、2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。実装 `a08577a` までの全5,146件成功。本体・中継ともGT8Dへ導入し新ボードをオンにした。最後はセット5、右パネル6対4。再生中の実測とユーザーの見た目・操作感の確認が残る。main・リモート・公開版の変更なし。
 - **動画・音楽判定の[実機調査](reviews/2026-12-12-panel-playback.md)（2026-12-12）**。Apple Music の通常曲と PV は独自キーで 1 と 2、Netflix と U-NEXT は本編の再生セッションあり、TVer は本編でも該当セッションなし。分割時は操作先を照合し、古いボタンを出さない。
-- **パネルのデザイン検討（2026-12-12）**。純正ナビ前提の[6対4の横長デモ](design/yluncher-split-board.html)が基準。音量は左の YouTube 側に集約し、右は時計とウィジェットを拡大。[右パネル単体](design/yluncher-music-board.html)は旧案として保持。デモはローカルの未追跡ファイル。
+- **パネルのデザイン検討（2026-12-12）**。純正ナビ前提の6対4の横長デモ（`docs/design/yluncher-split-board.html`）が基準。音量は左の YouTube 側に集約し、右は時計とウィジェットを拡大。右パネル単体（`docs/design/yluncher-music-board.html`）は旧案として保持。デモはローカルの未追跡ファイル。
 - **正式版 v3.1.3（版106、2026-12-12）**。Task 317、`569de91`。GT8D に導入し、設定とセット7の保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.3-release) を最新の正式版として公開済み。今回の依頼に残作業なし。
 - Task 310〜316 で[リファクタリング候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と中継の再起動制限修正を実施。統合 `0023bea` で全5,028件成功。3.1.3-beta1 の使用感についてユーザーから「特に問題なさそうです」と報告あり。C1・C2 は次段階。
 - 前の正式版は v3.1.2（版104、2026-12-12）。Task 309、`d5795d8`、タグ `v3.1.2-release`。
@@ -62,6 +63,14 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## Task 369　4.0.0 正式版の検証とGT8Dへの導入（2026-12-13）
+
+- ユーザーがβ11を確認し、v4のPushとリリースを依頼。[正式版の範囲](superpowers/plans/2026-12-12-v4-panel-redesign.md)を記録。v3からの更新と新規導入では従来表示を維持し、設定 →「パネルとホーム」→「新しいパネル」から切り替える。v4βの選択は引き継ぐ。README、導入手順、変更履歴を更新。ローカルの未追跡ファイル4件は公開対象外。
+- 起点 `5214029`。一時worktreeで `codex-run tasks/369-release-400.md` が終了0。共通版を117から118、4.0.0-beta11から4.0.0に変更。allowと差分を照合。`git diff --exit-code ffd5d01 -- app panelhost` でβ11と同じコードを確認。委譲ログは `.codex-bak/v4-369/`。
+- `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/369-release-400.md` で全テストとassembleDebugが成功。本体2,702件と中継9件をDebugとReleaseで実行し、延べ5,422件、失敗・エラー・スキップ0。両構成のテスト名が一致。XML 368ファイルは `.codex-bak/v4-release-tests/results-400.tar.gz`。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。配布物は `build/releases/v4.0.0/`。両APKで `apksigner verify --print-certs`、`aapt dump badging`、`aapt dump permissions`、`zipalign -c 4`、`sha256sum -c SHA256SUMS.txt` を確認。既存の署名設定を維持し、公開済みのv3.1.3と同じデバッグ鍵を使用。両APKはRelease構成でデバッグ無効。署名・要求権限はv3.1.3と同じ。
+- GT8Dに配布用APKを `adb install -r` で本体、中継の順に上書き。`dumpsys package` と `sha256sum` で版118、4.0.0、本体8b301279…、中継53655e17…を照合。設定ファイル、通知アクセス・ユーザー補助の登録、SystemUIとlauncher3のPIDは更新前後で一致。セット2の待機時2段と横長の降雨を確認。ドックで左をApple Musicに戻し、アプリタブからボードに戻って一時停止情報を再表示。左は元のPV全画面、再生位置は20.301秒のまま。右はプレイヤー上段、ウィジェット下段、縦横12pxでβ11に一致。一時画像は削除。正式版での再起動、全アプリ・全分割比の実機再試験は未実施。
 
 ## 4.0.0-beta11　分割ボードの動画を上段に配置（2026-12-13）
 
