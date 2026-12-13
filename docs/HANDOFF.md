@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta10（版116、2026-12-13）**。Task 362〜365、`feat/v4-panel-redesign` の `4191bea`。同じ音楽アプリの曲替わりで通常・拡大ジャケット・歌詞の選択を維持。β9で再現した4件を含む関連165件成功。GT8Dは両APKともβ10。セット2の左はApple Music、右は拡大歌詞のまま1曲送り後に一時停止。設定変更なし。次は普段使いでの確認。正式化・公開は別途。
 - **4.0.0-beta9（版115、2026-12-13）**。Task 357〜361、`feat/v4-panel-redesign` の `59d8814`。分割ボードの「天気」を天気アイコン＋気温と水滴＋湿度の2行に統一。関連119件成功。GT8Dは両APKともβ9。セット2の上段カレンダーと天気、下段横長の降雨専用を維持。次はユーザーの見やすさ確認。正式化・公開は別途。
 - **4.0.0-beta8（版114、2026-12-13）**。Task 353〜356、`feat/v4-panel-redesign` の `7771fa2`。待機時の「下段横長」を追加。関連222件成功。GT8Dの両APKを更新し、セット2で上段のカレンダーと天気を保持、下段の「天気＋降雨」を横長に設定。次はユーザーの見やすさ確認。正式化・公開は別途。
 - **4.0.0-beta7（版113、2026-12-13）**。Task 348〜352、`feat/v4-panel-redesign` の `238af97`。分割パネルの時計と鉛筆を通常音楽の位置に固定。待機時は2枠×2段に編集でき、再生情報が入ると下段が退く。関連415件成功（重複除外）。GT8Dに本体と中継を導入し、セット1の左Apple Music、右はカレンダーと天気＋降雨の1段に復帰。次はユーザーの使用感確認。正式化・公開は別途。
@@ -60,6 +61,13 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta10　曲送りでもミニプレーヤーの表示を維持（2026-12-13）
+
+- 起点 `bf50be5`、実装 `4191bea`。[仕様](superpowers/plans/2026-12-12-v4-panel-redesign.md)。拡大状態が曲の識別子で初期化されていた。同じ音楽アプリの再生が続く間は表示の選択を引き継ぎ、曲ごとにシーク・操作・歌詞を照合。歌詞オンで照合待ちの間は歌詞欄を維持し、歌詞のない曲でも設定を変えない。Androidの次・前・キュー移動通知は同じ音楽セッションなら既存の最大500msの保留を使い、その間の操作を無効化。動画、別アプリ、待機、手動縮小・戻るでは拡大を解除。
+- `codex-run tasks/362-keep-player-mode.md`、`codex-run tasks/363-player-mode-tests.md`、`codex-run tasks/364-hold-music-skip.md` は終了0。拡大解除を固定した既存3件に限りユーザーが新仕様の検証に更新することを承認。テスト8件追加。Task 365で担当範囲、統合7ファイルと報告を照合。`cmp`、`git diff --cached --check` 成功。ログは `.codex-bak/v4-362/`、363、364。一時worktreeは片付け済み。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.Board*' --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest' --tests 'com.gt8d.launcher.ui.panel.HomeBoard*' --tests 'com.gt8d.launcher.media.BoardPlayback*' --tests 'com.gt8d.launcher.media.MediaWatcherTest' :app:assembleRelease :panelhost:assembleRelease` で関連165件成功。失敗、エラー、スキップ0。両APKビルド・署名検証成功。同スクリプト・同オプションでβ9の本体に新テストだけを組み合わせ、`:app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest.expansionSurvivesItemChangeAndEndsOnRetapBackAndVideo' --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest.expandedLyricsShowLoadingDuringSameTitleTrackMatchAndRespectReturnToArtwork' --tests 'com.gt8d.launcher.ui.panel.BoardPanelBindingTest.expansionSurvivesSameTitleItemChangeButGesturesRequireOriginalSendKey' --tests 'com.gt8d.launcher.ui.panel.BoardPanelBindingTest.bufferingCancelsDragAndKeepsExpansionOnSameOrDifferentSongRecovery'` で旧挙動による失敗4件を確認。β10で同じ4件が成功したことをXMLで照合。XMLは `.codex-bak/v4-beta10-tests/`。全テストは正式化前に行う。
+- GT8Dに `adb install -r` で両APKを更新。版とSHA-256を照合。セット2を開き左をApple Musicに戻し、右のボードを拡大。元の再生待ちは1曲のみで「次へ」非対応。ユーザーが接続先の音量と選曲・1曲送り・一時停止を承認。ライブラリ内の複数曲アルバムを再生し、右の拡大歌詞表示で「次へ」を1回押して `input keyevent KEYCODE_MEDIA_PAUSE`。曲名・歌詞が切り替わり、拡大歌詞のまま。次曲の約1.8秒で一時停止を確認。設定ファイルのSHA-256、SystemUI・launcher3のPIDは更新前後で一致。実機確認用の一時画像は削除。曲戻し、自動送り、欠損や他アプリ・動画への移行は自動テストで確認。再起動・push・公開なし。
 
 ## 4.0.0-beta9　単独天気の気温と湿度（2026-12-13）
 
