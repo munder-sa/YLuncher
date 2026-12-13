@@ -12,7 +12,8 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版 v4.0.1（版121、2026-12-13、Task 372〜400）**。本体・パネル中継の両方をGT8Dに上書き、セット2を選んだホームで一時停止を維持。ボード9件と追加5項目を修正し、全5,572件成功。`7613055` をmainに取り込み、タグ `v4.0.1-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)を公開。再取得した3点は配布元と一致し、両APKは実機とも一致。今回の配布作業は完了。次は普段の曲送り・二本指操作での使用感をユーザーに確認する。広告・動画・ホームの歌詞取得の従来課題は別件。
+- **確認版 v4.0.2-beta1（版122、2026-12-13、Task 401〜408）**。`fix/v4-lyrics-target` の `abeea1c`（本体とテスト）・`0756ddc`（共通の版と統合検証）。広告・判別できた動画を歌詞検索から外し、分割ボードと別の曲を表示中のホームはジャケットに戻す。全5,604件成功。GT8Dの本体・中継ともに適用し、セット2を選んだホームで一時停止と歌詞を維持。次は広告を挟んだときとホームに戻ったときの普段の見え方をユーザーに確認する。正式化・main取り込み・Push・公開は未実施。
+- **公開中の正式版 v4.0.1（版121、2026-12-13、Task 372〜400）**。ボード9件と追加5項目を修正。全5,572件成功。`7613055` をmainに取り込み、タグ `v4.0.1-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)を公開。再取得した3点を配布元と照合済み。
 - **v4の画面と公開資料（2026-12-13）**。ボードは「設定 → パネルとホーム → 新しいパネル」で有効にする。v4の表示・配置は上書きで引き継ぐ。画面例はTask 371のサンプルデータ。v4.0.0の記録はTask 369〜371を参照。[帰り道の5場面](board.md#帰り道に一曲)と[曲を続けて送ったとき](board.md#曲を続けて送ったとき)を案内。
 - **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは無効。HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
 
@@ -72,6 +73,15 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 401〜408　広告・動画・ホームの歌詞を修正し、v4.0.2-beta1を確認（2026-12-13）
+
+- ユーザーがv4.0.1公開後に前回別件とした歌詞3項目を依頼。`f3550f1` から `fix/v4-lyrics-target` を作成。[判定条件と検証計画](superpowers/plans/2026-12-13-lyrics-selection.md)。Task 401〜407を `codex-run` で個別に委譲。変更範囲とallow、`.codex.conf`、`git diff --check` を照合。Task 403で分割動画の曲IDを確認する旧テストとの衝突に気づき、変更前に停止。Task 405で通常側の発行時に取得可否を判定し、分割の表示用データと既存テストをすべて維持した。
+- `abeea1c`（Task 401〜405・407）。広告フラグ1、Apple Musicの種別2と既知の動画アプリを除外。通常の歌詞キーを経由するApple接続復元・Apple・AMLL・LRCLIBにも反映。分割は有効な操作キーのある音楽だけを優先。ホームと別曲のときはホームにジャケットを残し、実際に取得していない曲の待ち表示を出さない。分割の解除、広告終了、同じ曲への復帰で歌詞オンを引き継ぐ。広告の通知がない場合や未判定の動画の完全な判別はできない。VLC等の未判定プレイヤーは通常の歌詞を維持。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest` と各指示書の `--tests` で検証。修正前はTask 401で59件中8件、402で14件中2件、407で1件中1件が失敗。修正後はメディア130件、表示106件、単独再生の広告復帰1件がすべて成功。架空のメタデータとテスト用の取得先で、広告・PVから開始した場合の取得と接続復元が0回であることを確認。2つのテストファイルは追加のみ。
+- `0756ddc`（Task 406・408）。`env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/408-lyrics-beta1-integration.md` の初回は本体Release 2,793件中、変更外の `AppleLyricsOkHttpTransportTest.cancellationOnReturnDispatchWinsOverCompletedResponse` だけが復帰通知の5秒待ちで失敗。Task 324・328にも同じ記録がある。原因は未確定。テスト・タイムアウト・実装を変更せず、Task 408の `:app:testReleaseUnitTest` で対象4クラス83件を別途実行してすべて成功。その後に他ビルドと分けた全体検証で本体2,793件、中継9件をDebug・Releaseで実行し、計5,604件すべて成功、エラー・スキップ0。v4.0.1から各16件増、既存テストの欠落なし。assembleDebugも成功。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` は同一差分の別worktreeで成功。`build/releases/v4.0.2-beta1/` に本体016c827c…、中継72e5fe00…とSHA256SUMS.txt。`unzip -tq`、`zipalign -c 4`、`apksigner verify --print-certs`、`aapt dump`、`sha256sum -c SHA256SUMS.txt` で両APKの版と整合性を確認。署名と権限はv4.0.1と一致、マニフェストの変更は版だけ。初回と最終のXMLは `.codex-bak/lyrics-402/`、各コマンドと結果は `build/verification/lyrics-402/final-results.json`。
+- GT8Dは両APKを `adb install -r` で更新。端末上の両方の版とSHA-256、`dumpsys package`、`dumpsys media_session`、設定ファイルのSHA-256、音量、通知アクセス・ユーザー補助、SystemUI・launcher3のPIDを更新前後で照合。選択済みのセット2（マップ＋パネル）では待機ボードを確認。`am start -W -n com.gt8d.launcher/.ui.home.HomeActivity` でホームに戻り、歌詞と一時停止位置1,783msを維持。`screencap -p` によるホームのプレイヤー右側529,944画素の比較では、更新直後・セット2往復後ともに更新前との差が0画素。確認区間の `logcat` にクラッシュやANRなし。広告・PV・2アプリ同時再生は自動テストで確認。実機の追加選曲・再生や端末再起動は行っていない。一時画像と検証用worktreeは削除済み。次は普段の使い方での確認。今回のβ版はローカルのみ。
 
 ## Task 400　v4.0.1を公開し、配布ファイルと実機を照合（2026-12-13）
 
