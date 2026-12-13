@@ -13,7 +13,7 @@
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
 - **正式版 v4.0.0（版118、2026-12-13）**。Task 369、`c90d904`。mainに取り込み、タグ `v4.0.0-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release)を公開済み。全5,422件成功。GT8Dの本体・中継とも再取得した配布APKと一致。設定を保持し、セット2の左にApple MusicのPVを一時停止、右にボードを復元した。新規導入とv3からの更新では「設定 → パネルとホーム → 新しいパネル」で有効にする。
-- **v4の公開資料（2026-12-13）**。Task 370、`3992066` をmainにPush済み。[資料一覧](README.md)から[導入手順](install.md)、[ボードの画面ガイド](board.md)、紹介ページ、ウィジェット編集デモを参照できる。リリース本文の画面例とリンクはこのコミットに固定した。タグ・配布物・実機は変更していない。公開依頼と資料更新に未解決の作業はない。
+- **v4の公開資料（2026-12-13）**。Task 371、`4404279` をmainにPush済み。[README](../README.md)とリリースの冒頭で、帰り道の選曲から歌詞を表示したままの曲送りまでを5場面で紹介。[画面ガイド](board.md#帰り道に一曲)、[ブラウザの無音デモ](README.md#ブラウザで試す)、[再生中も雨を見る配置](board.md#曲を聴く間も雨を見る)を案内した。リリース本文の画像と資料はこのコミットに固定。正式タグ、配布3点、GT8DはTask 369から変更なし。公開・資料更新に未解決の作業はない。
 - **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは無効。HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
 
 <details>
@@ -72,6 +72,14 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 371　車に乗ってから次の曲を聴くまでを体験できる資料に更新（2026-12-13）
+
+- ユーザーの希望に合わせ、純正ナビと併用する帰り道を軸に、待機中の雨量予報、再生、拡大、歌詞、曲送りをつないだ。READMEとGitHub Releaseは20秒の5場面で、狭い画面ではボードだけを大きく表示し、動きを減らす設定では静止画を表示。紹介ページは音を出さず手動で進める。鉛筆から現在の場面に合う編集例を開ける。時刻や再生位置は固定で、風景、2曲の情報、歌詞、天気は紹介用。ユーザーの画面や音源は使っていない。
+- 正式タグの一時worktreeで `codex-run tasks/371-docs-v4-screens.md` に撮影を委譲。allowと差分を照合し、追加した一時テスト1ファイルだけで既存ソースの変更なし。`/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.JourneyBoardCaptureTest'` は1件成功、失敗・スキップ0件。歌詞を開き、「次へ」で曲を替えても拡大歌詞が続くことを検証し、ホームを含む14画面を目視した。指示書・allow・テスト・元画像・XMLはローカルの `build/verification/docs-experience-instructions/`、委譲ログは `.codex-bak/v4-docs-371/`。一時worktreeは削除済み。
+- `python3 build/reports/docs-experience/check_docs.py` に資料13件を指定し、内部参照214件（見出し等86件を含む）、PNG 10枚、WebP 20点、スクリプトと配布名・ハッシュを検証。透過レイヤーを含む歌詞4枚の形式を検査に追加し、失敗0件。外部通信を無効にしたChromeの `--headless --dump-dom` で320〜1920pxの12幅、紹介ページと編集デモは6,696項目、ローカル用ZIPの展開後も6,696項目、いずれも失敗0件。検査用HTML、`verification.json`、`YLuncher-4.0.0-guide.zip` はローカルの `build/reports/docs-experience/` に保存。
+- `git diff --cached --check` と `git push origin refs/heads/main` 成功。資料コミット `4404279` の43ファイルをGitHubのGitオブジェクトと照合し、公開mainのZIPはアイコンを含む44件が一致。GitHub描画後の4文書の見出し参照98件と画像参照20件、リリースの参照14件を確認。公開画像4点は `curl` と `cmp` で一致し、PC幅・スマホ幅の通常と動き低減の4通りで選択画像を確認。`gh.exe release edit v4.0.0-release --notes-file build/releases/v4.0.0/RELEASE_NOTES.md` で本文のみ更新。`gh.exe release view`、最新リリースAPIと公開HTMLで本文、正式公開の状態、添付3点のサイズとSHA-256を確認。
+- GT8Dの本体・中継はTask 369で導入した4.0.0（118）を維持。今回の変更は資料のみで、実機操作、全テスト、APKの再ビルド、タグ変更、Pagesの新設は行っていない。
 
 ## Task 370　v4.0.0のREADMEと付随資料を更新（2026-12-13）
 
