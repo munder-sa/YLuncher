@@ -17,61 +17,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.ui.theme.Palette
-import com.gt8d.launcher.weather.HourlyTemperature
 import com.gt8d.launcher.weather.RainOutlook
-import java.time.LocalDateTime
-import java.time.temporal.ChronoUnit
 
 internal const val YAHOO_CREDIT = "Web Services by Yahoo! JAPAN"
 internal const val RAIN_UNIT = "mm/h"
-
-internal fun boardHours(time: LocalDateTime, hourly: List<HourlyTemperature>): List<HourlyTemperature> {
-    // 直近の正時も「今」なら含めない。欠測で後ろの時刻が前に詰まらないようにする。
-    val first = time.truncatedTo(ChronoUnit.HOURS).plusHours(3L - time.hour % 3)
-    return List(4) { index ->
-        val target = first.plusHours(3L * index)
-        hourly.firstOrNull { it.time == target } ?: HourlyTemperature(target, null)
-    }
-}
-
-internal fun boardDay(time: LocalDateTime, target: LocalDateTime) =
-    if (target.toLocalDate() == time.toLocalDate()) "今日" else "明日"
-
-@Composable
-internal fun BoardHourly(
-    time: LocalDateTime, hourly: List<HourlyTemperature>, tile: BoardTileSize, modifier: Modifier,
-) {
-    val hours = boardHours(time, hourly)
-    val columns = if (tile.narrow) 2 else 4
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(BoardGap)) {
-        repeat(4 / columns) { row ->
-            Row(Modifier.fillMaxWidth()) {
-                repeat(columns) { column ->
-                    val index = row * columns + column
-                    val target = hours[index].time
-                    val degrees = boardDegrees(hours[index].temperatureC)
-                    val day = boardDay(time, target)
-                    val hour = "${target.hour}時"
-                    Column(
-                        Modifier.weight(1f).testTag("board_hour_$index").semantics(mergeDescendants = true) {
-                            contentDescription = "$day$hour、気温${degrees ?: "不明"}"
-                        },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(if (tile.narrow) 0.dp else 4.dp),
-                    ) {
-                        if (tile.narrow) {
-                            Text("$day $hour", color = BoardCaption, fontSize = 14.sp, lineHeight = 18.sp)
-                        } else {
-                            Text(day, color = BoardCaption, fontSize = 13.sp, lineHeight = 16.sp)
-                            Text(hour, color = BoardCaption, fontSize = 16.sp, lineHeight = 18.sp)
-                        }
-                        BoardNumber(degrees ?: "—", if (tile.large) 20 else 18)
-                    }
-                }
-            }
-        }
-    }
-}
 
 internal fun validOutlook(rain: RainOutlook): RainOutlook {
     val minutes = when (rain) {

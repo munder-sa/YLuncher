@@ -67,7 +67,6 @@ internal class BoardTileSize(val width: Dp, val height: Dp, val idle: Boolean, v
     val room = height / scale
     val small = room < 160.dp
     val large = idle && room >= 260.dp
-    val narrow = width / scale < 380.dp
 }
 
 @Composable
@@ -103,19 +102,13 @@ internal fun BoardWidgets(
                         ) {
                             Text("＋ 追加", color = Color.White, fontSize = Dims.BodyText, textAlign = TextAlign.Center)
                         }
-                        BoardWidget.Weather -> Row(
+                        BoardWidget.Weather -> Column(
                             tile.testTag("board_weather").then(padding),
-                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(if (size.large) 4.dp else 2.dp, Alignment.CenterVertically),
                         ) {
-                            Column(
-                                Modifier.weight(if (layout.wide) .36f else 1f),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(if (size.large) 4.dp else 2.dp),
-                            ) {
-                                BoardWeather(weather, size, showRain = !layout.wide &&
-                                    BoardWidget.Rain !in slots && BoardWidget.Forecast !in slots)
-                            }
-                            if (layout.wide) BoardHourly(time, weather.current.hourly, size, Modifier.weight(.64f))
+                            BoardWeather(weather, size, showRain = !layout.wide &&
+                                BoardWidget.Rain !in slots && BoardWidget.Forecast !in slots)
                         }
                         BoardWidget.Calendar -> BoardCalendar(date, size, tile.testTag("board_date").then(padding))
                         BoardWidget.Rain -> Box(tile.testTag("board_rain_tile").then(padding), Alignment.Center) {
@@ -148,7 +141,7 @@ private fun BoardWeather(state: WeatherState, tile: BoardTileSize, showRain: Boo
         tile.wide -> 40
         else -> 44
     }
-    BoardWeatherIcon(icon, Modifier.size(if (tile.large) 56.dp else size.dp))
+    BoardWeatherIcon(icon, Modifier.size(if (tile.large) 56.dp else size.dp).testTag("board_weather_icon"))
     BoardNumber(degrees ?: "—", size, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
     val caption = if (tile.small || tile.wide) 16.sp else 20.sp
     Text(weatherName(icon), Modifier.fillMaxWidth(), color = BoardCaption, fontSize = caption,

@@ -1,7 +1,7 @@
 package com.gt8d.launcher.weather
 
 import java.io.IOException
-import java.time.LocalDateTime
+import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -23,7 +23,6 @@ import okhttp3.Request
 
 class OpenMeteoClient(
     private val baseUrl: HttpUrl = "https://api.open-meteo.com/".toHttpUrl(),
-    private val includeHourlyIcons: Boolean = false,
 ) {
     suspend fun fetch(lat: Double, lon: Double): CurrentWeather {
         val url = baseUrl.newBuilder()
@@ -31,8 +30,8 @@ class OpenMeteoClient(
             .addQueryParameter("latitude", roundedCoordinate(lat))
             .addQueryParameter("longitude", roundedCoordinate(lon))
             .addQueryParameter("current", "temperature_2m,relative_humidity_2m,weather_code,is_day")
-            .addQueryParameter("hourly", if (includeHourlyIcons) "temperature_2m,weather_code,is_day" else "temperature_2m")
-            .addQueryParameter("forecast_hours", "14")
+            .addQueryParameter("daily", "weather_code")
+            .addQueryParameter("forecast_days", "2")
             .addQueryParameter("timezone", "auto")
             .build()
         val response = fetchWeatherJson(url)
@@ -42,7 +41,7 @@ class OpenMeteoClient(
         val humidity = current?.get("relative_humidity_2m").integer()?.takeIf { it in 0..100 }
         // WeatherRepository は全項目が欠損した CurrentWeather との一致で再試行を決める。
         if (icon == null && temperature == null && humidity == null) return CurrentWeather(null, null, null)
-        return CurrentWeather(icon, temperature, humidity, parseHourly(response?.get("hourly")))
+        return CurrentWeather(icon, temperature, humidity, parseDaily(response?.get("daily")))
     }
 
     private fun JsonElement?.integer(): Int? =
@@ -58,31 +57,24 @@ class OpenMeteoClient(
     private fun JsonElement?.temperatureC(): Double? =
         (this as? JsonPrimitive)?.takeUnless { it.isString }?.doubleOrNull?.takeIf { it.isFinite() }
 
-    private fun parseTime(element: JsonElement): LocalDateTime? {
+    private fun parseDate(element: JsonElement): LocalDate? {
         if (element !is JsonPrimitive || !element.isString) return null
         return try {
-            LocalDateTime.parse(element.content)
+            LocalDate.parse(element.content)
         } catch (_: DateTimeParseException) {
             null
         }
     }
 
-    private fun parseHourly(hourly: JsonElement?): List<HourlyTemperature> {
-        if (hourly !is JsonObject) return emptyList()
-        val times = hourly["time"] as? JsonArray ?: return emptyList()
-        val temperatures = hourly["temperature_2m"] as? JsonArray
-        if (!includeHourlyIcons && times.size != temperatures?.size) return emptyList()
-        val codes = hourly["weather_code"] as? JsonArray
-        val days = hourly["is_day"] as? JsonArray
-        // 欠測があっても時刻と各項目は元の配列の同じ添字で対応させる。
-        return times.mapIndexedNotNull { index, element ->
-            val time = parseTime(element)
-            if (time == null) {
-                if (!includeHourlyIcons) return emptyList()
-                return@mapIndexedNotNull null
-            }
-            val icon = if (includeHourlyIcons) parseIcon(codes?.getOrNull(index), days?.getOrNull(index)) else null
-            HourlyTemperature(time, temperatures?.getOrNull(index).temperatureC(), icon)
+    private fun parseDaily(daily: JsonElement?): List<DailyWeather> {
+        if (daily !is JsonObject) return emptyList()
+        val dates = daily["time"] as? JsonArray ?: return emptyList()
+        val codes = daily["weather_code"] as? JsonArray
+        // 無効な日付を除いても、天気コードは元の配列の同じ添字で読む。
+        return dates.mapIndexedNotNull { index, element ->
+            val date = parseDate(element) ?: return@mapIndexedNotNull null
+            val code = codes?.getOrNull(index).integer()
+            DailyWeather(date, code?.let { weatherIconFor(it, true) })
         }
     }
 }

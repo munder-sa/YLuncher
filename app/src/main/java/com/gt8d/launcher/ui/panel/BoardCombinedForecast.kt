@@ -2,7 +2,6 @@ package com.gt8d.launcher.ui.panel
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,7 +20,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.ui.theme.Palette
-import com.gt8d.launcher.weather.HourlyTemperature
 import com.gt8d.launcher.weather.RainOutlook
 import com.gt8d.launcher.weather.WeatherState
 import java.time.LocalDateTime
@@ -36,7 +34,7 @@ internal fun BoardCombinedForecast(
     val gap = when {
         tile.small -> 2.dp
         tile.large -> 12.dp
-        else -> 6.dp
+        else -> 4.dp
     }
     val vertical = if (tile.small) 4.dp else 8.dp
     val density = LocalDensity.current
@@ -64,8 +62,14 @@ internal fun BoardCombinedForecast(
     val creditsHeight = if (stack) yahoo.height + meteo.height else maxOf(yahoo.height, meteo.height)
 
     val current = weather.current
-    val hours = listOf(HourlyTemperature(time, current.temperatureC, current.icon)) + boardHours(time, current.hourly)
-    val labels = hours.mapIndexed { index, hour -> if (index == 0) "今" else "${hour.time.hour}時" }
+    val today = time.toLocalDate()
+    val dailyIcon = current.daily.firstOrNull { it.date == today }?.icon
+    val icon = dailyIcon ?: current.icon
+    val description = when {
+        dailyIcon != null -> "今日の天気、${weatherName(dailyIcon)}"
+        icon != null -> "現在の天気、${weatherName(icon)}"
+        else -> weatherName(null)
+    }
     val rain = validOutlook(weather.rain)
     val values = rain.nextMmH
     val bars = values != null && values.any { it > 0.0 }
@@ -83,9 +87,9 @@ internal fun BoardCombinedForecast(
 
     // 出典・区切り・丸め誤差を引いてから、アイコンと棒を確保。任意の行は全列が入る場合だけ出す。
     val room = tile.height - vertical * 2 - creditsHeight - gap * 3 - 5.dp
-    val icon = minOf(width / 5 - 2.dp, room * .46f, 76.dp).coerceAtLeast(0.dp)
+    val iconSize = minOf(width, room * .46f, if (tile.large) 56.dp else 48.dp).coerceAtLeast(0.dp)
     val minRain = if (bars) 24.dp else 0.dp
-    var remaining = room - icon
+    var remaining = room - iconSize
     fun reserveRow(texts: List<String>): Boolean {
         val sizes = texts.map { measure(it, caption) }
         val height = sizes.maxOf { it.height }
@@ -95,7 +99,6 @@ internal fun BoardCombinedForecast(
     }
     val showTitle = !bars || rain is RainOutlook.None || remaining >= heading.height + minRain
     if (showTitle) remaining -= heading.height
-    val showHours = reserveRow(labels)
     val unitWidth = if (bars && showTitle) {
         measure(RAIN_UNIT, caption).width.takeIf { heading.width + BoardGap + it <= width - 2.dp }
     } else null
@@ -114,8 +117,9 @@ internal fun BoardCombinedForecast(
             Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
         ) {
-            ForecastHours(hours, labels, icon, if (showHours) caption else null)
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider))
+            BoardWeatherIcon(icon, Modifier.align(Alignment.CenterHorizontally).size(iconSize)
+                .testTag("board_forecast_icon").semantics { contentDescription = description })
+            Spacer(Modifier.fillMaxWidth().height(1.dp).background(Palette.Divider).testTag("board_forecast_divider"))
             Column(
                 Modifier.fillMaxWidth().testTag("board_forecast_graph").semantics {
                     contentDescription = if (showTitle) rainDescription(values) else "$summary、${rainDescription(values)}"
@@ -150,30 +154,6 @@ internal fun BoardCombinedForecast(
             Row(horizontalArrangement = Arrangement.spacedBy(BoardGap)) {
                 ForecastText(WEATHER_CREDIT, credit, Modifier.width(firstWidth(meteo.width, yahoo.width)), TextAlign.End)
                 ForecastText(YAHOO_CREDIT, credit, textAlign = TextAlign.Start)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ForecastHours(hours: List<HourlyTemperature>, labels: List<String>, icon: Dp, caption: TextStyle?) {
-    val time = hours.first().time
-    Row(Modifier.fillMaxWidth().testTag("board_forecast_hours")) {
-        hours.forEachIndexed { index, hour ->
-            val now = index == 0
-            val whenLabel = if (now) "今（${time.hour}時${time.minute}分）" else boardDay(time, hour.time) + labels[index]
-            val degrees = boardDegrees(hour.temperatureC) ?: "不明"
-            Column(
-                Modifier.weight(1f).testTag("board_forecast_hour_$index").semantics(mergeDescendants = true) {
-                    contentDescription = "$whenLabel、${weatherName(hour.icon)}、気温$degrees"
-                },
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                val frame = Modifier.size(icon).testTag("board_forecast_icon_$index")
-                val symbol = if (now) frame.background(Palette.Control, CircleShape).padding(icon * .06f)
-                    else frame.padding(icon * .1f)
-                BoardWeatherIcon(hour.icon, symbol)
-                if (caption != null) ForecastText(labels[index], caption)
             }
         }
     }

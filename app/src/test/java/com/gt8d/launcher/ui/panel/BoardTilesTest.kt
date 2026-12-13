@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -15,7 +16,7 @@ import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.ui.layout.textLayout
 import com.gt8d.launcher.weather.CurrentWeather
-import com.gt8d.launcher.weather.HourlyTemperature
+import com.gt8d.launcher.weather.DailyWeather
 import com.gt8d.launcher.weather.RainOutlook
 import com.gt8d.launcher.weather.WeatherIcon
 import com.gt8d.launcher.weather.WeatherState
@@ -114,45 +115,58 @@ class BoardTilesTest : BoardComposeTest() {
         assertEquals(bounds("board_week").right, left, 0f)
     }
 
-    @Test fun weatherUsesOnlyFutureThreeHourBoundariesAndKeepsGapsAcrossNewYear() {
+    private fun assertCenteredWeather(labels: List<String>) {
+        val frame = bounds("board_weather")
+        val icon = node("board_weather_icon").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(frame.center.x, icon.center.x, 1f)
+        assertTrue(icon.top >= frame.top && icon.bottom <= frame.bottom)
+        for (index in 0..4) node("board_hour_$index").assertDoesNotExist()
+        rule.onNodeWithText("時", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("明日", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        rule.onAllNodesWithContentDescription("気温", substring = true, useUnmergedTree = true).assertCountEquals(1)
+        var bottom = icon.bottom
+        for (label in labels) {
+            val text = rule.onNodeWithText(label).assertIsDisplayed()
+            val result = text.textLayout()
+            assertFalse(label, result.hasVisualOverflow)
+            assertEquals(1, result.lineCount)
+            assertEquals(TextAlign.Center, result.layoutInput.style.textAlign)
+            val rect = text.fetchSemanticsNode().boundsInRoot
+            assertEquals(frame.center.x, rect.center.x, 1f)
+            assertTrue(rect.left >= frame.left && rect.right <= frame.right)
+            assertTrue(rect.top >= bottom && rect.bottom <= frame.bottom)
+            bottom = rect.bottom
+        }
+    }
+
+    @Test fun wideWeatherCentersOnlyCurrentReadingsAcrossNewYear() {
         layout = BoardLayout(wide = true)
-        val nine = time.plusMinutes(1)
-        weather = WeatherState(CurrentWeather(WeatherIcon.CLEAR_NIGHT, -1.7, 67, hourly = listOf(
-            HourlyTemperature(nine.plusHours(9), 4.1),
-            HourlyTemperature(nine, 3.0),
-            HourlyTemperature(nine.plusHours(1), 99.0),
-            HourlyTemperature(nine.plusHours(3), -2.8),
-            HourlyTemperature(nine.plusHours(6), null),
-            HourlyTemperature(nine.plusHours(6).plusMinutes(1), 51.0),
-            HourlyTemperature(nine.plusHours(12), Double.NaN),
+        weather = WeatherState(CurrentWeather(WeatherIcon.CLEAR_NIGHT, -1.7, 67, daily = listOf(
+            DailyWeather(time.toLocalDate(), WeatherIcon.RAIN),
+            DailyWeather(time.toLocalDate().plusDays(1), WeatherIcon.FOG),
         )))
         tiles()
         node("board_weather").assertWidthIsEqualTo(405.dp).assertHasNoClickAction()
         node("board_date").assertDoesNotExist()
         rule.onNodeWithText("Open-Meteo").assertIsDisplayed()
         rule.onNodeWithText("-2℃").assertIsDisplayed()
-        node("board_hour_0").assertContentDescriptionEquals("今日21時、気温3℃")
-        node("board_hour_1").assertContentDescriptionEquals("明日0時、気温-3℃")
-        node("board_hour_1").assertTextEquals("明日", "0時", "-3℃")
-        node("board_hour_2").assertContentDescriptionEquals("明日3時、気温不明")
-        node("board_hour_3").assertContentDescriptionEquals("明日6時、気温4℃")
-        node("board_hour_4").assertDoesNotExist()
-        update { time = nine }
-        node("board_hour_0").assertContentDescriptionEquals("明日0時、気温-3℃")
-        node("board_hour_3").assertContentDescriptionEquals("明日9時、気温不明")
-        update {
-            val offHour = HourlyTemperature(nine.plusHours(6).plusMinutes(1), 51.0)
-            weather = weather.copy(current = weather.current.copy(hourly = listOf(offHour)))
-        }
-        node("board_hour_1").assertContentDescriptionEquals("明日3時、気温不明")
-        update {
-            time = nine.plusHours(3)
-            weather = WeatherState(CurrentWeather(WeatherIcon.SNOW, -1.0, null, hourly = emptyList()))
-        }
+        val labels = listOf("-2℃", "晴れ", "湿度 67%", "Open-Meteo")
+        assertCenteredWeather(labels)
+        rule.onNodeWithContentDescription("気温-2℃").assertTextEquals("-2℃")
+        rule.onNodeWithContentDescription("湿度67%").assertTextEquals("湿度 67%")
+        rule.onNodeWithText("雨").assertDoesNotExist()
+        update { time = time.toLocalDate().plusDays(1).atStartOfDay() }
+        assertCenteredWeather(labels)
+        rule.onNodeWithText("霧").assertDoesNotExist()
+        update { weather = weather.copy(current = weather.current.copy(icon = null, temperatureC = Double.NaN)) }
+        rule.onNodeWithContentDescription("気温不明").assertTextEquals("—")
+        assertCenteredWeather(listOf("—", "天気不明", "湿度 67%", "Open-Meteo"))
+        update { weather = WeatherState(CurrentWeather(WeatherIcon.SNOW, -1.0, null)) }
         rule.onNodeWithText("雪").assertIsDisplayed()
         rule.onNodeWithText("-1℃").assertIsDisplayed()
-        rule.onAllNodesWithText("—", useUnmergedTree = true).assertCountEquals(4)
-        node("board_hour_0").assertContentDescriptionEquals("今日3時、気温不明")
+        rule.onAllNodesWithText("—", useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithContentDescription("湿度不明").assertTextEquals("湿度 —")
+        assertCenteredWeather(listOf("-1℃", "雪", "湿度 —", "Open-Meteo"))
     }
 
     @Test fun rainBesideWeatherOwnsTheOnlySummaryAndCreditForAllFiveStates() {
@@ -245,13 +259,7 @@ class BoardTilesTest : BoardComposeTest() {
         weather = WeatherState(CurrentWeather(WeatherIcon.THUNDERSTORM_WITH_HAIL, -12.0, null),
             RainOutlook.StopsIn(60, List(5) { 1.0 } + 0.0))
         tiles(width = 320, scale = 1.3f)
-        assertTrue(bounds("board_hour_0").right <= bounds("board_hour_1").left)
-        assertTrue(bounds("board_hour_0").bottom <= bounds("board_hour_2").top)
-        for (label in listOf("ひょうを伴う雷雨", "-12℃", "Open-Meteo")) {
-            val text = rule.onNodeWithText(label).assertIsDisplayed()
-            assertFalse(label, text.textLayout().hasVisualOverflow)
-            assertTrue(text.fetchSemanticsNode().boundsInRoot.right <= bounds("board_hour_0").left)
-        }
+        assertCenteredWeather(listOf("-12℃", "ひょうを伴う雷雨", "Open-Meteo"))
         update { layout = BoardLayout(right = BoardWidget.Rain) }
         assertEquals(bounds("board_weather").bottom, bounds("board_rain_tile").bottom, 0f)
         assertTrue(bounds("board_weather").right < bounds("board_rain_tile").left)

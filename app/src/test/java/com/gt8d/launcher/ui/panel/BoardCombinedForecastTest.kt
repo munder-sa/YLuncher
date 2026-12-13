@@ -16,7 +16,7 @@ import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.ui.layout.textLayout
 import com.gt8d.launcher.weather.CurrentWeather
-import com.gt8d.launcher.weather.HourlyTemperature
+import com.gt8d.launcher.weather.DailyWeather
 import com.gt8d.launcher.weather.RainOutlook
 import com.gt8d.launcher.weather.WeatherIcon
 import com.gt8d.launcher.weather.WeatherState
@@ -37,16 +37,13 @@ import java.time.LocalDateTime
 @TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
 class BoardCombinedForecastTest : BoardComposeTest() {
     private val wide = BoardLayout(wide = true, single = BoardWidget.Forecast)
-    private val nine = LocalDateTime.of(2024, 12, 31, 21, 0)
-    private var time by mutableStateOf(nine.minusMinutes(1))
+    private val midnight = LocalDateTime.of(2025, 1, 1, 0, 0)
+    private var time by mutableStateOf(midnight.minusMinutes(1))
     private var layout by mutableStateOf(wide)
     private var weather by mutableStateOf(WeatherState(
-        CurrentWeather(WeatherIcon.CLEAR_NIGHT, -1.7, 67, listOf(
-            HourlyTemperature(nine.plusHours(9), 4.1, WeatherIcon.CLEAR_DAY),
-            HourlyTemperature(nine, 3.0, WeatherIcon.RAIN),
-            HourlyTemperature(nine.plusHours(3), -2.8, WeatherIcon.SNOW),
-            HourlyTemperature(nine.plusHours(6).plusMinutes(1), 51.0, WeatherIcon.OVERCAST),
-            HourlyTemperature(nine.plusHours(12), Double.NaN, WeatherIcon.FOG),
+        CurrentWeather(WeatherIcon.CLEAR_NIGHT, -1.7, 67, daily = listOf(
+            DailyWeather(midnight.toLocalDate(), WeatherIcon.SNOW),
+            DailyWeather(time.toLocalDate(), WeatherIcon.RAIN),
         )),
         RainOutlook.AllHour(listOf(1.0, 2.0, 3.0, 4.0, 5.0, 6.0)),
     ))
@@ -58,7 +55,7 @@ class BoardCombinedForecastTest : BoardComposeTest() {
                 LocalLayoutDirection provides direction,
             ) {
                 Column(Modifier.width(width.dp)) {
-                    BoardWidgets(time.toLocalDate(), weather, idle = height >= 216, height = height.dp,
+                    BoardWidgets(time.toLocalDate(), weather, idle = height >= 176, height = height.dp,
                         layout = layout, time = time)
                 }
             }
@@ -73,18 +70,26 @@ class BoardCombinedForecastTest : BoardComposeTest() {
     private fun assertFits(width: Int, height: Int) {
         node("board_forecast").assertHasNoClickAction().assertWidthIsEqualTo(width.dp).assertHeightIsEqualTo(height.dp)
         val frame = bounds("board_forecast")
-        val hours = bounds("board_forecast_hours")
-        val graph = bounds("board_forecast_graph")
-        assertTrue(hours.top >= frame.top && hours.bottom < graph.top && graph.height > 0f)
-        for (index in 0..4) {
-            val hour = bounds("board_forecast_hour_$index")
-            assertEquals(hours.left + hours.width * (index + .5f) / 5, hour.center.x, 1f)
-            assertEquals(hours.top, hour.top, 0f)
-            val icon = rule.onNodeWithTag("board_forecast_icon_$index", useUnmergedTree = true)
-                .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-            assertTrue(icon.left >= hour.left && icon.right <= hour.right && icon.bottom <= hours.bottom)
-        }
         val inside = hasAnyAncestor(hasTestTag("board_forecast"))
+        val icons = SemanticsMatcher("天気アイコン") {
+            it.config.getOrElse(SemanticsProperties.TestTag) { "" }.startsWith("board_forecast_icon")
+        }
+        rule.onAllNodes(inside and icons, useUnmergedTree = true).assertCountEquals(1)
+        node("board_forecast_hours").assertDoesNotExist()
+        for (index in 0..4) node("board_forecast_hour_$index").assertDoesNotExist()
+        val icon = node("board_forecast_icon").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val divider = bounds("board_forecast_divider")
+        val graph = bounds("board_forecast_graph")
+        assertEquals(frame.center.x, icon.center.x, 1f)
+        assertEquals(icon.width, icon.height, 0f)
+        assertTrue(icon.left >= frame.left && icon.right <= frame.right)
+        assertTrue(icon.top >= frame.top && icon.bottom < divider.top)
+        assertTrue(divider.height > 0f && divider.bottom < graph.top && graph.height > 0f)
+        assertEquals(graph.left, divider.left, 0f)
+        assertEquals(graph.right, divider.right, 0f)
+        assertTrue(graph.left >= frame.left && graph.right <= frame.right)
+        rule.onAllNodes(inside and hasContentDescription("気温", substring = true), useUnmergedTree = true)
+            .assertCountEquals(0)
         rule.onAllNodes(inside and hasScrollAction()).assertCountEquals(0)
         val credits = listOf("Open-Meteo", "Web Services by Yahoo! JAPAN").map {
             rule.onNode(inside and hasText(it)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
@@ -93,6 +98,7 @@ class BoardCombinedForecastTest : BoardComposeTest() {
         assertTrue(credits[0].right <= credits[1].left || credits[0].bottom <= credits[1].top)
         val texts = rule.onAllNodes(inside and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
             useUnmergedTree = true)
+        val hourlyOrTemperature = Regex("今|[0-9]+時(?!間)|℃|湿度")
         for (i in texts.fetchSemanticsNodes().indices) {
             val text = texts[i].assertIsDisplayed()
             val result = text.textLayout()
@@ -101,31 +107,74 @@ class BoardCombinedForecastTest : BoardComposeTest() {
             val rect = text.fetchSemanticsNode().boundsInRoot
             assertTrue(rect.left >= frame.left && rect.right <= frame.right)
             assertTrue(rect.top >= frame.top && rect.bottom <= frame.bottom)
+            assertTrue(rect.top >= graph.top)
+            assertFalse(hourlyOrTemperature.containsMatchIn(result.layoutInput.text.text))
             assertEquals(result.size.height.toFloat(), rect.height, 0f)
         }
     }
 
-    @Test fun homeShowsFiveIconsWithOnlyTimeLabelsAndPreservesGapsAcrossNewYear() {
-        tiles(390, 389)
-        assertFits(390, 389)
-        val descriptions = listOf("今（20時59分）、晴れ、気温-2℃", "今日21時、雨、気温3℃",
-            "明日0時、雪、気温-3℃", "明日3時、天気不明、気温不明", "明日6時、晴れ、気温4℃")
-        listOf("今", "21時", "0時", "3時", "6時").forEachIndexed { index, label ->
-            node("board_forecast_hour_$index").assertContentDescriptionEquals(descriptions[index]).assertTextEquals(label)
-        }
-        rule.onNodeWithTag("board_forecast_icon_0", useUnmergedTree = true).assertWidthIsAtLeast(60.dp)
-        node("board_forecast_hour_5").assertDoesNotExist()
+    @Test fun homeCentersOneDailyIconAndChangesAtNewYearWithoutTimeOrTemperature() {
+        tiles(390, 176)
+        assertFits(390, 176)
+        node("board_forecast_icon").assertContentDescriptionEquals("今日の天気、雨")
+            .assertWidthIsEqualTo(48.dp)
         for (label in listOf("晴れ", "雪", "℃", "湿度")) {
             rule.onNodeWithText(label, substring = true, useUnmergedTree = true).assertDoesNotExist()
         }
-        update { time = nine }
-        node("board_forecast_hour_1").assertContentDescriptionEquals("明日0時、雪、気温-3℃")
-        node("board_forecast_hour_4").assertContentDescriptionEquals("明日9時、霧、気温不明")
-        update {
-            weather = WeatherState(CurrentWeather(null, null, null, listOf(HourlyTemperature(nine.plusHours(3), 1.0))))
+        node("board_forecast_summary").assertIsDisplayed().assertTextEquals("1時間以上雨")
+        for (m in 10..60 step 10) {
+            node("board_forecast_bar_$m").assertIsDisplayed()
+            rule.onNodeWithText("+${m}分").assertIsDisplayed()
         }
-        node("board_forecast_hour_0").assertContentDescriptionEquals("今（21時0分）、天気不明、気温不明")
-        node("board_forecast_hour_1").assertContentDescriptionEquals("明日0時、天気不明、気温1℃")
+        update { time = midnight }
+        node("board_forecast_icon").assertContentDescriptionEquals("今日の天気、雪")
+        assertFits(390, 176)
+    }
+
+    @Test fun onlyExactDateMatchesAndMissingDailyIconFallsBackToCurrentOrUnknown() {
+        val today = midnight.toLocalDate()
+        time = midnight
+        val otherDates = listOf(
+            DailyWeather(today.minusYears(1), WeatherIcon.RAIN),
+            DailyWeather(today.plusMonths(1), WeatherIcon.FOG),
+            DailyWeather(today.plusDays(1), WeatherIcon.SNOW),
+        )
+        weather = weather.copy(current = weather.current.copy(daily = otherDates))
+        tiles(390, 389)
+        assertFits(390, 389)
+        node("board_forecast_icon").assertWidthIsEqualTo(56.dp).assertContentDescriptionEquals("現在の天気、晴れ")
+        update {
+            weather = weather.copy(current = weather.current.copy(
+                icon = WeatherIcon.OVERCAST, daily = otherDates + DailyWeather(today, null)))
+        }
+        node("board_forecast_icon").assertContentDescriptionEquals("現在の天気、曇り")
+        update { weather = weather.copy(current = weather.current.copy(icon = null)) }
+        node("board_forecast_icon").assertContentDescriptionEquals("天気不明")
+        assertFits(390, 389)
+        update {
+            val daily = otherDates + DailyWeather(today, WeatherIcon.FOG)
+            weather = weather.copy(current = weather.current.copy(daily = daily))
+        }
+        node("board_forecast_icon").assertContentDescriptionEquals("今日の天気、霧")
+        update { weather = WeatherState(CurrentWeather(WeatherIcon.RAIN, null, null)) }
+        node("board_forecast_icon").assertContentDescriptionEquals("現在の天気、雨")
+        update { weather = WeatherState() }
+        node("board_forecast_icon").assertContentDescriptionEquals("天気不明")
+        assertFits(390, 389)
+    }
+
+    @Test fun largeFontKeepsSixBarsAndBothCreditsInWideAndSplitHomeTiles() {
+        tiles(390, 176, 1.3f)
+        assertFits(390, 176)
+        update { layout = BoardLayout(left = BoardWidget.Empty, right = BoardWidget.Forecast) }
+        assertFits(191, 176)
+        node("board_forecast_icon").assertContentDescriptionEquals("今日の天気、雨")
+        val graph = bounds("board_forecast_graph")
+        for (m in 10..60 step 10) {
+            val bar = node("board_forecast_bar_$m").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue(bar.top >= graph.top && bar.bottom <= graph.bottom)
+            assertTrue(bar.left >= graph.left && bar.right <= graph.right)
+        }
     }
 
     @Test fun sixRainSamplesUseOneScaleAndTenMinuteLabels() {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +26,9 @@ import java.util.Locale
 private val WeekdayFormat = DateTimeFormatter.ofPattern("EEEE", Locale.JAPAN)
 private val WeekdayColor = Color(0xFFFF846B)
 
+// BoardTileSize の idle は動画・音楽ともに false。音楽枠の日付サイズは維持する。
+internal val LocalVideoBoard = staticCompositionLocalOf { false }
+
 @Composable
 internal fun BoardCalendar(date: LocalDate, tile: BoardTileSize, modifier: Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -33,18 +37,13 @@ internal fun BoardCalendar(date: LocalDate, tile: BoardTileSize, modifier: Modif
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (tile.idle && !tile.small) 8.dp else 2.dp),
         ) {
-            val caption = when {
-                tile.small -> 18.sp
-                tile.idle && !tile.wide -> 26.sp
-                else -> 20.sp
-            }
+            val caption = if (tile.small) 18.sp else 20.sp
             Text("${date.monthValue}月", Modifier.fillMaxWidth(), color = Color.White, fontSize = caption,
                 lineHeight = caption, textAlign = TextAlign.Center)
             BoardNumber(date.dayOfMonth.toString(), when {
                 tile.small -> 40
                 tile.wide -> if (tile.large) 72 else 52
-                tile.large -> 88
-                tile.idle -> 72
+                tile.idle || LocalVideoBoard.current -> 52
                 else -> 56
             })
             Text(date.format(WeekdayFormat), Modifier.fillMaxWidth(), color = WeekdayColor, fontSize = caption,

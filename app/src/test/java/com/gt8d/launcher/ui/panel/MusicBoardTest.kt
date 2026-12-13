@@ -8,12 +8,17 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.gt8d.launcher.config.BoardLayout
+import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.config.Defaults
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.media.lyrics.LyricLine
@@ -73,6 +78,7 @@ class MusicBoardTest : BoardComposeTest() {
         showCar = false, needsPermission = false,
     ))
     private var video by mutableStateOf(false)
+    private var layout by mutableStateOf(BoardLayout())
     private var itemKey by mutableStateOf(Any())
     private var controls by mutableStateOf(BoardControls(
         play = true, pause = true, previous = true, next = true, seek = true,
@@ -95,7 +101,8 @@ class MusicBoardTest : BoardComposeTest() {
                 LocalClockLayoutObserver provides observer,
                 LocalLyricsDetailSemantics provides true,
             ) {
-                MusicBoard(state, actions, video, controls, itemKey, Modifier.size(width.dp, height.dp))
+                MusicBoard(state, actions, video, controls, itemKey, Modifier.size(width.dp, height.dp),
+                    layout = layout)
             }
         }
     }
@@ -109,27 +116,121 @@ class MusicBoardTest : BoardComposeTest() {
     private fun touch(tag: String) = node(tag).assertIsDisplayed()
         .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
 
+    private fun checkCenteredTile(tag: String, height: Dp, bottom: Dp) {
+        val top = node("board_clock").getUnclippedBoundsInRoot().bottom
+        val tile = node(tag).assertIsDisplayed().assertHeightIsEqualTo(height).getUnclippedBoundsInRoot()
+        with(rule.density) {
+            // 余白が奇数ピクセルなら上側に1px多く配分する。
+            val space = bottom.roundToPx() - top.roundToPx() - height.roundToPx()
+            val above = tile.top.roundToPx() - top.roundToPx()
+            val below = bottom.roundToPx() - tile.bottom.roundToPx()
+            assertEquals((space + 1) / 2, above)
+            assertEquals(space / 2, below)
+            assertTrue(above >= 8.dp.roundToPx())
+            assertTrue(below >= 8.dp.roundToPx())
+        }
+    }
+
+    private fun checkCompactDate() {
+        val labels = node("board_date").onChildren()
+        labels.assertCountEquals(3)
+        for ((index, size) in listOf(20.sp, 52.sp, 20.sp).withIndex()) {
+            assertEquals(size, labels[index].assertIsDisplayed().textLayout().layoutInput.style.fontSize)
+        }
+    }
+
     @Test fun idleAndVideoKeepOneTouchRowAboveWidgets() {
         state = state.copy(now = null)
         board()
-        fun checkHeaderAndTiles(bottom: Dp) {
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        fun checkHeaderAndTiles(height: Dp, bottom: Dp) {
             val clock = node("board_clock").assertIsDisplayed().assertHeightIsEqualTo(72.dp)
                 .getUnclippedBoundsInRoot()
             val edit = touch("board_edit").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
+            assertEquals(frame.top, clock.top)
             assertEquals(clock.top, edit.top)
             assertTrue(clock.right <= edit.left)
             for (tag in listOf("board_weather", "board_date")) {
-                val tile = node(tag).assertIsDisplayed().getUnclippedBoundsInRoot()
-                assertEquals(clock.bottom + 8.dp, tile.top)
-                assertEquals(bottom, tile.bottom)
+                checkCenteredTile(tag, height, bottom)
             }
+            assertTrue(bounds("board_weather").right < bounds("board_date").left)
+            checkCompactDate()
         }
-        checkHeaderAndTiles(node("music_board").getUnclippedBoundsInRoot().bottom)
+        checkHeaderAndTiles(216.dp, frame.bottom)
         update {
             video = true
             state = state.copy(now = song)
         }
-        checkHeaderAndTiles(node("board_video").assertIsDisplayed().getUnclippedBoundsInRoot().top - 8.dp)
+        val player = node("board_video").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(frame.bottom, player.bottom)
+        checkHeaderAndTiles(176.dp, player.top)
+    }
+
+    @Test fun idleCalendarAndForecastStayCompactWithAndWithoutOpenRow() {
+        state = state.copy(now = null)
+        layout = BoardLayout(left = BoardWidget.Calendar, right = BoardWidget.Forecast)
+        board(width = 600, direction = LayoutDirection.Rtl)
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        node("board_idle_open").assertDoesNotExist()
+        checkCenteredTile("board_date", 176.dp, frame.bottom)
+        checkCenteredTile("board_forecast", 176.dp, frame.bottom)
+        checkCompactDate()
+        val date = node("board_date").assertWidthIsEqualTo(296.dp).getUnclippedBoundsInRoot()
+        val forecast = node("board_forecast").assertWidthIsEqualTo(296.dp).getUnclippedBoundsInRoot()
+        assertEquals(frame.left, date.left)
+        assertEquals(date.right + 8.dp, forecast.left)
+        assertEquals(frame.right, forecast.right)
+
+        update { state = state.copy(idleApp = AppInfo("music", "音楽アプリ", null, true)) }
+        val open = touch("board_idle_open").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
+        assertEquals(frame.bottom, open.bottom)
+        checkCenteredTile("board_date", 176.dp, open.top)
+        checkCenteredTile("board_forecast", 176.dp, open.top)
+
+        update { layout = BoardLayout(wide = true, single = BoardWidget.Forecast) }
+        node("board_date").assertDoesNotExist()
+        node("board_forecast").assertWidthIsEqualTo(600.dp)
+        assertEquals(open, touch("board_idle_open").getUnclippedBoundsInRoot())
+        checkCenteredTile("board_forecast", 176.dp, open.top)
+        update { state = state.copy(idleApp = null) }
+        node("board_idle_open").assertDoesNotExist()
+        checkCenteredTile("board_forecast", 176.dp, frame.bottom)
+    }
+
+    @Test fun wideCalendarKeepsMonthWithLargeTextInIdleAndVideo() {
+        state = state.copy(now = null)
+        layout = BoardLayout(wide = true, single = BoardWidget.Calendar)
+        host {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                MusicBoard(state, actions, video, controls, itemKey, Modifier.size(320.dp, 640.dp),
+                    layout = layout)
+            }
+        }
+        fun checkMonth() {
+            node("board_date").assertHeightIsEqualTo(216.dp * 1.3f)
+            node("board_month").assertIsDisplayed()
+            node("board_week").assertDoesNotExist()
+        }
+        checkMonth()
+        update {
+            video = true
+            state = state.copy(now = song)
+        }
+        checkMonth()
+        node("board_video").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun shortIdleBoardScrollsPastMinimumForecastToOpenRow() {
+        state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true))
+        layout = BoardLayout(wide = true, single = BoardWidget.Forecast)
+        board(width = 320, height = 116)
+        val clock = node("board_clock").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
+        val tile = node("board_forecast").assertHeightIsEqualTo(116.dp).getUnclippedBoundsInRoot()
+        assertEquals(clock.bottom + 8.dp, tile.top)
+        assertEquals(tile.bottom + 8.dp, node("board_idle_open").getUnclippedBoundsInRoot().top)
+        node("board_idle_open").performScrollTo()
+        touch("board_idle_open").performClick()
+        assertEquals(listOf("music"), launches)
     }
 
     @Test fun musicWithoutArtworkKeepsControlsAndBothTiles() {

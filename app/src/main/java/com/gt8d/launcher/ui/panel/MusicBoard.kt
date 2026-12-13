@@ -11,12 +11,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.config.BoardLayout
+import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.ui.lifecycle.rememberMinuteTime
 import com.gt8d.launcher.ui.theme.Dims
 
@@ -88,7 +90,7 @@ internal fun MusicBoard(
             val scroll = key(itemKey, music, expanded) { rememberScrollState() }
             Column(
                 Modifier.fillMaxSize().verticalScroll(scroll),
-                verticalArrangement = Arrangement.spacedBy(BoardGap),
+                verticalArrangement = if (music) Arrangement.spacedBy(BoardGap) else Arrangement.SpaceBetween,
             ) {
                 if (music) {
                     val playerHeight = if (expanded) height else maxOf(336.dp, height * .68f)
@@ -118,15 +120,27 @@ internal fun MusicBoard(
                         app != null -> Dims.MinTouch
                         else -> 0.dp
                     }
-                    val available = height - bottom - BoardGap * (if (bottom > 0.dp) 2 else 1)
                     val headerHeight = Dims.MinTouch
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         BoardClock(time, headerHeight, Modifier.weight(1f))
                         BoardEditButton { onEdit(false) }
                     }
-                    BoardWidgets(time.toLocalDate(), state.weather, idle,
-                        height = maxOf(if (idle) 216.dp else 116.dp, available - headerHeight),
-                        layout = layout, onAdd = onEdit, time = time)
+                    val available = height - headerHeight - bottom - BoardGap * 2
+                    val hasWeather = if (layout.wide) layout.single == BoardWidget.Weather
+                        else layout.left == BoardWidget.Weather || layout.right == BoardWidget.Weather
+                    val tileHeight = when {
+                        layout.wide && layout.single == BoardWidget.Calendar ->
+                            216.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                        idle && hasWeather -> available.coerceIn(116.dp, 216.dp)
+                        else -> available.coerceIn(116.dp, 176.dp)
+                    }
+                    // 文字が折り返す場合はカードの実測高を優先し、余白だけを上下に等分する。
+                    Box(Modifier.padding(vertical = BoardGap)) {
+                        CompositionLocalProvider(LocalVideoBoard provides !idle) {
+                            BoardWidgets(time.toLocalDate(), state.weather, idle, height = tileHeight,
+                                layout = layout, onAdd = onEdit, time = time)
+                        }
+                    }
                     if (now != null) {
                         key(itemKey) {
                             BoardPlayer(now, state.position, actions, capabilities, video = true,
@@ -134,6 +148,9 @@ internal fun MusicBoard(
                         }
                     } else if (app != null) {
                         BoardIdleApp(app, actions.onLaunch)
+                    } else {
+                        // 下端行がなくても SpaceBetween で時計より下の中央に置く。
+                        Spacer(Modifier.height(0.dp))
                     }
                 }
             }

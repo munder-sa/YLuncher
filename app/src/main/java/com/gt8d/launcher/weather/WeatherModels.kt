@@ -1,18 +1,17 @@
 package com.gt8d.launcher.weather
 
-import java.time.LocalDateTime
+import java.time.LocalDate
 
-data class HourlyTemperature(
-    val time: LocalDateTime,
-    val temperatureC: Double?,
-    val icon: WeatherIcon? = null,
+data class DailyWeather(
+    val date: LocalDate,
+    val icon: WeatherIcon?,
 )
 
 data class CurrentWeather(
     val icon: WeatherIcon?,
     val temperatureC: Double?,
     val humidityPercent: Int?,
-    val hourly: List<HourlyTemperature> = emptyList(),
+    val daily: List<DailyWeather> = emptyList(),
 )
 
 enum class WeatherIcon {
