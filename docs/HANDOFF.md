@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta8（版114、2026-12-13）**。Task 353〜356、`feat/v4-panel-redesign` の `7771fa2`。待機時の「下段横長」を追加。関連222件成功。GT8Dの両APKを更新し、セット2で上段のカレンダーと天気を保持、下段の「天気＋降雨」を横長に設定。次はユーザーの見やすさ確認。正式化・公開は別途。
 - **4.0.0-beta7（版113、2026-12-13）**。Task 348〜352、`feat/v4-panel-redesign` の `238af97`。分割パネルの時計と鉛筆を通常音楽の位置に固定。待機時は2枠×2段に編集でき、再生情報が入ると下段が退く。関連415件成功（重複除外）。GT8Dに本体と中継を導入し、セット1の左Apple Music、右はカレンダーと天気＋降雨の1段に復帰。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta6（版112、2026-12-13）**。Task 344〜347、`feat/v4-panel-redesign` の `10e977b`。分割ボードを小型化し、「天気＋降雨」は今日のアイコン1つと直近1時間の雨に変更。関連337件成功。GT8Dに本体と中継を導入し、セット1で左Apple Music、右カレンダーと天気＋降雨に復帰。次はユーザーの見やすさ確認。正式化と公開は別途。
 - **4.0.0-beta5（版111、2026-12-13）**。Task 335〜343、`feat/v4-panel-redesign` の `d82cd5f`。横広ホーム右側は再生専用。分割パネルでは「天気＋降雨」を追加し、「アプリ」を幅に応じた全件表示に変更。全5,306件成功。GT8Dに両APKを導入してホームへ復帰。分割の左枠はカレンダー、右枠は天気＋降雨。歌詞オフ。次はユーザーの使用感確認。正式化・公開は別途。
@@ -58,6 +59,13 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta8　上段2枠と下段横長（2026-12-13）
+
+- 起点 `8aaad92`、実装 `7771fa2`。[仕様](superpowers/plans/2026-12-13-v4-board-widgets.md)。下段だけを横長で使いたいという要望に対応。待機の鉛筆から「下段横長」で下段を選択。下段左右の配置と横長の内容を別々に保存する。再生中は上段のみを編集し、下段の両形式を保持する。従来の1段横長も維持。
+- `codex-run tasks/353-lower-wide-config.md`、`codex-run tasks/354-lower-wide-editor.md`、`codex-run tasks/355-lower-wide-widgets.md` の3件が終了0。Task 356で統合し、担当ごとのallowと統合8ファイルを照合。`cmp`、`git diff --cached --check` 成功。ログは `.codex-bak/v4-353/`、354、355。作業用worktreeを片付け済み。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.config.*' :panelhost:assembleRelease` で設定106件、同じスクリプトとオプションで `:app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.Board*' --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest' --tests 'com.gt8d.launcher.ui.panel.HomeBoard*' :app:assembleRelease :panelhost:assembleRelease` を実行しボード116件成功。両APKビルド成功。失敗、エラー、スキップ0。既存テスト変更なし。XMLは `.codex-bak/v4-beta8-tests/`。全テストは正式化前に行う。
+- GT8Dに `adb install -r` で両APKを上書きし、版とSHA-256を照合。セット2の右パネルで「下段横長」→「天気＋降雨」→「完了」。上段と時計の位置は変わらず下段全幅に表示。設定ファイルから追加2項目だけを除いた読取結果が更新前のハッシュと一致。SystemUIとlauncher3のPIDも同じ。右パネルの比較はローカルの `build/reports/v4-panel-beta8/index.html`。音楽・動画での横長下段のスライド、復帰と文字拡大は自動テストで確認し、実機では待機と編集を確認。再起動・push・公開なし。
 
 ## 4.0.0-beta7　時計の位置と待機中の下段（2026-12-13）
 
