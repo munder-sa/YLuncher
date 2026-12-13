@@ -44,12 +44,12 @@ private class IdleGrid(val weather: WeatherState, val app: AppInfo?) {
 }
 
 @Composable
-private fun exitingGrid(state: PanelState, layout: BoardLayout): IdleGrid? {
+private fun exitingGrid(layout: BoardLayout, idle: Boolean, weather: WeatherState, app: AppInfo?): IdleGrid? {
     if (!layout.hasLowerRow) return null
     var lastGrid by remember(layout) { mutableStateOf<IdleGrid?>(null) }
-    if (state.now == null) {
+    if (idle) {
         // 下段だけで使う天気は再生開始時に購読が終わる。直前に表示した内容で退場する。
-        val grid = remember(state.weather, state.idleApp) { IdleGrid(state.weather, state.idleApp) }
+        val grid = remember(weather, app) { IdleGrid(weather, app) }
         SideEffect { lastGrid = grid }
         return null
     }
@@ -73,6 +73,7 @@ internal fun MusicBoard(
     layout: BoardLayout = BoardLayout(),
     onEdit: (rightSlot: Boolean) -> Unit = {},
     homeAppInfo: ((String) -> AppInfo)? = null,
+    widgetWeather: @Composable () -> WeatherState = { state.weather },
 ) {
     // 左ドックのために親が RTL でも、前後・シーク・日付の並びは変えない。
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -105,12 +106,16 @@ internal fun MusicBoard(
             return@CompositionLocalProvider
         }
 
-        val exiting = exitingGrid(state, layout)
+        // 同じアプリの音楽が続く間だけ拡大を保ち、スクロールとプレイヤーは曲ごとに作り直す。
+        val musicPackage = if (video) null else state.now?.pkg
+        var expanded by remember(musicPackage) { mutableStateOf(false) }
+        BackHandler(enabled = expanded) { expanded = false }
+        // 退場中も購読の要否は再生状態で決め、下段には待機中の値を残す。
+        val idle = state.now == null
+        val weather = if (!expanded && layout.needsWeatherFor(idle)) widgetWeather() else state.weather
+        val exiting = exitingGrid(layout, idle, weather, state.idleApp)
         val now = if (exiting == null) state.now else null
         val music = now != null && !video
-        // 同じアプリの音楽が続く間だけ拡大を保ち、スクロールとプレイヤーは曲ごとに作り直す。
-        var expanded by remember(now?.pkg, music) { mutableStateOf(false) }
-        BackHandler(enabled = expanded) { expanded = false }
         val time by rememberMinuteTime()
         BoxWithConstraints(frame) {
             val height = maxHeight
@@ -143,7 +148,7 @@ internal fun MusicBoard(
                     }
                     if (!expanded) {
                         CompositionLocalProvider(LocalVideoBoard provides video) {
-                            BoardWidgets(time.toLocalDate(), state.weather, idle = false,
+                            BoardWidgets(time.toLocalDate(), weather, idle = false,
                                 height = monthHeight ?: maxOf(116.dp, height - playerHeight - BoardGap),
                                 layout = layout, onAdd = onEdit, time = time)
                         }
@@ -173,7 +178,7 @@ internal fun MusicBoard(
                     }
                     // 文字が折り返す場合はカードの実測高を優先し、余白だけを上下に等分する。
                     Box(Modifier.padding(vertical = BoardGap)) {
-                        BoardWidgets(time.toLocalDate(), exiting?.weather ?: state.weather, idle = true, height = tileHeight,
+                        BoardWidgets(time.toLocalDate(), exiting?.weather ?: weather, idle = true, height = tileHeight,
                             layout = layout, onAdd = onEdit, time = time, lowerRow = lower,
                             lowerExit = exiting?.exit?.asState())
                     }

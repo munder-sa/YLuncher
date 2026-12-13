@@ -42,6 +42,7 @@ import com.gt8d.launcher.weather.RainOutlook
 import com.gt8d.launcher.weather.WeatherIcon
 import com.gt8d.launcher.weather.WeatherState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -721,6 +722,61 @@ class MusicBoardTest : BoardComposeTest() {
         checkSubscription(0)
         update { layout = layout.copy(single = BoardWidget.Forecast) }
         checkSubscription(1)
+    }
+
+    @Test fun expandedBindingKeepsWeatherStoppedAcrossTracksAndRestoresItOnBackAppSwitchAndIdle() {
+        AppGraph.init(ApplicationProvider.getApplicationContext())
+        val weather = AppGraph.weather
+        fun field(name: String) = weather.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(weather)
+        val subscriptions = (field("latest") as MutableStateFlow<*>).subscriptionCount
+        val poller = field("poller") as Mutex
+        val changes = mutableListOf<Int>()
+        fun binding(now: NowPlaying?): BoardPanelBinding {
+            val kind = if (now == null) BoardKind.None else BoardKind.Music
+            return BoardPanelBinding(BoardPlaybackState(kind, now, displayItemKey = now?.title)) { _, _, _ -> false }
+        }
+        val playback = mutableStateOf<BoardPanelBinding?>(binding(song))
+        host {
+            // 最終的な購読数だけでは、曲送りの途中で一瞬だけ購読した場合を見逃す。
+            LaunchedEffect(subscriptions) { subscriptions.collect { changes += it } }
+            BoundMusicBoard(state, actions, elapsedRealtime = { 0L }, playback = playback)
+        }
+        fun checkWeather(visible: Boolean) {
+            if (visible) node("board_weather").assertIsDisplayed() else node("board_weather").assertDoesNotExist()
+            rule.runOnIdle { assertEquals(if (visible) 1 else 0, subscriptions.value) }
+            // whileVisible は IO 上で取得ループを実行している間だけロックを保持する。
+            rule.waitUntil(5000L) { poller.isLocked == visible }
+        }
+        fun expand() {
+            touch("board_expand").performClick()
+            checkExpandedMusic()
+            checkWeather(false)
+        }
+        checkWeather(true)
+        rule.runOnIdle { changes.clear() }
+        update { playback.value = binding(song.copy(positionMs = 1000L)) }
+        checkWeather(true)
+        expand()
+        update { playback.value = binding(song.copy(playing = false, positionMs = 2000L)) }
+        checkExpandedMusic()
+        val next = song.copy(title = "次の曲", metaTitle = "次の曲")
+        update { playback.value = binding(next) }
+        node("board_title").assertTextEquals(next.title)
+        checkExpandedMusic()
+        checkWeather(false)
+        rule.runOnIdle { assertEquals(listOf(0), changes) }
+
+        update { controller.get().onBackPressedDispatcher.onBackPressed() }
+        checkNormalMusic()
+        checkWeather(true)
+        expand()
+        update { playback.value = binding(song.copy(pkg = "other.music")) }
+        checkNormalMusic()
+        checkWeather(true)
+        expand()
+        update { playback.value = binding(null) }
+        node("board_music").assertDoesNotExist()
+        checkWeather(true)
     }
 
     @Test fun gridDividesRemainingHeightAfterHeaderOpenAndThreeGaps() {

@@ -1,6 +1,7 @@
 package com.gt8d.launcher.media
 
 import android.media.session.MediaController
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -28,13 +29,15 @@ internal class BoardPlayback(
     private val scope: CoroutineScope,
     partnerPkg: String?,
     private val cache: MediaSessionCache<MediaController>,
-    private val home: Boolean = false,
+    private val splitMemory: BoardPlaybackMemory?,
 ) {
     private val output = MutableStateFlow(BoardPlaybackState())
     val state = output.asStateFlow()
     private var partner = partnerPkg
     private var selection: BoardSelection? = null
-    private var allowRestore = true
+    private var allowHomeRestore = true
+    private val generation = if (scope.isActive) splitMemory?.attach() else null
+    private val active get() = scope.isActive && generation == splitMemory?.generation
     private var expiry: Job? = null
     private val observer: () -> Unit = { refresh(partnerChanged = false) }
 
@@ -55,29 +58,34 @@ internal class BoardPlayback(
     }
 
     fun updatePartner(partnerPkg: String?) {
-        if (home || partnerPkg == partner || !scope.isActive) return
-        // 初回の相手情報は遅れて届き得る。確定後の交換・失効で初回復元は終了。
-        if (partner != null) allowRestore = false
+        if (splitMemory == null || partnerPkg == partner || !active) return
+        // 再生中の相手が初めて確定した場合だけは交換扱いにしない。
         val confirmedCurrent = partner == null && partnerPkg == selection?.target?.pkg
         partner = partnerPkg
         refresh(partnerChanged = !confirmedCurrent)
     }
 
     private fun refresh(partnerChanged: Boolean) {
-        if (!scope.isActive) return
+        if (!active) return
         val old = selection
-        val next = if (home) {
+        val next = if (splitMemory == null) {
             cache.selectedBoardCandidate()?.let { current ->
                 // 初回の選択のみ復元し、失効後は再生が始まるまで待つ。
-                val keepPaused = allowRestore || old != null
-                allowRestore = false
+                val keepPaused = allowHomeRestore || old != null
+                allowHomeRestore = false
                 resolveBoardPlayback(current, old, keepPaused, partnerChanged = false)
             }
         } else {
             val candidates = cache.boardCandidates()
-            val selected = selectBoardPlayback(candidates, partner, old, partnerChanged, allowRestore)
-            if (selected != null || candidates.any { it.snapshot.playing }) allowRestore = false
-            selected
+            splitMemory.expireInitialRestoreIfNeeded(partner, candidates)
+            selectBoardPlayback(
+                candidates, partner, old, partnerChanged,
+                allowRestore = splitMemory.allowInitialRestore,
+                resume = splitMemory.takeIf { old == null && !it.allowInitialRestore },
+            ).also {
+                // 通知時に記録し、遅れて終了する旧購読の finally からは書き戻さない。
+                splitMemory.record(it, partner)
+            }
         }
         selection = next
         if (next?.hold != BoardHold.Missing) {
@@ -87,9 +95,10 @@ internal class BoardPlayback(
             // 同じ欠落中の位置通知では期限を延ばさない。
             expiry = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 delay(500)
-                if (expiry === coroutineContext[Job]) {
+                if (active && expiry === coroutineContext[Job]) {
                     expiry = null
                     selection = null
+                    splitMemory?.record(null, partner)
                     output.value = BoardPlaybackState()
                 }
             }
@@ -97,7 +106,17 @@ internal class BoardPlayback(
 
         output.value = when {
             next == null -> BoardPlaybackState()
-            next.hold != null -> output.value.copy(key = null, actions = emptySet())
+            next.hold != null -> {
+                val shown = output.value
+                // 欠落・スキップの猶予中は従来どおり。バッファ・広告は直前の表示だけを一度止める。
+                val frozen = if (next.hold == BoardHold.BufferingOrAd && old?.hold != next.hold) {
+                    shown.nowPlaying?.let {
+                        val now = SystemClock.elapsedRealtime()
+                        it.copy(positionMs = it.positionAt(now), positionUpdatedAt = now, speed = 0f, playing = false)
+                    }
+                } else shown.nowPlaying
+                shown.copy(nowPlaying = frozen, key = null, actions = emptySet())
+            }
             else -> {
                 val target = next.target
                 val previous = old?.target
@@ -115,7 +134,9 @@ internal class BoardPlayback(
                 )
                 BoardPlaybackState(
                     target.kind(), target.snapshot.toNowPlaying(), nextKey, actions,
-                    displayItemKey = shown.displayItemKey?.takeIf { sameItem } ?: Any(),
+                    displayItemKey = shown.displayItemKey?.takeIf {
+                        previous != null && target.continuesDisplay(previous)
+                    } ?: Any(),
                 )
             }
         }
@@ -124,9 +145,9 @@ internal class BoardPlayback(
     /** タップ時の表示キー、シークならドラッグ開始時のキーを渡す。 */
     fun send(key: BoardPlaybackKey, action: BoardAction, positionMs: Long? = null): Boolean {
         val shown = output.value
-        if (!scope.isActive || shown.key !== key || action !in shown.actions) return false
+        if (!active || shown.key !== key || action !in shown.actions) return false
         val target = selection?.target ?: return false
-        val (controller, favorite) = cache.boardController(target, requireSelected = home) ?: return false
+        val (controller, favorite) = cache.boardController(target, requireSelected = splitMemory == null) ?: return false
         return try {
             val controls = controller.transportControls
             when (action) {

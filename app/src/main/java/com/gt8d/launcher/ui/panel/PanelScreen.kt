@@ -90,7 +90,9 @@ fun PanelScreen(
     val homeBoard = homeWide && config.boardEnabled
     val legacyPlayer = board == null && !homeBoard && !showAppList
     val now = if (legacyPlayer) nowPlaying.collectAsStateWithLifecycle().value else null
-    val lyrics = if (legacyPlayer) AppGraph.lyrics.state.collectAsStateWithLifecycle().value else LyricsState.Off
+    val lyrics = if (legacyPlayer && config.lyricsEnabled) {
+        AppGraph.lyrics.results.collectAsStateWithLifecycle().value.forTrack(now)
+    } else LyricsState.Off
     val iconPage = rememberSaveable { mutableIntStateOf(0) }
     val frequent by AppGraph.frequentApps.collectAsStateWithLifecycle()
     val settings = apps.settings
@@ -262,7 +264,7 @@ fun PanelScreen(
         val boardContent: (@Composable () -> Unit)? = if (!homeBoard) null else {
             {
                 BoundMusicBoard(state, actions, elapsedRealtime,
-                    playback = rememberBoardBinding(home = true), homeAppInfo = appInfo)
+                    playback = rememberBoardBinding(splitMemory = null), homeAppInfo = appInfo)
             }
         }
         HomeWideContent(state, actions, config, appInfo, currentIndex,
@@ -278,7 +280,7 @@ fun PanelScreen(
         )
         if (board != null) {
             // 編集中も再生の保留・復元判定を継続し、操作と位置の更新はボード表示時だけにする。
-            val playback = if (board.selected == BoardTab.Board) rememberBoardBinding() else null
+            val playback = if (board.selected == BoardTab.Board) rememberBoardBinding(board.playbackMemory) else null
             EditableBoardPanel(
                 panelState, panelActions, board.selected, board::select, layout = config.boardLayout,
                 onSave = ::saveBoardLayout,

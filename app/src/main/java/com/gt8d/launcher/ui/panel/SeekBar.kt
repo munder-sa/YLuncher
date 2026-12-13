@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import com.gt8d.launcher.ui.gesture.BoardSwipeGuard
 import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
@@ -42,6 +43,7 @@ fun SeekBar(
     var dragPos by remember { mutableStateOf<Float?>(null) }
     var endpoint by remember { mutableStateOf<Long?>(null) }
     var dragged by remember { mutableStateOf(false) }
+    val swipeGuard = remember { BoardSwipeGuard() }
     val sliderValue = dragPos ?: clampedPos.toFloat()
 
     Box(
@@ -73,6 +75,7 @@ fun SeekBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .sizeIn(minWidth = Dims.MinTouch, minHeight = touchHeight)
+                    .then(swipeGuard.modifier)
                     .pointerInput(duration) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -83,6 +86,7 @@ fun SeekBar(
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if ((pointer.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                    swipeGuard.blockGesture()
                                     dragged = true
                                 }
                                 endpoint = when {

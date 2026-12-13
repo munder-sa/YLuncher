@@ -1,0 +1,9 @@
+write app/src/main/java/com/gt8d/launcher/ui/gesture/TwoFingerSwipe.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/SeekBar.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardEditor.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelActivity.kt
+write app/src/main/java/com/gt8d/launcher/ui/home/HomeActivity.kt
+write app/src/test/java/com/gt8d/launcher/ui/gesture/TwoFingerSwipeInputTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardEditorTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/SeekBarTest.kt
+create app/src/test/java/com/gt8d/launcher/ui/gesture/BoardSwipeGuardTest.kt

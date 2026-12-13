@@ -2,7 +2,6 @@ package com.gt8d.launcher.media.lyrics
 
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.diag.DiagLog
-import com.gt8d.launcher.media.lyricsRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +22,7 @@ import kotlinx.coroutines.withContext
 
 class LyricsRepository(
     scope: CoroutineScope,
-    nowPlaying: StateFlow<NowPlaying?>,
+    nowPlaying: Flow<NowPlaying?>,
     enabled: Flow<Boolean>,
     private val cache: LyricsCache,
     private val fetch: suspend (LyricsQuery) -> FetchResult,
@@ -37,16 +36,16 @@ class LyricsRepository(
         AppleLyricsResult(LyricsState.Missing, AppleLyricsReason.NOT_APPLICABLE)
     },
 ) {
-    private val mutableState = MutableStateFlow<LyricsState>(LyricsState.Off)
-    val state: StateFlow<LyricsState> = mutableState.asStateFlow()
+    private val off = LyricsResult(null, LyricsState.Off)
+    private val mutableState = MutableStateFlow(off)
+    internal val results = mutableState.asStateFlow()
+    internal val state: LyricsResult get() = results.value
     private var nextAllowedAt = 0L
     private val amllAllowedAt = mutableMapOf<LyricsRequest, Long>()
 
     init {
         scope.launch {
-            val keys = nowPlaying.map { now ->
-                now?.lyricsRequest?.let { Pair(now.pkg, it) }
-            }.distinctUntilChanged()
+            val keys = nowPlaying.map { it?.lyricsKey() }.distinctUntilChanged()
             val connections = appleConnection
                 // Runs upstream of collectLatest's cancel-and-join, even for a slow old fetch.
                 .onEach { appleCache.activateGeneration(it.generation) }
@@ -55,13 +54,17 @@ class LyricsRepository(
             combine(keys, enabled.distinctUntilChanged(), connections) { key, on, connection ->
                 Triple(key, on, connection)
             }.onEach { (key, on, _) ->
-                if (!on || key == null) mutableState.value = LyricsState.Off
+                if (!on || key == null) mutableState.value = off
             }.collectLatest { (key, on, connection) ->
                     if (!on || key == null) {
-                        mutableState.value = LyricsState.Off
+                        mutableState.value = off
                         return@collectLatest
                     }
-                    val request = key.second
+                    // 結果が前曲と等価でも、取得開始時のキーと一緒に通知する。
+                    fun publish(value: LyricsState) {
+                        mutableState.value = LyricsResult(key, value)
+                    }
+                    val request = key.request
                     val q = request.query
                     var appleLine: LyricsState.Synced? = null
                     suspend fun checkCurrent() {
@@ -73,13 +76,13 @@ class LyricsRepository(
                     }
                     checkCurrent()
                     DiagLog.d("Lyrics", "track title=${q.title} artist=${q.artist} album=${q.album} dur=${q.durationSec}")
-                    val appleKey = if (key.first == "com.apple.android.music") {
+                    val appleKey = if (key.pkg == "com.apple.android.music") {
                         AppleLyricsCache.key(request, connection)
                     } else null
                     val appleCached = appleKey?.let { appleCache.get(it) }
                     checkCurrent()
                     if (appleCached?.isWordSuccess() == true) {
-                        mutableState.value = appleCached.state
+                        publish(appleCached.state)
                         logApple(appleCached, cacheHit = true, elapsedMs = 0)
                         logResult(appleCached.state, "APPLE")
                         return@collectLatest
@@ -87,7 +90,7 @@ class LyricsRepository(
                     val amllCached = withContext(io) { amllCache.get(request, null) }
                     checkCurrent()
                     if (amllCached?.state.hasWords()) {
-                        mutableState.value = amllCached!!.state
+                        publish(amllCached!!.state)
                         logResult(amllCached.state, "AMLL")
                         if (appleKey == null) return@collectLatest
                     }
@@ -96,7 +99,7 @@ class LyricsRepository(
                     if (!amllCached?.state.hasWords()) {
                         DiagLog.d("Lyrics", if (cached != null) "cache hit ${cached.javaClass.simpleName}" else "cache miss")
                         appleLine = appleCached?.lineState()
-                        mutableState.value = appleLine ?: cached ?: LyricsState.Loading
+                        publish(appleLine ?: cached ?: LyricsState.Loading)
                     }
                     delay(600)
                     checkCurrent()
@@ -122,7 +125,7 @@ class LyricsRepository(
                         apple.lineState()?.let { appleLine = it }
                         if (apple.isWordSuccess()) {
                             checkCurrent()
-                            mutableState.value = apple.state
+                            publish(apple.state)
                             logResult(apple.state, "APPLE")
                             return@collectLatest
                         }
@@ -162,17 +165,17 @@ class LyricsRepository(
                         }
                         checkCurrent()
                         if (amll.state.hasWords()) {
-                            mutableState.value = amll.state
+                            publish(amll.state)
                             logResult(amll.state, "AMLL")
                             return@collectLatest
                         }
                         appleLine?.let {
-                            mutableState.value = it
+                            publish(it)
                             logResult(it, "APPLE_LINE")
                             return@collectLatest
                         }
                         if (cached is LyricsState.Synced || cached is LyricsState.Plain) {
-                            mutableState.value = cached
+                            publish(cached)
                             logResult(cached, "LRCLIB")
                             return@collectLatest
                         }
@@ -199,7 +202,7 @@ class LyricsRepository(
                             }
                         }
                         checkCurrent()
-                        mutableState.value = overall
+                        publish(overall)
                         logResult(overall, if (overall == amll.state && overall != result.state) "AMLL" else "LRCLIB")
                         when (overall) {
                             is LyricsState.Synced, is LyricsState.Plain, LyricsState.Missing -> {

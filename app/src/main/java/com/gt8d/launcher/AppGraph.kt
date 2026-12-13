@@ -20,6 +20,7 @@ import com.gt8d.launcher.media.lyrics.observeAppleMusicRestore
 import com.gt8d.launcher.settings.AppleMusicWebData
 import com.gt8d.launcher.media.lyrics.AppleWebTokenProvider
 import com.gt8d.launcher.media.lyrics.LyricsRepository
+import com.gt8d.launcher.media.lyrics.LyricsSource
 import com.gt8d.launcher.media.lyrics.LrclibClient
 import com.gt8d.launcher.media.lyrics.UrlConnectionTransport
 import com.gt8d.launcher.notice.NoticeOverlay
@@ -108,9 +109,10 @@ object AppGraph {
         AppleMusicSession(client::connect, client::fetch, AndroidAppleCredentialStore(app), lyricsScope)
     }
     val appleMusicWebData: AppleMusicWebData by lazy { AppleMusicWebData(lyricsScope) }
+    internal val lyricsSource by lazy { LyricsSource(MediaWatcher.nowPlaying) }
     val lyrics: LyricsRepository by lazy {
-        observeAppleMusicRestore(lyricsScope, MediaWatcher.nowPlaying,
-            latestConfig.map { it?.lyricsEnabled == true }) { appleMusic.restoreIfNeeded() }
+        val enabled = latestConfig.map { it?.lyricsEnabled == true }
+        observeAppleMusicRestore(lyricsScope, lyricsSource.selected, enabled) { appleMusic.restoreIfNeeded() }
         val versionName = try {
             app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "?"
         } catch (_: Exception) {
@@ -122,8 +124,8 @@ object AppGraph {
         val amll = AmllClient(AmllUrlConnectionTransport(), userAgent, index)
         LyricsRepository(
             scope = lyricsScope,
-            nowPlaying = MediaWatcher.nowPlaying,
-            enabled = latestConfig.map { it?.lyricsEnabled == true },
+            nowPlaying = lyricsSource.selected,
+            enabled = enabled,
             cache = LyricsCache(File(app.filesDir, "lyrics"), System::currentTimeMillis),
             fetch = { q -> withContext(Dispatchers.IO) { client.fetch(q) } },
             clock = SystemClock::elapsedRealtime,

@@ -111,12 +111,15 @@ object MediaWatcher {
     }, onChanged = { _nowPlaying.value = it }, artworkFallback = artworkLoader)
 
     /** 表示中だけ有効な Main スコープを渡す。相手変更は同じ購読の updatePartner へ。 */
-    internal fun boardPlayback(scope: CoroutineScope, partnerPkg: String?): BoardPlayback =
-        BoardPlayback(scope, partnerPkg, cache)
+    internal fun boardPlayback(
+        scope: CoroutineScope,
+        partnerPkg: String?,
+        memory: BoardPlaybackMemory = BoardPlaybackMemory(),
+    ): BoardPlayback = BoardPlayback(scope, partnerPkg, cache, splitMemory = memory)
 
     /** ホーム表示中だけ、既存の pickSession の選択に追従する。 */
     internal fun homeBoardPlayback(scope: CoroutineScope): BoardPlayback =
-        BoardPlayback(scope, partnerPkg = null, cache = cache, home = true)
+        BoardPlayback(scope, partnerPkg = null, cache = cache, splitMemory = null)
 
     fun start(context: Context) {
         stop()

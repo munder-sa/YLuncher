@@ -6,6 +6,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.media.MediaWatcherTest.ControllerShadow
 import com.gt8d.launcher.media.MediaWatcherTest.TransportShadow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -24,6 +26,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -560,5 +564,556 @@ class BoardPlaybackTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun TestScope.visitBoard(
+        memory: BoardPlaybackMemory,
+        partner: String?,
+        check: (BoardPlayback) -> Unit,
+    ) {
+        val scope = CoroutineScope(coroutineContext + Job())
+        val board = MediaWatcher.boardPlayback(scope, partner, memory)
+        try {
+            check(board)
+        } finally {
+            scope.cancel()
+            runCurrent()
+        }
+        assertEquals(BoardPlaybackState(), board.state.value)
+    }
+
+    @Test fun splitRestoresOnlyTheSameSongPausedWhileHiddenAndIssuesFreshKeys() = runTest {
+        val song = add(apple)
+        val other = add(apple, playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        MediaWatcher.start(app)
+        val panel = BoardPlaybackMemory()
+        visitBoard(panel, apple) { assertTrue(it.state.value.nowPlaying!!.playing) }
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        lateinit var old: BoardPlaybackKey
+        visitBoard(panel, apple) {
+            assertFalse(it.state.value.nowPlaying!!.playing)
+            old = it.state.value.key!!
+        }
+        visitBoard(panel, apple) {
+            val fresh = it.state.value.key!!
+            assertNotSame(old, fresh)
+            assertFalse(it.send(old, BoardAction.Play))
+            assertTrue(it.send(fresh, BoardAction.Play))
+        }
+        song.callback.onMetadataChanged(metadata("456"))
+        visitBoard(panel, apple) { assertEquals(BoardPlaybackState(), it.state.value) }
+        assertEquals(listOf("play"), song.sent)
+        assertTrue(other.sent.isEmpty())
+    }
+
+    @Test fun pausedSongCanGainAlbumAndDurationWhileHiddenButNeedsANewKey() = runTest {
+        val song = add(apple, playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        song.metadataValue = metadata(duration = 0)
+        MediaWatcher.start(app)
+        val panel = BoardPlaybackMemory()
+        lateinit var old: BoardPlaybackKey
+        visitBoard(panel, apple) {
+            val now = it.state.value.nowPlaying!!
+            assertNull(now.album)
+            assertNull(now.durationMs)
+            old = it.state.value.key!!
+        }
+        song.callback.onMetadataChanged(MediaMetadata.Builder(metadata())
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, "Album").build())
+        visitBoard(panel, apple) {
+            val now = it.state.value.nowPlaying!!
+            assertFalse(now.playing)
+            assertEquals("Album", now.album)
+            assertEquals(120000L, now.durationMs)
+            val fresh = it.state.value.key!!
+            assertNotSame(old, fresh)
+            assertFalse(it.send(old, BoardAction.Play))
+            assertTrue(it.send(fresh, BoardAction.Play))
+        }
+        song.callback.onMetadataChanged(metadata())
+        visitBoard(panel, apple) { assertEquals(BoardPlaybackState(), it.state.value) }
+        assertEquals(listOf("play"), song.sent)
+    }
+
+    @Test fun identicalPausedControllerRegisteredAgainCannotRestoreInTheSamePanel() = runTest {
+        val song = add(apple, playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        MediaWatcher.start(app)
+        val panel = BoardPlaybackMemory()
+        visitBoard(panel, apple) { assertNotNull(it.state.value.key) }
+        val stale = song.callback
+        MediaWatcher.start(app)
+        assertNotSame(stale, song.callback)
+        visitBoard(panel, apple) {
+            stale.onPlaybackStateChanged(playback())
+            assertEquals(BoardPlaybackState(), it.state.value)
+        }
+        visitBoard(BoardPlaybackMemory(), apple) { assertNotNull(it.state.value.key) }
+        visitBoard(panel, apple) {
+            assertEquals(BoardPlaybackState(), it.state.value)
+            song.callback.onPlaybackStateChanged(playback())
+            assertTrue(it.state.value.nowPlaying!!.playing)
+        }
+        assertTrue(song.sent.isEmpty())
+    }
+
+    @Test fun firstPartnerCanArriveAfterAnEmptyVisitButCannotReplaceAnExpiredPause() = runTest {
+        add(apple, playback(PlaybackState.STATE_PAUSED))
+        val video = add(netflix, playback(PlaybackState.STATE_PAUSED))
+        MediaWatcher.start(app)
+        val panel = BoardPlaybackMemory()
+        visitBoard(panel, null) { assertEquals(BoardPlaybackState(), it.state.value) }
+        visitBoard(panel, null) {
+            it.updatePartner(apple)
+            assertEquals(apple, it.state.value.nowPlaying!!.pkg)
+        }
+        visitBoard(panel, netflix) { assertEquals(BoardPlaybackState(), it.state.value) }
+        visitBoard(panel, null) {
+            it.updatePartner(apple)
+            assertEquals(BoardPlaybackState(), it.state.value)
+            video.callback.onPlaybackStateChanged(playback())
+            assertEquals(netflix, it.state.value.nowPlaying!!.pkg)
+        }
+    }
+
+    @Test fun replacingOrLosingAnUnshownPartnerEndsInitialRestoreAcrossVisits() = runTest {
+        add(netflix, playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        MediaWatcher.start(app)
+        for (replacement in listOf(netflix, null)) {
+            val panel = BoardPlaybackMemory()
+            visitBoard(panel, apple) {
+                assertEquals(BoardPlaybackState(), it.state.value)
+                it.updatePartner(replacement)
+                assertEquals(BoardPlaybackState(), it.state.value)
+            }
+            visitBoard(panel, netflix) { assertEquals(BoardPlaybackState(), it.state.value) }
+        }
+        val panel = BoardPlaybackMemory()
+        visitBoard(panel, apple) { assertEquals(BoardPlaybackState(), it.state.value) }
+        visitBoard(panel, netflix) { assertEquals(BoardPlaybackState(), it.state.value) }
+    }
+
+    @Test fun ambiguousPlayingSessionsCannotBecomeAnInitialPauseWhileHidden() = runTest {
+        val first = add(apple)
+        val second = add(apple)
+        MediaWatcher.start(app)
+        val panel = BoardPlaybackMemory()
+        visitBoard(panel, apple) { assertEquals(BoardPlaybackState(), it.state.value) }
+        first.callback.onSessionDestroyed()
+        second.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        visitBoard(panel, apple) {
+            assertEquals(BoardPlaybackState(), it.state.value)
+            second.callback.onPlaybackStateChanged(playback())
+            assertTrue(it.state.value.nowPlaying!!.playing)
+        }
+    }
+
+    @Test fun lateCancellationCannotUndoPartnerChangeInNewSubscription() = runTest {
+        val song = add(apple)
+        add(netflix, playback(PlaybackState.STATE_PAUSED))
+        MediaWatcher.start(app)
+        val panel = BoardPlaybackMemory()
+        val scope = CoroutineScope(coroutineContext + Job())
+        try {
+            val old = MediaWatcher.boardPlayback(scope, apple, panel)
+            val key = old.state.value.key!!
+            visitBoard(panel, apple) {
+                it.updatePartner(netflix)
+                it.updatePartner(apple)
+                assertTrue(it.state.value.nowPlaying!!.playing)
+                assertFalse(old.send(key, BoardAction.Pause))
+            }
+            // 新しい購読が終了した後に、旧購読だけに通知とキャンセルが届く。
+            song.callback.onPlaybackStateChanged(playback(position = 100))
+            scope.cancel()
+            runCurrent()
+            assertEquals(BoardPlaybackState(), old.state.value)
+            visitBoard(panel, apple) {
+                assertTrue(it.state.value.nowPlaying!!.playing)
+                song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED))
+                assertEquals(BoardPlaybackState(), it.state.value)
+            }
+            visitBoard(panel, netflix) { assertEquals(BoardPlaybackState(), it.state.value) }
+            assertTrue(song.sent.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun pausedDetailsArriveInStagesOnSplitAndHomeWithoutRevivingOldKeys() = runTest {
+        val song = add(apple, playback(PlaybackState.STATE_PAUSED, PlaybackState.ACTION_PLAY))
+        song.metadataValue = MediaMetadata.Builder(metadata(duration = -1))
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, " ").build()
+        MediaWatcher.start(app)
+        val boards = listOf(
+            MediaWatcher.boardPlayback(backgroundScope, apple), MediaWatcher.homeBoardPlayback(backgroundScope),
+        )
+        val initial = boards.map { it.state.value }
+        val artist = metadata(duration = -1)
+        val album = MediaMetadata.Builder(artist).putString(MediaMetadata.METADATA_KEY_ALBUM, "Album").build()
+        val full = MediaMetadata.Builder(album).putLong(MediaMetadata.METADATA_KEY_DURATION, 120000).build()
+        for (details in listOf(artist, album, full)) {
+            val old = boards.map { it.state.value.key!! }
+            song.callback.onMetadataChanged(details)
+            boards.forEachIndexed { i, board ->
+                val updated = board.state.value
+                val now = updated.nowPlaying!!
+                assertSame(initial[i].displayItemKey!!, updated.displayItemKey)
+                assertEquals("Artist", now.artist)
+                assertEquals(details.getString(MediaMetadata.METADATA_KEY_ALBUM), now.album)
+                assertEquals(if (details === full) 120000L else null, now.durationMs)
+                assertFalse(now.playing)
+                assertFalse(board.send(old[i], BoardAction.Play))
+                assertTrue(BoardAction.Play in updated.actions)
+                assertTrue(board.send(updated.key!!, BoardAction.Play))
+            }
+        }
+        val paused = boards.map { it.state.value.key!! }
+        song.callback.onMetadataChanged(MediaMetadata.Builder(full)
+            .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, "456").build())
+        boards.forEachIndexed { i, board ->
+            assertEquals(BoardPlaybackState(), board.state.value)
+            assertFalse(board.send(paused[i], BoardAction.Play))
+        }
+        assertEquals(List(6) { "play" }, song.sent)
+    }
+
+    @Test fun bufferingConnectingAndAdsFreezeTheInterpolatedPositionUntilPlaybackResumes() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val boards = listOf(
+            MediaWatcher.boardPlayback(backgroundScope, apple), MediaWatcher.homeBoardPlayback(backgroundScope),
+        )
+        val ad = MediaMetadata.Builder(metadata("456")).putLong("android.media.metadata.ADVERTISEMENT", 1).build()
+        fun playing(position: Long, speed: Float, time: Long) = PlaybackState.Builder()
+            .setState(PlaybackState.STATE_PLAYING, position, speed, time)
+            .setActiveQueueItemId(1L).setActions(PlaybackState.ACTION_SEEK_TO).build()
+        for (status in listOf(PlaybackState.STATE_BUFFERING, PlaybackState.STATE_CONNECTING, null)) {
+            val start = SystemClock.elapsedRealtime()
+            song.callback.onPlaybackStateChanged(playing(10000L, 1.5f, start))
+            val before = boards.map { it.state.value }
+            ShadowSystemClock.advanceBy(Duration.ofMillis(2000))
+            val heldAt = SystemClock.elapsedRealtime()
+            assertEquals(13000L, before.first().nowPlaying!!.positionAt(heldAt))
+            fun hold() {
+                if (status == null) song.callback.onMetadataChanged(ad)
+                else song.callback.onPlaybackStateChanged(playback(status, position = 99999))
+            }
+            hold()
+            repeat(2) {
+                ShadowSystemClock.advanceBy(Duration.ofMillis(3000))
+                boards.forEachIndexed { i, board ->
+                    val held = board.state.value
+                    val now = held.nowPlaying!!
+                    assertFalse(now.playing)
+                    assertEquals(0f, now.speed, 0f)
+                    assertEquals(13000L, now.positionAt(SystemClock.elapsedRealtime()))
+                    assertEquals(before[i].nowPlaying!!.lyricsIdentity, now.lyricsIdentity)
+                    assertSame(before[i].displayItemKey!!, held.displayItemKey)
+                    assertNull(held.key)
+                    assertTrue(held.actions.isEmpty())
+                    assertFalse(board.send(before[i].key!!, BoardAction.Seek, 100))
+                }
+                hold()
+            }
+            val resumedAt = SystemClock.elapsedRealtime()
+            song.callback.onPlaybackStateChanged(playing(42000L, 1f, resumedAt))
+            if (status == null) song.callback.onMetadataChanged(metadata())
+            boards.forEachIndexed { i, board ->
+                val resumed = board.state.value
+                assertSame(before[i].displayItemKey, resumed.displayItemKey)
+                assertTrue(resumed.nowPlaying!!.playing)
+                assertEquals(1f, resumed.nowPlaying!!.speed, 0f)
+                assertEquals(43000L, resumed.nowPlaying!!.positionAt(resumedAt + 1000))
+                assertFalse(board.send(before[i].key!!, BoardAction.Seek, 100))
+                assertTrue(board.send(resumed.key!!, BoardAction.Seek, 200))
+            }
+        }
+        assertEquals(List(6) { "seek:200" }, song.sent)
+    }
+
+    private fun assertItemActionsBlocked(board: BoardPlayback, key: BoardPlaybackKey) {
+        assertFalse(board.send(key, BoardAction.Seek, 100))
+        assertFalse(board.send(key, BoardAction.Favorite))
+    }
+
+    @Test fun queueFirstBlocksSeekAndFavoriteThroughTicksArtworkAndOtherSessions() = runTest {
+        val song = add(apple)
+        val other = add(apple, playback(PlaybackState.STATE_PAUSED))
+        MediaWatcher.start(app)
+        val split = MediaWatcher.boardPlayback(backgroundScope, apple)
+        val old = split.state.value.key!!
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        val middle = split.state.value.key!!
+        assertItemActionsBlocked(split, old)
+        assertItemActionsBlocked(split, middle)
+        assertTrue(split.send(middle, BoardAction.Pause))
+        val home = MediaWatcher.homeBoardPlayback(backgroundScope)
+        for (board in listOf(split, home)) {
+            val pending = board.state.value
+            assertEquals("123", pending.nowPlaying!!.lyricsIdentity.appleMusicId)
+            assertFalse(BoardAction.Seek in pending.actions)
+            assertFalse(BoardAction.Favorite in pending.actions)
+            assertItemActionsBlocked(board, pending.key!!)
+        }
+        repeat(3) {
+            song.callback.onPlaybackStateChanged(playback(queueId = 2, position = it.toLong()))
+            other.callback.onMetadataChanged(metadata("789"))
+            song.callback.onMetadataChanged(MediaMetadata.Builder(metadata())
+                .putBitmap(MediaMetadata.METADATA_KEY_ART, Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)).build())
+            assertSame(middle, split.state.value.key)
+            assertItemActionsBlocked(split, middle)
+        }
+        song.callback.onMetadataChanged(metadata("456"))
+        val fresh = split.state.value.key!!
+        assertItemActionsBlocked(split, old)
+        assertItemActionsBlocked(split, middle)
+        assertFalse(split.send(middle, BoardAction.Pause))
+        song.callback.onPlaybackStateChanged(playback(queueId = 2, position = 123))
+        assertSame(fresh, split.state.value.key)
+        assertTrue(split.send(fresh, BoardAction.Seek, 200))
+        assertTrue(split.send(fresh, BoardAction.Favorite))
+        assertTrue(home.send(home.state.value.key!!, BoardAction.Favorite))
+        assertEquals(listOf("pause", "seek:200", favorite, favorite), song.sent)
+        assertTrue(other.sent.isEmpty())
+        assertEquals(1, song.metadataReads)
+        assertEquals(1, song.stateReads)
+    }
+
+    @Test fun skipThenPlayingWithoutQueueIdsWaitsForTheNewTrack() = runTest {
+        val song = add(apple, playback(queueId = -1))
+        MediaWatcher.start(app)
+        val board = MediaWatcher.homeBoardPlayback(backgroundScope)
+        val old = board.state.value.key!!
+        song.callback.onPlaybackStateChanged(playback(queueId = -1, position = 300))
+        assertSame(old, board.state.value.key)
+        assertTrue(board.send(old, BoardAction.Seek, 300))
+        assertTrue(board.send(old, BoardAction.Favorite))
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_NEXT, queueId = -1))
+        assertNull(board.state.value.key)
+        song.callback.onPlaybackStateChanged(playback(queueId = -1))
+        val middle = board.state.value.key!!
+        assertItemActionsBlocked(board, old)
+        assertItemActionsBlocked(board, middle)
+        assertFalse(BoardAction.Seek in board.state.value.actions)
+        assertFalse(BoardAction.Favorite in board.state.value.actions)
+        assertTrue(board.send(middle, BoardAction.Pause))
+        advanceTimeBy(600)
+        song.callback.onPlaybackStateChanged(playback(queueId = -1, position = 400))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onMetadataChanged(metadata("456"))
+        val fresh = board.state.value.key!!
+        assertItemActionsBlocked(board, middle)
+        assertTrue(board.send(fresh, BoardAction.Seek, 500))
+        assertTrue(board.send(fresh, BoardAction.Favorite))
+        assertEquals(listOf("seek:300", favorite, "pause", "seek:500", favorite), song.sent)
+    }
+
+    @Test fun metadataBeforeQueueEnablesTheNewTrackOnlyForThatTransition() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        val old = board.state.value.key!!
+        song.callback.onMetadataChanged(metadata("456"))
+        val early = board.state.value.key!!
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        val fresh = board.state.value.key!!
+        assertItemActionsBlocked(board, old)
+        assertItemActionsBlocked(board, early)
+        assertTrue(board.send(fresh, BoardAction.Seek, 200))
+        assertTrue(board.send(fresh, BoardAction.Favorite))
+        song.callback.onPlaybackStateChanged(playback(queueId = 3))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        assertEquals(listOf("seek:200", favorite), song.sent)
+    }
+
+    @Test fun missingIdDuringQueueChangeCannotEraseTheLastKnownTrackAfterRestart() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_STOPPED))
+        song.callback.onPlaybackStateChanged(playback())
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Favorite))
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onMetadataChanged(metadata(""))
+        val partial = board.state.value.key!!
+        assertItemActionsBlocked(board, partial)
+        song.callback.onMetadataChanged(metadata("456"))
+        assertItemActionsBlocked(board, partial)
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Seek, 400))
+        assertEquals(listOf(favorite, "seek:400"), song.sent)
+    }
+
+    @Test fun skipWithMetadataBeforeNewQueueAndNoMediaIdRecoversByTitle() = runTest {
+        fun track(title: String) = MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, 60000L).build()
+        val song = add(apple)
+        song.metadataValue = track("First")
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        val old = board.state.value.key!!
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM))
+        song.callback.onMetadataChanged(track("Second"))
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        val fresh = board.state.value.key!!
+        assertItemActionsBlocked(board, old)
+        assertTrue(board.send(fresh, BoardAction.Favorite))
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_NEXT, queueId = 3))
+        song.callback.onPlaybackStateChanged(playback(queueId = 3))
+        val middle = board.state.value.key!!
+        assertItemActionsBlocked(board, middle)
+        val actions = PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SEEK_TO
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, actions, queueId = 3))
+        val paused = board.state.value.key!!
+        assertItemActionsBlocked(board, paused)
+        assertTrue(board.send(paused, BoardAction.Play))
+        song.callback.onPlaybackStateChanged(playback(queueId = 3))
+        song.callback.onMetadataChanged(track("Third"))
+        assertItemActionsBlocked(board, middle)
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Seek, 400))
+        assertEquals(listOf(favorite, "play", "seek:400"), song.sent)
+    }
+
+    @Test fun queueChangedDuringAdStillNeedsNewSongMetadataOnReturn() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        song.callback.onMetadataChanged(MediaMetadata.Builder(metadata("789"))
+            .putLong("android.media.metadata.ADVERTISEMENT", 1).build())
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        assertNull(board.state.value.key)
+        song.callback.onMetadataChanged(metadata())
+        val middle = board.state.value.key!!
+        assertItemActionsBlocked(board, middle)
+        song.callback.onMetadataChanged(metadata("456"))
+        assertItemActionsBlocked(board, middle)
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Favorite))
+        assertEquals(listOf(favorite), song.sent)
+    }
+
+    @Test fun sameQueuePositionConfirmsEarlyMetadataOnlyForTheCurrentTrack() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val boards = listOf(
+            MediaWatcher.boardPlayback(backgroundScope, apple), MediaWatcher.homeBoardPlayback(backgroundScope),
+        )
+        song.callback.onMetadataChanged(metadata("456"))
+        val confirmed = boards.map { it.state.value.key!! }
+        song.callback.onPlaybackStateChanged(playback(queueId = 1, position = 1))
+        song.callback.onMetadataChanged(metadata("456"))
+        boards.forEachIndexed { i, board ->
+            assertSame(confirmed[i], board.state.value.key)
+            assertTrue(board.send(confirmed[i], BoardAction.Seek, 200))
+            assertTrue(board.send(confirmed[i], BoardAction.Favorite))
+        }
+
+        song.callback.onPlaybackStateChanged(playback(queueId = 2, position = 2))
+        val pending = boards.map { it.state.value.key!! }
+        boards.forEachIndexed { i, board ->
+            val shown = board.state.value
+            assertEquals("456", shown.nowPlaying!!.lyricsIdentity.appleMusicId)
+            assertFalse(BoardAction.Seek in shown.actions)
+            assertFalse(BoardAction.Favorite in shown.actions)
+            assertItemActionsBlocked(board, confirmed[i])
+            assertItemActionsBlocked(board, pending[i])
+            assertTrue(board.send(pending[i], BoardAction.Pause))
+        }
+        song.callback.onPlaybackStateChanged(playback(queueId = 2, position = 3))
+        song.callback.onMetadataChanged(metadata("456"))
+        boards.forEachIndexed { i, board ->
+            assertSame(pending[i], board.state.value.key)
+            assertItemActionsBlocked(board, pending[i])
+        }
+        song.callback.onMetadataChanged(metadata("789"))
+        boards.forEachIndexed { i, board ->
+            assertItemActionsBlocked(board, pending[i])
+            val fresh = board.state.value.key!!
+            assertTrue(board.send(fresh, BoardAction.Seek, 400))
+            assertTrue(board.send(fresh, BoardAction.Favorite))
+        }
+        assertEquals(listOf("seek:200", favorite, "seek:200", favorite, "pause", "pause",
+            "seek:400", favorite, "seek:400", favorite), song.sent)
+        assertEquals(1, song.metadataReads)
+        assertEquals(1, song.stateReads)
+    }
+
+    @Test fun detailCorrectionsCannotAnnounceOrCompleteAQueueChange() = runTest {
+        fun details(album: String, duration: Long) = MediaMetadata.Builder(metadata(duration = duration))
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, album).build()
+        val song = add(apple)
+        song.metadataValue = details("Original", 120000)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        song.callback.onMetadataChanged(details("Corrected", 120000))
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        for (update in listOf(details("Corrected", 120001), details("Other", 120001), metadata(""), metadata())) {
+            song.callback.onMetadataChanged(update)
+            assertItemActionsBlocked(board, board.state.value.key!!)
+        }
+        song.callback.onMetadataChanged(metadata("456"))
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Favorite))
+        assertEquals(listOf(favorite), song.sent)
+    }
+
+    @Test fun adCannotCarryEarlyMetadataOverToAnotherQueue() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.homeBoardPlayback(backgroundScope)
+        song.callback.onMetadataChanged(metadata("456"))
+        song.callback.onMetadataChanged(MediaMetadata.Builder(metadata("789"))
+            .putLong("android.media.metadata.ADVERTISEMENT", 1).build())
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        assertNull(board.state.value.key)
+        song.callback.onMetadataChanged(metadata("456"))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onMetadataChanged(metadata("789"))
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Seek, 500))
+        assertEquals(listOf("seek:500"), song.sent)
+    }
+
+    @Test fun anotherSkipAfterEarlyMetadataRequiresItsOwnTrackEvenWithoutQueueIds() = runTest {
+        val song = add(apple, playback(queueId = -1))
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_NEXT, queueId = -1))
+        song.callback.onMetadataChanged(metadata("456"))
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_SKIPPING_TO_PREVIOUS, queueId = -1))
+        song.callback.onPlaybackStateChanged(playback(queueId = -1))
+        val pending = board.state.value.key!!
+        assertItemActionsBlocked(board, pending)
+        song.callback.onMetadataChanged(metadata("456"))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onMetadataChanged(metadata())
+        assertItemActionsBlocked(board, pending)
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Favorite))
+        assertEquals(listOf(favorite), song.sent)
+    }
+
+    @Test fun missingIdsCannotMatchAQueueOrEraseThePreviousTrack() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        song.callback.onMetadataChanged(metadata("456"))
+        song.callback.onPlaybackStateChanged(playback(queueId = -1))
+        song.callback.onMetadataChanged(metadata(""))
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onPlaybackStateChanged(playback(queueId = -1))
+        song.callback.onMetadataChanged(metadata("456"))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onPlaybackStateChanged(playback(queueId = 2))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onMetadataChanged(metadata("789"))
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Seek, 600))
+
+        song.callback.onMetadataChanged(metadata("123"))
+        song.callback.onMetadataChanged(metadata(" "))
+        song.callback.onPlaybackStateChanged(playback(queueId = 3))
+        assertItemActionsBlocked(board, board.state.value.key!!)
+        song.callback.onMetadataChanged(metadata("456"))
+        assertTrue(board.send(board.state.value.key!!, BoardAction.Favorite))
+        assertEquals(listOf("seek:600", favorite), song.sent)
     }
 }

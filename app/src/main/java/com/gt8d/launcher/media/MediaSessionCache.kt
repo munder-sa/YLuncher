@@ -31,8 +31,9 @@ internal class MediaSessionCache<C : Any>(
         var controller: C? = controller
         val pkg = access.packageName(controller)
         val registration = Any()
-        var sessionKey: Any? = null
+        var cachedSessionKey: Any? = null
         var item: BoardItem? = null
+        val transition = MusicTransition()
         var advertised = false
         var state: Int? = null
         var actions = 0L
@@ -47,6 +48,10 @@ internal class MediaSessionCache<C : Any>(
         var fallbackUri: String? = null
         var fallbackBitmap: Bitmap? = null
         var fallbackCancel: ArtworkFallback.Cancel? = null
+
+        fun sessionKey(): Any = cachedSessionKey
+            ?: access.sessionKey(checkNotNull(controller)).also { cachedSessionKey = it }
+
         val callback = object : MediaController.Callback() {
             override fun onPlaybackStateChanged(state: PlaybackState?) {
                 update(this@Entry) { it.withPlaybackState(this@Entry, state) }
@@ -78,13 +83,12 @@ internal class MediaSessionCache<C : Any>(
 
     private fun boardCandidate(entry: Entry): BoardCandidate? {
         if (!entry.active || !entry.registered) return null
-        val controller = entry.controller ?: return null
         val snapshot = entry.snapshot ?: return null
         val item = entry.item ?: return null
-        val session = entry.sessionKey ?: access.sessionKey(controller).also { entry.sessionKey = it }
         return BoardCandidate(
-            session, entry.registration, snapshot, item,
+            entry.sessionKey(), entry.registration, snapshot, item,
             entry.queueId, entry.state, entry.advertised, entry.actions,
+            awaitingMetadata = entry.transition.awaitingMetadata,
         )
     }
 
@@ -112,9 +116,19 @@ internal class MediaSessionCache<C : Any>(
     }.toSet()
 
     fun replaceControllers(controllers: List<C>) {
+        val replacements = controllers.map(::Entry)
+        // 前後の一覧で一意に対応する場合だけ、読み直す曲情報と再生状態の比較元を残す。
+        if (entries.isNotEmpty() && replacements.isNotEmpty()) {
+            val previous = entries.groupBy { it.pkg to it.sessionKey() }
+            for ((key, matches) in replacements.groupBy { it.pkg to it.sessionKey() }) {
+                val old = previous[key]?.singleOrNull() ?: continue
+                val next = matches.singleOrNull() ?: continue
+                if (old.registered) next.transition.copyFrom(old.transition)
+            }
+        }
         discardEntries()
-        for (controller in controllers) {
-            val entry = Entry(controller)
+        for (entry in replacements) {
+            val controller = checkNotNull(entry.controller)
             entries += entry
             try {
                 access.register(controller, entry.callback)
@@ -164,8 +178,9 @@ internal class MediaSessionCache<C : Any>(
         val controller = entry.controller
         // Queued callbacks may still own Entry: release its bitmap and controller references too.
         entry.snapshot = null
-        entry.sessionKey = null
+        entry.cachedSessionKey = null
         entry.item = null
+        entry.transition.clear()
         entry.favorite = null
         entry.controller = null
         entry.lastTitle = null
@@ -265,11 +280,22 @@ internal class MediaSessionCache<C : Any>(
             album = metadata?.getText(MediaMetadata.METADATA_KEY_ALBUM)?.toString(),
             lyricsIdentity = lyricsIdentity(entry.pkg, ids),
         )
-        entry.item = BoardItem(
+        val item = BoardItem(
             ids.standard.value, ids.apple.value, ids.appleItemType, title,
             updated.artist, updated.album, updated.durationMs,
         )
+        entry.item = item
+        val wasAdvertised = entry.advertised
         entry.advertised = metadata?.getLong("android.media.metadata.ADVERTISEMENT") == 1L
+        if (wasAdvertised && !entry.advertised) {
+            // 広告中の一時的なキューを除き、復帰時に残った変更だけを先に照合する。
+            entry.transition.onPlayback(entry.queueId, entry.state)
+        }
+        when {
+            entry.advertised || title.isNullOrBlank() -> entry.transition.discardEarlyMetadata()
+            item.kind(entry.pkg) == BoardKind.Music -> entry.transition.onMetadata(item)
+            else -> entry.transition.clear()
+        }
         return updated
     }
 
@@ -316,6 +342,7 @@ internal class MediaSessionCache<C : Any>(
         entry.state = state?.state
         entry.actions = state?.actions ?: 0L
         entry.queueId = state?.activeQueueItemId ?: -1L
+        if (!entry.advertised) entry.transition.onPlayback(entry.queueId, entry.state)
         entry.favorite = state?.customActions?.firstOrNull { it.action in FAVORITE_ACTION_IDS }
         return copy(
             positionMs = state?.position ?: 0L,
@@ -329,5 +356,77 @@ internal class MediaSessionCache<C : Any>(
 
     companion object {
         val FAVORITE_ACTION_IDS: Set<String> = setOf("com.apple.android.music.playback.action.FAVORITE")
+    }
+}
+
+/** セッションごとに通知順を照合する。位置通知で先着の曲情報は確定するが、曲情報待ちは解除しない。 */
+private class MusicTransition {
+    private enum class Phase { Matched, MetadataFirst, QueueFirst, SkipFirst }
+
+    private var phase = Phase.Matched
+    private var lastItem: BoardItem? = null
+    private var knownQueueId = -1L
+    val awaitingMetadata get() = phase == Phase.QueueFirst || phase == Phase.SkipFirst
+
+    fun copyFrom(previous: MusicTransition) {
+        phase = previous.phase
+        lastItem = previous.lastItem
+        knownQueueId = previous.knownQueueId
+    }
+
+    fun clear() {
+        phase = Phase.Matched
+        lastItem = null
+        knownQueueId = -1L
+    }
+
+    fun discardEarlyMetadata() {
+        if (phase == Phase.MetadataFirst) phase = Phase.Matched
+    }
+
+    fun onMetadata(item: BoardItem) {
+        val previous = lastItem
+        if (previous == null) {
+            lastItem = item
+            return
+        }
+        if (!item.differsFrom(previous)) {
+            // ID が欠けた通知を次のキューに対応付けず、比較には最後の既知値を残す。
+            if ((!previous.mediaId.isNullOrBlank() && item.mediaId.isNullOrBlank()) ||
+                (!previous.appleId.isNullOrBlank() && item.appleId.isNullOrBlank())
+            ) {
+                discardEarlyMetadata()
+            } else {
+                lastItem = item
+            }
+            return
+        }
+        lastItem = item
+        // スキップだけ先に届いた場合、キュー変更は曲情報よりも後に来ることがある。
+        phase = if (phase == Phase.QueueFirst || knownQueueId == -1L) Phase.Matched else Phase.MetadataFirst
+    }
+
+    fun onPlayback(queueId: Long, state: Int?) {
+        if (state == null || state == PlaybackState.STATE_STOPPED || state == PlaybackState.STATE_ERROR) {
+            discardEarlyMetadata()
+            return
+        }
+        val changed = queueId != -1L && knownQueueId != -1L && queueId != knownQueueId
+        if (queueId != -1L) knownQueueId = queueId
+        if (lastItem == null) return
+        when {
+            // 曲情報の後にもう一度スキップされたら、その先の曲情報が必要。
+            changed && phase == Phase.MetadataFirst && !state.isSkipping() -> phase = Phase.Matched
+            changed -> phase = Phase.QueueFirst
+            state.isSkipping() && phase != Phase.QueueFirst -> phase = Phase.SkipFirst
+            // 通常再生に戻った時点で、先着分を後のキュー変更には持ち越さない。
+            state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_PAUSED -> discardEarlyMetadata()
+        }
+    }
+
+    // 同じタイトルで ID の変化も観測できない曲は、アルバムや長さの補正と区別できない。
+    private fun BoardItem.differsFrom(old: BoardItem): Boolean {
+        fun changed(a: String?, b: String?) = !a.isNullOrBlank() && !b.isNullOrBlank() && a != b
+        return title != old.title || changed(mediaId, old.mediaId) || changed(appleId, old.appleId)
     }
 }

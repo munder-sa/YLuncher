@@ -107,6 +107,63 @@ class BoardPlaybackPolicyTest {
         assertNull(pick(paused, previous = pick(active), changed = true))
     }
 
+    @Test fun returningPauseRequiresConfirmedItemQueueAndUnchangedPartner() {
+        val paused = candidate(apple, PlaybackState.STATE_PAUSED).copy(queueId = 1)
+        val before = pick(paused, partner = apple)!!
+        val memory = BoardPlaybackMemory()
+        fun restore(current: BoardCandidate, partner: String? = apple) = selectBoardPlayback(
+            listOf(current), partner, previous = null, partnerChanged = false,
+            allowRestore = false, resume = memory,
+        )
+        memory.record(before, apple)
+        assertSame(paused, restore(paused)!!.target)
+        assertNull(restore(paused, netflix))
+        assertNull(restore(paused, null))
+        assertNull(restore(paused.copy(queueId = 2)))
+        assertNull(restore(paused.copy(awaitingMetadata = true)))
+        for (blocked in listOf(
+            before.copy(hold = BoardHold.Missing),
+            before.copy(hold = BoardHold.BufferingOrAd),
+            before.copy(keepPaused = false),
+            before.copy(target = paused.copy(awaitingMetadata = true)),
+        )) {
+            memory.record(blocked, apple)
+            assertNull(restore(paused))
+        }
+    }
+
+    @Test fun onlyAConfirmedPauseCanGainMissingDetailsOnReturn() {
+        val paused = candidate(apple, PlaybackState.STATE_PAUSED)
+        val partial = paused.copy(
+            item = paused.item.copy(mediaId = "123", artist = "Artist", durationMs = 0), queueId = 1,
+        )
+        val full = partial.copy(item = partial.item.copy(album = "Album", durationMs = 120000))
+        val memory = BoardPlaybackMemory()
+        fun restore(current: BoardCandidate, partner: String? = apple) = selectBoardPlayback(
+            listOf(current), partner, previous = null, partnerChanged = false,
+            allowRestore = false, resume = memory,
+        )
+        memory.record(pick(partial, partner = apple), apple)
+        assertSame(full, restore(full)!!.target)
+        assertNull(restore(full, netflix))
+        assertNull(restore(full.copy(registration = Any())))
+        assertNull(restore(full.copy(queueId = 2)))
+        assertNull(restore(full.copy(awaitingMetadata = true)))
+        assertNull(restore(full.copy(item = full.item.copy(mediaId = "456"))))
+        assertNull(restore(full.copy(item = full.item.copy(artist = null))))
+        assertNull(restore(full.copy(item = full.item.copy(artist = "Other"))))
+
+        memory.record(BoardSelection(partial, keepPaused = true), null)
+        assertNull(restore(full, apple))
+
+        val playing = partial.copy(
+            state = PlaybackState.STATE_PLAYING, snapshot = partial.snapshot.copy(playing = true, paused = false),
+        )
+        memory.record(pick(playing, partner = apple), apple)
+        assertSame(partial, restore(partial)!!.target)
+        assertNull(restore(full))
+    }
+
     @Test fun changedPartnerInvalidatesLaterPauseEvenAfterMorePositionEvents() {
         val music = candidate(apple)
         val paused = candidate(apple, PlaybackState.STATE_PAUSED, session = music.session)
@@ -145,5 +202,32 @@ class BoardPlaybackPolicyTest {
         val ad = candidate(youtube).copy(advertised = true)
         assertNull(pick(paused, ad, partner = apple))
         assertNull(pick(paused, ad, previous = pick(active)))
+    }
+
+    @Test fun onlyMissingPausedDetailsMayBeFilledAndMatchingForCommandsStaysStrict() {
+        val paused = candidate(apple, PlaybackState.STATE_PAUSED, type = 1L)
+        val item = paused.item.copy(mediaId = "123", appleId = "123", artist = "Artist", album = "Album")
+        val full = paused.copy(item = item, queueId = 1L)
+        for (partial in listOf(
+            item.copy(artist = null), item.copy(album = ""), item.copy(durationMs = 0),
+            item.copy(artist = " ", album = null, durationMs = -1),
+        )) {
+            val old = full.copy(item = partial)
+            val prior = pick(old, partner = apple)!!
+            assertFalse(old.sameItem(full))
+            assertSame(full, pick(full, previous = prior)!!.target)
+            assertNull(pick(full, previous = prior, changed = true))
+            assertNull(pick(full.copy(session = Any()), previous = prior))
+            assertNull(pick(full.copy(queueId = 2), previous = prior))
+            assertNull(pick(old, previous = pick(full, partner = apple)))
+        }
+        val prior = pick(full, partner = apple)!!
+        for (different in listOf(
+            item.copy(mediaId = null), item.copy(appleId = "456"), item.copy(appleType = 2),
+            item.copy(title = "Other"), item.copy(artist = "Other"), item.copy(album = "Other"),
+            item.copy(durationMs = 1000),
+        )) {
+            assertNull(pick(full.copy(item = different), previous = prior))
+        }
     }
 }

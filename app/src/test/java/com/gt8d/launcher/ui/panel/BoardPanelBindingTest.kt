@@ -34,7 +34,9 @@ import com.gt8d.launcher.media.*
 import com.gt8d.launcher.media.MediaWatcherTest.ControllerShadow
 import com.gt8d.launcher.media.MediaWatcherTest.TransportShadow
 import com.gt8d.launcher.media.lyrics.LyricsIdentity
+import com.gt8d.launcher.media.lyrics.LyricsResult
 import com.gt8d.launcher.media.lyrics.LyricsState
+import com.gt8d.launcher.media.lyrics.lyricsKey
 import com.gt8d.launcher.ui.apps.AppListEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -500,10 +502,11 @@ class BoardPanelBindingTest : BoardComposeTest() {
 
         var source by mutableStateOf(song)
         var displayed by mutableStateOf(song)
-        var lyrics by mutableStateOf<LyricsState>(LyricsState.Plain("元の歌詞"))
+        var fetched by mutableStateOf(LyricsResult(song.lyricsKey(), LyricsState.Plain("元の歌詞")))
+        val lyrics by derivedStateOf { fetched.value }
         var result: LyricsState? = null
         host {
-            val current = boardLyrics(displayed, source, lyrics)
+            val current = boardLyrics(displayed, source, fetched)
             SideEffect { result = current }
         }
         rule.runOnIdle {
@@ -518,7 +521,7 @@ class BoardPanelBindingTest : BoardComposeTest() {
         }
         rule.runOnIdle {
             assertEquals(LyricsState.Off, result)
-            lyrics = LyricsState.Plain("次の歌詞")
+            fetched = LyricsResult(source.lyricsKey(), LyricsState.Plain("次の歌詞"))
             Snapshot.sendApplyNotifications()
         }
         rule.runOnIdle { assertEquals(lyrics, result) }

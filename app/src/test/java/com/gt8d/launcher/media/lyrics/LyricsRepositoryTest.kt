@@ -15,6 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -498,6 +499,33 @@ class LyricsRepositoryTest {
         assertEquals(0L, testScheduler.currentTime)
         assertEquals(synced, f.repo.state.value)
         assertTrue(f.calls.isEmpty())
+    }
+
+    @Test fun consecutiveCachedMissesKeepTheirOwnTrackKeys() = runTest {
+        checkCachedTracks(LyricsState.Missing)
+    }
+
+    @Test fun equalCachedLyricsKeepTheirOwnTrackKeys() = runTest {
+        checkCachedTracks(synced)
+    }
+
+    private fun TestScope.checkCachedTracks(value: LyricsState) {
+        val f = Fixture(this)
+        val a = song()
+        val b = song("B")
+        f.cache.put(a.lyricsQuery!!, value)
+        f.cache.put(b.lyricsQuery!!, value)
+        runCurrent()
+        val received = mutableListOf<LyricsResult>()
+        backgroundScope.launch { f.repo.results.collect { received += it } }
+        runCurrent()
+        f.now.value = b
+        runCurrent()
+        f.now.value = a
+        runCurrent()
+        assertEquals(listOf(a, b, a).map { LyricsResult(it.lyricsKey(), value) }, received)
+        assertTrue(f.calls.isEmpty())
+        assertTrue(f.amllCalls.isEmpty())
     }
 
     @Test fun resultIsCached() = runTest {

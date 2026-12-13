@@ -17,6 +17,7 @@ import android.os.Bundle
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.diag.DiagLog
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -669,6 +670,129 @@ class MediaWatcherTest {
             second.release()
         }
         assertEquals(listOf(registered[0], registered[2]), unregistered)
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun sameSessionRefreshKeepsQueueChangePendingUntilNewMetadata() =
+        checkQueueRefresh(playbackFirst = true)
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun queueChangeFirstSeenOnSameSessionRefreshWaitsForNewMetadata() =
+        checkQueueRefresh(playbackFirst = false)
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun differentSessionWithIdenticalSnapshotDoesNotInheritPendingQueueChange() =
+        checkQueueRefresh(playbackFirst = true, differentToken = true)
+
+    private fun checkQueueRefresh(playbackFirst: Boolean, differentToken: Boolean = false) = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val session = MediaSession(app, "original")
+        val other = if (differentToken) MediaSession(app, "other") else null
+        val trackA = metadata("A", "123")
+        val trackB = metadata("B", "456")
+        fun playback(queue: Long) = PlaybackState.Builder()
+            .setState(PlaybackState.STATE_PLAYING, 1000, 1f, 1000)
+            .setActiveQueueItemId(queue)
+            .setActions(PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_SEEK_TO)
+            .addCustomAction(favorite, "Favorite", 1)
+            .build()
+        fun ControllerShadow.assertReads(count: Int) {
+            assertEquals(count, metadataReads)
+            assertEquals(count, stateReads)
+        }
+        try {
+            val original = Shadow.extract<ControllerShadow>(session.controller)
+            original.pkg = apple
+            original.metadataValue = trackA
+            original.state = playback(1)
+            Shadows.shadowOf(app.getSystemService(MediaSessionManager::class.java)).addController(session.controller)
+            MediaWatcher.start(app)
+            val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+            val ready = setOf(BoardAction.Pause, BoardAction.Seek, BoardAction.Favorite)
+            val initial = board.state.value
+            assertEquals("A", initial.nowPlaying!!.title)
+            assertEquals(ready, initial.actions)
+            val initialKey = initial.key!!
+            val oldKeys = mutableListOf(initialKey)
+            val oldCallback = original.callbacks.single()
+            val originalSent = Shadow.extract<TransportShadow>(original.controls).actions
+
+            fun assertBlocked(key: BoardPlaybackKey) {
+                assertFalse(board.send(key, BoardAction.Seek, 42000))
+                assertFalse(board.send(key, BoardAction.Favorite))
+            }
+            fun assertPending(pending: BoardPlaybackState) {
+                assertBlocked(pending.key!!)
+                assertTrue(originalSent.isEmpty())
+                assertEquals("A", pending.nowPlaying!!.title)
+                assertEquals(setOf(BoardAction.Pause), pending.actions)
+            }
+
+            original.state = playback(2)
+            if (playbackFirst) {
+                oldCallback.onPlaybackStateChanged(original.state)
+                val pending = board.state.value
+                assertBlocked(initialKey)
+                assertPending(pending)
+                assertNotSame(initialKey, pending.key)
+                oldKeys += pending.key!!
+            }
+            original.assertReads(1)
+
+            val controller = (other ?: session).controller
+            val current = Shadow.extract<ControllerShadow>(controller)
+            if (other != null) {
+                assertNotEquals(session.controller.sessionToken, controller.sessionToken)
+                current.pkg = apple
+                current.metadataValue = trackA
+                current.state = original.state
+            }
+            val field = MediaWatcher::class.java.getDeclaredField("sessionsChangedListener").apply { isAccessible = true }
+            val listener = field.get(MediaWatcher) as MediaSessionManager.OnActiveSessionsChangedListener
+            listener.onActiveSessionsChanged(mutableListOf(controller))
+            val callback = current.callbacks.single()
+            assertNotSame(oldCallback, callback)
+            assertFalse(oldCallback in original.callbacks)
+            val refreshed = board.state.value
+            val refreshedKey = refreshed.key!!
+            for (key in oldKeys) {
+                assertNotSame(key, refreshedKey)
+                assertFalse(board.send(key, BoardAction.Pause))
+                assertBlocked(key)
+            }
+            if (other == null) assertPending(refreshed)
+            oldCallback.onMetadataChanged(trackB)
+            oldCallback.onPlaybackStateChanged(null)
+            oldCallback.onSessionDestroyed()
+            assertEquals(refreshed, board.state.value)
+            assertTrue(board.send(refreshedKey, BoardAction.Pause))
+
+            if (other == null) {
+                callback.onMetadataChanged(trackB)
+                oldKeys += refreshedKey
+            }
+            oldKeys.forEach { assertBlocked(it) }
+            val active = board.state.value
+            val activeKey = active.key!!
+            assertEquals(if (other == null) "B" else "A", active.nowPlaying!!.title)
+            assertEquals(ready, active.actions)
+            assertTrue(board.send(activeKey, BoardAction.Seek, 42000))
+            assertTrue(board.send(activeKey, BoardAction.Favorite))
+            val sent = Shadow.extract<TransportShadow>(current.controls).actions
+            assertEquals(listOf("pause", "seek:42000", favorite), sent)
+            if (other != null) {
+                assertTrue(originalSent.isEmpty())
+                original.assertReads(1)
+            }
+            current.assertReads(if (other == null) 2 else 1)
+        } finally {
+            MediaWatcher.stop()
+            session.release()
+            other?.release()
+        }
     }
 
     /** The session/controller construction is real; these shadows model remote callbacks and IPC. */

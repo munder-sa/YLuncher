@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardWidget
+import com.gt8d.launcher.ui.gesture.BoardSwipeGuard
 import com.gt8d.launcher.ui.theme.Dims
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -99,6 +100,8 @@ internal fun BoardEditor(
     onSave: suspend (BoardLayout) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val swipeGuard = remember { BoardSwipeGuard() }
+    DisposableEffect(swipeGuard) { onDispose { swipeGuard.endSave() } }
     var saving by remember { mutableStateOf(false) }
     var failed by rememberSaveable { mutableStateOf(false) }
     val layout = draft.layout
@@ -128,6 +131,7 @@ internal fun BoardEditor(
         }
         // 再描画を待たずに連打と戻るを止める。
         saving = true
+        swipeGuard.blockForSave()
         failed = false
         scope.launch {
             try {
@@ -139,6 +143,8 @@ internal fun BoardEditor(
                 saving = false
                 failed = true
                 return@launch
+            } finally {
+                swipeGuard.endSave()
             }
             onClose()
         }
@@ -147,7 +153,8 @@ internal fun BoardEditor(
     BackHandler { if (!saving) onClose() }
     val scroll = rememberScrollState()
     Column(
-        Modifier.fillMaxSize().background(Color.Black).padding(BoardGap).testTag("board_editor"),
+        Modifier.fillMaxSize().then(swipeGuard.modifier)
+            .background(Color.Black).padding(BoardGap).testTag("board_editor"),
         verticalArrangement = Arrangement.spacedBy(BoardGap),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

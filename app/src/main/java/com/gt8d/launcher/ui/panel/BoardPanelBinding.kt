@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.config.BoardLayout
@@ -14,13 +15,15 @@ import com.gt8d.launcher.diag.DiagLog
 import com.gt8d.launcher.media.BoardAction
 import com.gt8d.launcher.media.BoardKind
 import com.gt8d.launcher.media.BoardPlaybackKey
+import com.gt8d.launcher.media.BoardPlaybackMemory
 import com.gt8d.launcher.media.BoardPlaybackState
 import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.NowPlaying
+import com.gt8d.launcher.media.lyrics.LyricsResult
+import com.gt8d.launcher.media.lyrics.LyricsSource
 import com.gt8d.launcher.media.lyrics.LyricsState
-import com.gt8d.launcher.media.lyricsRequest
+import com.gt8d.launcher.media.lyrics.lyricsKey
 import com.gt8d.launcher.ui.lifecycle.VisibleUiEffect
-import com.gt8d.launcher.weather.WeatherState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -33,6 +36,7 @@ internal class BoardTabSelection(
     private val scope: CoroutineScope,
     private val save: suspend (BoardTab) -> Unit,
 ) {
+    val playbackMemory = BoardPlaybackMemory()
     var selected by mutableStateOf(initial)
         private set
     private var saved = initial
@@ -122,14 +126,17 @@ internal class BoardPanelBinding(
 }
 
 @Composable
-internal fun rememberBoardBinding(home: Boolean = false): State<BoardPanelBinding?> {
-    val partner = if (home) null else AppGraph.runner.panelPartner
-    val binding = remember(partner) { mutableStateOf<BoardPanelBinding?>(null) }
-    VisibleUiEffect(partner) {
+internal fun rememberBoardBinding(splitMemory: BoardPlaybackMemory?): State<BoardPanelBinding?> {
+    val partner = if (splitMemory == null) null else AppGraph.runner.panelPartner
+    // VisibleUiEffect と同じ単位で分け、旧ライフサイクルの finally が新しい表示を消さないようにする。
+    val binding = remember(LocalLifecycleOwner.current.lifecycle, partner, splitMemory) {
+        mutableStateOf<BoardPanelBinding?>(null)
+    }
+    VisibleUiEffect(partner, splitMemory) {
         val playback = if (partner == null) {
             MediaWatcher.homeBoardPlayback(this)
         } else {
-            MediaWatcher.boardPlayback(this, partner.value).also { board ->
+            MediaWatcher.boardPlayback(this, partner.value, checkNotNull(splitMemory)).also { board ->
                 launch { partner.collect { board.updatePartner(it) } }
             }
         }
@@ -142,14 +149,22 @@ internal fun rememberBoardBinding(home: Boolean = false): State<BoardPanelBindin
     return binding
 }
 
-internal fun NowPlaying.lyricsKey() = lyricsRequest?.let { pkg to it }
+internal fun boardLyrics(now: NowPlaying?, source: NowPlaying?, lyrics: LyricsResult): LyricsState =
+    if (lyrics.key == source?.lyricsKey()) lyrics.forTrack(now) else LyricsState.Off
 
 @Composable
-internal fun boardLyrics(now: NowPlaying?, source: NowPlaying?, lyrics: LyricsState): LyricsState {
-    // 取得元が先に切り替わっても、前の歌詞を新しい曲に付け替えない。
-    val origin = remember(lyrics) { source?.lyricsKey() }
-    return if (origin != null && origin == source?.lyricsKey() && origin == now?.lyricsKey()) lyrics
-        else LyricsState.Off
+internal fun rememberBoardLyricsSource(
+    source: LyricsSource,
+    enabled: Boolean,
+    splitPlayback: State<BoardPanelBinding?>?,
+): NowPlaying? {
+    if (!enabled) return null
+    if (splitPlayback != null) {
+        VisibleUiEffect(source, splitPlayback) {
+            source.whileVisible(snapshotFlow { splitPlayback.value?.playback })
+        }
+    }
+    return source.selected.collectAsStateWithLifecycle(initialValue = null).value
 }
 
 @Composable
@@ -170,14 +185,10 @@ internal fun BoundMusicBoard(
         val catalog = AppGraph.appCatalogState
         LaunchedEffect(catalog, now.pkg) { catalog.request(setOf(now.pkg)) }
     }
-    val forecast = if (homeAppInfo != null) state.weather else if (layout.needsWeatherFor(now == null)) {
-        val weather = AppGraph.weather
-        VisibleUiEffect(weather) { weather.whileVisible() }
-        weather.state.collectAsStateWithLifecycle().value
-    } else WeatherState()
+    val source = rememberBoardLyricsSource(AppGraph.lyricsSource, state.lyricsEnabled,
+        splitPlayback = if (homeAppInfo == null) playback else null)
     val lyrics = if (state.lyricsEnabled) {
-        val source by MediaWatcher.nowPlaying.collectAsStateWithLifecycle()
-        val result by AppGraph.lyrics.state.collectAsStateWithLifecycle()
+        val result by AppGraph.lyrics.results.collectAsStateWithLifecycle()
         boardLyrics(now, source, result)
     } else LyricsState.Off
 
@@ -192,7 +203,7 @@ internal fun BoundMusicBoard(
         }
     }
     MusicBoard(
-        state.copy(now = now, position = { position.longValue }, weather = forecast, lyrics = lyrics),
+        state.copy(now = now, position = { position.longValue }, lyrics = lyrics),
         actions.copy(onMediaAction = binding::onAction, onSeek = onSeek),
         video = binding.playback.kind == BoardKind.Video,
         capabilities = binding.controls,
@@ -200,6 +211,11 @@ internal fun BoundMusicBoard(
         layout = layout,
         onEdit = onEdit,
         homeAppInfo = homeAppInfo,
+        widgetWeather = {
+            val weather = AppGraph.weather
+            VisibleUiEffect(weather) { weather.whileVisible() }
+            weather.state.collectAsStateWithLifecycle().value
+        },
         modifier = Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
