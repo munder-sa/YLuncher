@@ -12,7 +12,14 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版 v4.0.0（版118、2026-12-13）**。Task 369、`c90d904`。mainに取り込み、タグ `v4.0.0-release` とともにPushし、[最新のGitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release) を公開済み。全5,422件成功。GT8Dの本体・中継は再ダウンロードした両APKと一致。設定を保持し、セット2で左にApple MusicのPVを一時停止、右にボードを復元。今回の公開依頼に残作業なし。新規導入とv3からの更新では「設定 → パネルとホーム → 新しいパネル」から有効にする。
+- **正式版 v4.0.0（版118、2026-12-13）**。Task 369、`c90d904`。mainに取り込み、タグ `v4.0.0-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release)を公開済み。全5,422件成功。GT8Dの本体・中継とも再取得した配布APKと一致。設定を保持し、セット2の左にApple MusicのPVを一時停止、右にボードを復元した。新規導入とv3からの更新では「設定 → パネルとホーム → 新しいパネル」で有効にする。
+- **v4の公開資料（2026-12-13）**。Task 370、`3992066` をmainにPush済み。[資料一覧](README.md)から[導入手順](install.md)、[ボードの画面ガイド](board.md)、紹介ページ、ウィジェット編集デモを参照できる。リリース本文の画面例とリンクはこのコミットに固定した。タグ・配布物・実機は変更していない。公開依頼と資料更新に未解決の作業はない。
+- **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは無効。HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
+
+<details>
+<summary>正式公開前の進捗と当時の保留メモ（2026-11-04〜2026-12-13）</summary>
+
+以下は各時点の記録。β版の次の作業や実機の版は、上の正式公開後の状態を優先する。
 - **4.0.0-beta11（版117、2026-12-13）**。Task 366〜368、`feat/v4-panel-redesign` の `ffd5d01`。分割ボードの動画は通常音楽と同じ上段の再生カードと下段のウィジェットに統一。GT8Dで縦横とも12pxを実測。関連127件成功。両APKを更新し、セット2の左にApple MusicのPVを全画面で一時停止、右にボードを復元。設定変更なし。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta10（版116、2026-12-13）**。Task 362〜365、`feat/v4-panel-redesign` の `4191bea`。同じ音楽アプリの曲替わりで通常・拡大ジャケット・歌詞の選択を維持。β9で再現した4件を含む関連165件成功。GT8Dは両APKともβ10。セット2の左はApple Music、右は拡大歌詞のまま1曲送り後に一時停止。設定変更なし。次は普段使いでの確認。正式化・公開は別途。
 - **4.0.0-beta9（版115、2026-12-13）**。Task 357〜361、`feat/v4-panel-redesign` の `59d8814`。分割ボードの「天気」を天気アイコン＋気温と水滴＋湿度の2行に統一。関連119件成功。GT8Dは両APKともβ9。セット2の上段カレンダーと天気、下段横長の降雨専用を維持。次はユーザーの見やすさ確認。正式化・公開は別途。
@@ -62,7 +69,17 @@
 - テストは `/home/munde/tools/gradle-run.sh :app:testDebugUnitTest --tests '…'` の形で、指示書・allow に完全なコマンドを書く。Gradle は同時2本まで。同じテストを実装担当と司令塔で重ねて流さない。
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
+</details>
+
 # 記録(新しい順)
+
+## Task 370　v4.0.0のREADMEと付随資料を更新（2026-12-13）
+
+- READMEに旧パネルの画像、紹介ページにv2.3.2、操作デモにβ2の時別気温が残っていた。公開済みのv4.0.0に合わせ、[ボードの画面ガイド](board.md)と[資料一覧](README.md)を追加。ホーム、待機、音楽、動画、編集など10画面をサンプルデータで描画した。過去の仕様・検証記録は当時の内容を維持した。
+- 画面出力はリリース時点の一時worktreeで `codex-run tasks/370-docs-v4-screens.md` に委譲。初回は書き込み前に終了し、同じ指示で再実行。allowと照合し、新規の一時テスト1ファイルだけで既存実装・テストへの差分なし。`/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.DocsBoardCaptureTest'` は9件成功、失敗・スキップ0件。10枚を目視し、原本と照合した。一時worktreeは削除済み。指示書、allow、クラス、XMLはローカルの `build/verification/docs-v4-instructions/`、委譲ログは `.codex-bak/v4-docs-370/` に保存。
+- Chromeの `--headless --dump-dom` と画面キャプチャで幅320〜1920pxの12種類、紹介ページ・操作デモ584項目、ローカル用ZIP展開後586項目を確認し失敗0件。`python3 build/reports/docs-v4/check_docs.py` に更新資料13件を指定し、内部参照190件（見出し等66件を含む）、PNG、配布名・ハッシュ、JavaScriptの検査で失敗0件。検証用HTML、画面、`verification.json`、`YLuncher-4.0.0-guide.zip` はローカルの `build/reports/docs-v4/` にある。
+- `git diff --cached --check`、`git push origin refs/heads/main` 成功。資料コミット `3992066` の23ファイルをGitHub上のGitオブジェクトと照合。主要4ページのGitHub描画結果で見出しリンク79件・画像参照16件を照合。`gh.exe release edit v4.0.0-release --notes-file build/releases/v4.0.0/RELEASE_NOTES.md` で画面例とガイドを追記し、`gh.exe release view` と最新リリースAPIで本文・添付3点のSHA-256・正式公開状態を再確認。掲載したPNG3枚は公開URLから取得して `cmp` で一致した。
+- GT8DはTask 369の4.0.0（118）を維持。資料のみの更新で実機操作、全テストの再実行、再ビルド、タグ変更は行っていない。紹介ページとデモはローカルのChromeで確認した。GitHub Pagesの新設や外部サイトへの配信は行っていない。
 
 ## Task 369　v4.0.0の公開・配布物の照合（2026-12-13）
 
