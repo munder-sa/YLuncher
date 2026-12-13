@@ -87,7 +87,8 @@ internal fun BoardWidgets(
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         @Composable
-        fun WidgetRow(row: BoardLayout, size: BoardTileSize, add: ((Boolean) -> Unit)?, modifier: Modifier) {
+        fun WidgetRow(row: BoardLayout, width: Dp, add: ((Boolean) -> Unit)?, modifier: Modifier) {
+            val size = BoardTileSize(width, height, idle, row.wide, scale)
             val slots = if (row.wide) listOf(row.single) else listOf(row.left, row.right)
             Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BoardGap)) {
                 slots.forEachIndexed { index, widget ->
@@ -124,22 +125,22 @@ internal fun BoardWidgets(
         }
 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val size = BoardTileSize(maxWidth, height, idle, layout.wide, scale)
+            val width = maxWidth
             val minimum = Modifier.heightIn(min = height)
             if (lowerRow == null) {
-                WidgetRow(layout, size, onAdd, minimum.height(IntrinsicSize.Min))
+                WidgetRow(layout, width, onAdd, minimum.height(IntrinsicSize.Min))
             } else {
                 // 折り返しで高くなる場合も、必要な高さが大きい方に両段を揃える。
                 Column(Modifier.height(IntrinsicSize.Min), verticalArrangement = Arrangement.spacedBy(BoardGap)) {
                     val row = minimum.weight(1f)
-                    WidgetRow(layout, size, onAdd, row)
+                    WidgetRow(layout, width, onAdd, row)
                     // 固定した枠の内側で下段だけを動かし、進捗は描画時にだけ読む。
                     val lower = if (lowerExit == null) row else row.clipToBounds().graphicsLayer {
                         val progress = lowerExit.value
                         translationY = this.size.height * progress
                         alpha = 1f - progress
                     }
-                    WidgetRow(lowerRow, size, if (lowerExit == null) LocalEditLowerSlot.current else null,
+                    WidgetRow(lowerRow, width, if (lowerExit == null) LocalEditLowerSlot.current else null,
                         lower.testTag("board_lower_row"))
                 }
             }

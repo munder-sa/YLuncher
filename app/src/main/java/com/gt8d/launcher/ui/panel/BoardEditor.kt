@@ -41,7 +41,8 @@ internal data class BoardDraft(
 
 internal fun restoreBoardDraft(index: Int, setId: String?, values: List<Any?>): BoardDraft? {
     val legacy = values.size == 7
-    if (!legacy && values.size != 11) return null
+    val hasLowerWide = values.size == 13
+    if (!legacy && values.size != 11 && !hasLowerWide) return null
     if (values[0] != index || values[1] != setId) return null
     fun widget(at: Int) = BoardWidget.entries.firstOrNull { it.name == values[at] }
     val layout = BoardLayout(
@@ -51,6 +52,8 @@ internal fun restoreBoardDraft(index: Int, setId: String?, values: List<Any?>): 
         single = widget(5) ?: return null,
         lowerLeft = if (legacy) BoardWidget.Empty else widget(7) ?: return null,
         lowerRight = if (legacy) BoardWidget.Empty else widget(8) ?: return null,
+        lowerWide = if (!hasLowerWide) false else values[11] as? Boolean ?: return null,
+        lowerSingle = if (!hasLowerWide) BoardWidget.Empty else widget(12) ?: return null,
     )
     return BoardDraft(
         layout = layout,
@@ -67,7 +70,8 @@ internal fun rememberBoardDraft(index: Int, setId: String?): MutableState<BoardD
         save = { draft ->
             if (draft == null) emptyList() else with(draft.layout) {
                 listOf(index, setId, wide, left.name, right.name, single.name, draft.rightSlot,
-                    lowerLeft.name, lowerRight.name, draft.canEditLower, draft.lowerSlot)
+                    lowerLeft.name, lowerRight.name, draft.canEditLower, draft.lowerSlot,
+                    lowerWide, lowerSingle.name)
             }
         },
         restore = { restoreBoardDraft(index, setId, it) },
@@ -100,7 +104,8 @@ internal fun BoardEditor(
     val layout = draft.layout
     val right = draft.rightSlot
     val showLower = draft.canEditLower && !layout.wide
-    // 横長の間は2枠の選択を記憶するだけで、操作対象は必ず single にする。
+    val showLowerWide = showLower && layout.lowerWide
+    // 上段単独の横長では下段の選択を記憶するだけで、操作対象は必ず single にする。
     val lower = showLower && draft.lowerSlot
     val activeRow = if (lower) layout.lowerRow else layout
 
@@ -112,8 +117,11 @@ internal fun BoardEditor(
 
     fun finish() {
         if (saving) return
-        // 旧7項目の下書きも上段のみの編集として扱い、保存済みの下段を保つ。
-        val result = if (draft.canEditLower) layout else layout.withLowerRow(saved.lowerRow)
+        // 上段のみの編集（旧7項目の下書きを含む）では非表示の配置も保存済みのままにする。
+        val result = if (draft.canEditLower) layout else layout.copy(
+            lowerLeft = saved.lowerLeft, lowerRight = saved.lowerRight,
+            lowerWide = saved.lowerWide, lowerSingle = saved.lowerSingle,
+        )
         if (result == saved) {
             onClose()
             return
@@ -151,8 +159,14 @@ internal fun BoardEditor(
             Text("ウィジェット編集", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center)
             EditorRow(Modifier.selectableGroup()) {
-                EditorButton("2枠", !saving, selected = !layout.wide) {
-                    change(draft.copy(layout = layout.copy(wide = false)))
+                EditorButton("2枠", !saving, selected = !layout.wide && !showLowerWide) {
+                    val lowerWide = if (draft.canEditLower) false else layout.lowerWide
+                    change(draft.copy(layout = layout.copy(wide = false, lowerWide = lowerWide)))
+                }
+                if (draft.canEditLower) {
+                    EditorButton("下段横長", !saving, selected = showLowerWide, weight = 1.5f) {
+                        change(draft.copy(layout = layout.copy(wide = false, lowerWide = true), lowerSlot = true))
+                    }
                 }
                 EditorButton("横長", !saving, selected = layout.wide) {
                     change(draft.copy(layout = layout.copy(wide = true)))
@@ -171,7 +185,14 @@ internal fun BoardEditor(
                         onSelect = { change(draft.copy(rightSlot = it, lowerSlot = false)) },
                         onSwap = { change(draft.copy(layout = layout.swapped())) },
                     )
-                    if (showLower) {
+                    if (showLowerWide) {
+                        EditorRow {
+                            EditorButton(layout.lowerSingle.title, !saving, selected = lower,
+                                slot = "下段", tag = "board_slot_lower_single") {
+                                change(draft.copy(lowerSlot = true))
+                            }
+                        }
+                    } else if (showLower) {
                         SlotRow(
                             row = layout.lowerRow, enabled = !saving, selectedRight = if (lower) right else null,
                             label = "下段", lower = true,
@@ -182,13 +203,17 @@ internal fun BoardEditor(
                 }
             }
             val (slot, target) = when {
-                layout.wide -> "横長" to activeRow.single
+                activeRow.wide -> "横長" to activeRow.single
                 right -> "右" to activeRow.right
                 else -> "左" to activeRow.left
             }
             if (showLower) {
-                Text("下段は待機時のみ表示。同じ段で重複すると入れ替え",
-                    color = EditorCaption, fontSize = 16.sp, textAlign = TextAlign.Center)
+                val hint = when {
+                    showLowerWide && lower -> "下段は待機時のみ表示。外すと下段は非表示"
+                    showLowerWide -> "下段は待機時のみ表示。上段で重複すると入れ替え"
+                    else -> "下段は待機時のみ表示。同じ段で重複すると入れ替え"
+                }
+                Text(hint, color = EditorCaption, fontSize = 16.sp, textAlign = TextAlign.Center)
             } else {
                 Text("${slot}枠に置くもの", color = Color.White, fontSize = Dims.BodyText)
             }
@@ -201,8 +226,12 @@ internal fun BoardEditor(
                                 enabled = !saving && widget != target, selected = widget == target,
                                 tag = "board_pick_${widget.name.lowercase()}",
                             ) {
-                                val placed = activeRow.place(right, widget)
-                                change(draft.copy(layout = if (lower) layout.withLowerRow(placed) else placed))
+                                val next = when {
+                                    !lower -> layout.place(right, widget)
+                                    showLowerWide -> layout.copy(lowerSingle = widget)
+                                    else -> layout.withLowerRow(activeRow.place(right, widget))
+                                }
+                                change(draft.copy(layout = next))
                             }
                         }
                     }
@@ -278,6 +307,7 @@ private fun RowScope.EditorButton(
     slot: String? = null,
     tag: String? = null,
     primary: Boolean = false,
+    weight: Float = 1f,
     onClick: () -> Unit,
 ) {
     val background = when {
@@ -288,7 +318,7 @@ private fun RowScope.EditorButton(
     val action = if (selected == null) Modifier.clickable(enabled, role = Role.Button, onClick = onClick)
         else Modifier.selectable(selected, enabled, role = Role.RadioButton, onClick = onClick)
     Column(
-        Modifier.weight(1f).fillMaxHeight()
+        Modifier.weight(weight).fillMaxHeight()
             .clip(BoardShape).background(background)
             .then(if (selected == true) Modifier.border(3.dp, EditorAccent, BoardShape) else Modifier)
             .then(action).then(if (tag != null) Modifier.testTag(tag) else Modifier)

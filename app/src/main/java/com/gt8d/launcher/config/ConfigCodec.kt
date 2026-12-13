@@ -64,6 +64,9 @@ object ConfigCodec {
     }
 
     private fun JsonObject.toBoardLayout(): BoardLayout {
+        fun boolean(key: String): Boolean? =
+            (get(key) as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull
+
         fun widget(key: String): BoardWidget? {
             val value = get(key) as? JsonPrimitive ?: return null
             return BoardWidget.entries.firstOrNull { value.isString && it.name == value.content }
@@ -75,12 +78,14 @@ object ConfigCodec {
         val left = widget("left") ?: defaults.left.takeUnless { it == right } ?: BoardWidget.Empty
         val lowerLeft = widget("lowerLeft") ?: BoardWidget.Empty
         return BoardLayout(
-            wide = (get("wide") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: defaults.wide,
+            wide = boolean("wide") ?: defaults.wide,
             left = left,
             right = (right ?: defaults.right).takeUnless { it == left } ?: BoardWidget.Empty,
             single = widget("single") ?: defaults.single,
             lowerLeft = lowerLeft,
             lowerRight = widget("lowerRight")?.takeUnless { it == lowerLeft } ?: BoardWidget.Empty,
+            lowerWide = boolean("lowerWide") ?: defaults.lowerWide,
+            lowerSingle = widget("lowerSingle") ?: defaults.lowerSingle,
         )
     }
 }

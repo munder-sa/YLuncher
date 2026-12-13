@@ -34,6 +34,7 @@ import com.gt8d.launcher.ui.layout.LocalClockLayoutObserver
 import com.gt8d.launcher.ui.layout.textLayout
 import com.gt8d.launcher.ui.theme.LauncherTheme
 import com.gt8d.launcher.weather.CurrentWeather
+import com.gt8d.launcher.weather.DailyWeather
 import com.gt8d.launcher.weather.RainOutlook
 import com.gt8d.launcher.weather.WeatherIcon
 import com.gt8d.launcher.weather.WeatherState
@@ -51,6 +52,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.TextLayoutMode
+import java.time.LocalDate
 
 abstract class BoardComposeTest {
     @get:Rule val rule = createEmptyComposeRule()
@@ -283,6 +285,159 @@ class MusicBoardTest : BoardComposeTest() {
         }
         touch("board_idle_open").performClick()
         assertEquals(listOf("music"), launches)
+    }
+
+    private val inLowerRow = hasAnyAncestor(hasTestTag("board_lower_row"))
+
+    private fun checkWideLowerTile(tag: String) {
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        val clock = node("board_clock").assertIsDisplayed().assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
+        val open = touch("board_idle_open").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
+        fun upper(name: String) = rule.onNode(hasTestTag(name) and !inLowerRow).assertIsDisplayed()
+            .assertWidthIsEqualTo(191.dp).assertHeightIsEqualTo(176.dp).getUnclippedBoundsInRoot()
+        val left = upper("board_weather")
+        val right = upper("board_date")
+        val lower = node("board_lower_row").assertIsDisplayed().assertWidthIsEqualTo(390.dp)
+            .assertHeightIsEqualTo(176.dp).getUnclippedBoundsInRoot()
+        assertEquals(frame.top + 8.dp, clock.top)
+        assertEquals(clock.bottom + 19.dp, left.top)
+        assertEquals(left.top, right.top)
+        assertEquals(frame.left, left.left)
+        assertEquals(left.right + 8.dp, right.left)
+        assertEquals(frame.right, right.right)
+        assertEquals(left.bottom + 8.dp, lower.top)
+        assertEquals(left.left, lower.left)
+        assertEquals(right.right, lower.right)
+        assertEquals(lower.bottom + 19.dp, open.top)
+        assertEquals(frame.bottom, open.bottom)
+        node("board_lower_row").onChildren().assertCountEquals(1)
+        assertEquals(lower, rule.onNode(inLowerRow and hasTestTag(tag)).assertIsDisplayed().getUnclippedBoundsInRoot())
+    }
+
+    @Test fun wideLowerCalendarAndRainFillTheRowWithoutShowingSavedSplitTiles() {
+        state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true),
+            weather = WeatherState(rain = RainOutlook.AllHour(List(6) { it + 1.0 })))
+        layout = BoardLayout(lowerLeft = BoardWidget.Forecast, lowerRight = BoardWidget.Weather,
+            lowerWide = true, lowerSingle = BoardWidget.Calendar)
+        gridBoard(direction = LayoutDirection.Rtl)
+        checkWideLowerTile("board_date")
+        rule.onNode(inLowerRow and hasTestTag("board_week")).assertIsDisplayed()
+        rule.onNode(inLowerRow and isSelected()).assertIsDisplayed()
+        node("board_month").assertDoesNotExist()
+        node("board_forecast").assertDoesNotExist()
+        rule.onNode(inLowerRow and hasTestTag("board_weather")).assertDoesNotExist()
+
+        update { layout = layout.copy(lowerSingle = BoardWidget.Rain) }
+        checkWideLowerTile("board_rain_tile")
+        rule.onNode(inLowerRow and hasText("mm/h")).assertIsDisplayed()
+        for (i in 1..6) {
+            val bar = node("board_rain_bar_${i * 10}").assertIsDisplayed().getUnclippedBoundsInRoot()
+            val amount = rule.onNode(inLowerRow and hasText("$i.0")).assertIsDisplayed().getUnclippedBoundsInRoot()
+            val tick = rule.onNode(inLowerRow and hasText("+${i * 10}分")).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(amount.bottom <= bar.top && bar.bottom <= tick.top)
+        }
+        update { layout = layout.copy(lowerWide = false) }
+        node("board_rain_tile").assertDoesNotExist()
+        node("board_forecast").assertWidthIsEqualTo(191.dp)
+        rule.onNode(inLowerRow and hasTestTag("board_weather")).assertWidthIsEqualTo(191.dp)
+    }
+
+    @Test fun wideLowerForecastShowsOneDailyIconAndRainWhileWeatherShowsCurrentConditions() {
+        val today = LocalDate.now()
+        // 初回描画までに日付をまたいでも、先頭の昨日や現況とは別の予報を選ぶ。
+        val daily = listOf(
+            DailyWeather(today.minusDays(1), WeatherIcon.RAIN),
+            DailyWeather(today, WeatherIcon.SNOW),
+            DailyWeather(today.plusDays(1), WeatherIcon.SNOW),
+        )
+        state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true),
+            weather = WeatherState(CurrentWeather(WeatherIcon.CLEAR_DAY, 23.0, 50, daily),
+                RainOutlook.AllHour(List(6) { 1.0 })))
+        layout = BoardLayout(lowerWide = true, lowerSingle = BoardWidget.Forecast)
+        gridBoard()
+        checkWideLowerTile("board_forecast")
+        rule.onAllNodes(inLowerRow and hasContentDescription("今日の天気", substring = true)).assertCountEquals(1)
+        node("board_forecast_icon").assertIsDisplayed().assertContentDescriptionEquals("今日の天気、雪")
+        node("board_forecast_summary").assertIsDisplayed().assertTextEquals("1時間以上雨")
+        for (m in 10..60 step 10) {
+            node("board_forecast_bar_$m").assertIsDisplayed()
+            rule.onNode(inLowerRow and hasText("+${m}分")).assertIsDisplayed()
+        }
+        val meteo = rule.onNode(inLowerRow and hasText(WEATHER_CREDIT)).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val yahoo = rule.onNode(inLowerRow and hasText(YAHOO_CREDIT)).assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(meteo.top, yahoo.top)
+        assertTrue(meteo.right < yahoo.left)
+        rule.onNode(inLowerRow and hasText("23℃")).assertDoesNotExist()
+        update { layout = layout.copy(lowerSingle = BoardWidget.Weather) }
+        checkWideLowerTile("board_weather")
+        node("board_forecast_icon").assertDoesNotExist()
+        for (label in listOf("晴れ", "23℃", "湿度 50%", WEATHER_CREDIT)) {
+            rule.onNode(inLowerRow and hasText(label)).assertIsDisplayed()
+        }
+        rule.onNode(inLowerRow and hasTestTag("board_rain")).assertDoesNotExist()
+    }
+
+    @Test fun narrowWideLowerRainKeepsTicksAndOpenReachableWithLargeTextAndMissingData() {
+        state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true))
+        layout = BoardLayout(left = BoardWidget.Calendar, right = BoardWidget.Empty,
+            lowerWide = true, lowerSingle = BoardWidget.Rain)
+        gridBoard(width = 320, height = 116, scale = { 1.3f })
+        val rain = node("board_rain_tile").assertWidthIsEqualTo(320.dp)
+            .assertHeightIsAtLeast(116.dp).getUnclippedBoundsInRoot()
+        val date = node("board_date").assertWidthIsEqualTo(156.dp)
+            .assertHeightIsEqualTo(rain.height).getUnclippedBoundsInRoot()
+        assertEquals(date.bottom + 8.dp, rain.top)
+        assertEquals(rain.bottom + 8.dp, node("board_idle_open").getUnclippedBoundsInRoot().top)
+        node("board_rain_graph").assertContentDescriptionEquals("降雨強度のデータなし")
+        node("board_rain").performScrollTo().assertIsDisplayed().assertTextEquals("雨予報不明")
+        for (m in 10..60 step 10) {
+            val tick = rule.onNodeWithText("+${m}分").performScrollTo().assertIsDisplayed()
+            assertFalse(tick.textLayout().hasVisualOverflow)
+        }
+        rule.onNodeWithText(YAHOO_CREDIT).performScrollTo().assertIsDisplayed()
+        node("board_idle_open").performScrollTo()
+        touch("board_idle_open").performClick()
+        assertEquals(listOf("music"), launches)
+    }
+
+    @Test fun lowerWideEmptyHidesSavedSlotsAndWideRainSlidesOutForMusicAndVideo() {
+        state = state.copy(now = null)
+        layout = BoardLayout(lowerLeft = BoardWidget.Forecast, lowerRight = BoardWidget.Calendar,
+            lowerWide = true, lowerSingle = BoardWidget.Empty)
+        gridBoard()
+        node("board_lower_row").assertDoesNotExist()
+        node("board_forecast").assertDoesNotExist()
+        node("board_weather").assertHeightIsEqualTo(216.dp)
+        update { layout = layout.copy(lowerSingle = BoardWidget.Rain) }
+        val lower = bounds("board_lower_row")
+        assertEquals(lower, bounds("board_rain_tile"))
+        rule.mainClock.autoAdvance = false
+        try {
+            for (isVideo in listOf(false, true)) {
+                val player = if (isVideo) "board_video" else "board_music"
+                update {
+                    video = isVideo
+                    itemKey = Any()
+                    state = state.copy(now = song)
+                }
+                rule.mainClock.advanceTimeBy(80)
+                val moving = bounds("board_lower_row")
+                assertTrue(moving.top > lower.top && moving.top < lower.bottom)
+                assertEquals(lower.bottom, moving.bottom, 1f)
+                node(player).assertDoesNotExist()
+                rule.mainClock.advanceTimeBy(128)
+                node(player).assertIsDisplayed()
+                node("board_lower_row").assertDoesNotExist()
+                node("board_rain_tile").assertDoesNotExist()
+                update { state = state.copy(now = null) }
+                rule.mainClock.advanceTimeByFrame()
+                node(player).assertDoesNotExist()
+                assertEquals(lower, bounds("board_rain_tile"))
+                rule.onNode(inLowerRow and hasText("+60分")).assertIsDisplayed()
+            }
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
     }
 
     @Test fun lowerRowSlidesWithinItsSlotBeforeShowingLatestPlaybackAndReturnsImmediately() {

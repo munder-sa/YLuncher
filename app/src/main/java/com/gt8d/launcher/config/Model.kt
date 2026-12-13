@@ -95,13 +95,26 @@ data class BoardLayout(
     val lowerLeft: BoardWidget = BoardWidget.Empty,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val lowerRight: BoardWidget = BoardWidget.Empty,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val lowerWide: Boolean = false,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val lowerSingle: BoardWidget = BoardWidget.Empty,
 ) {
     val lowerRow: BoardLayout
-        get() = BoardLayout(left = lowerLeft, right = lowerRight)
+        get() = if (lowerWide) {
+            BoardLayout(wide = true, single = lowerSingle)
+        } else {
+            BoardLayout(left = lowerLeft, right = lowerRight)
+        }
 
     val hasLowerRow: Boolean
-        get() = !wide && (lowerLeft != BoardWidget.Empty || lowerRight != BoardWidget.Empty)
+        get() = when {
+            wide -> false
+            lowerWide -> lowerSingle != BoardWidget.Empty
+            else -> lowerLeft != BoardWidget.Empty || lowerRight != BoardWidget.Empty
+        }
 
+    // 下段の左右だけを更新し、横長の選択と配置は保持する。
     fun withLowerRow(row: BoardLayout): BoardLayout =
         copy(lowerLeft = row.left, lowerRight = row.right)
 
@@ -118,7 +131,7 @@ data class BoardLayout(
         get() = if (wide) single.needsWeather else left.needsWeather || right.needsWeather
 
     fun needsWeatherFor(idle: Boolean): Boolean =
-        needsWeather || (idle && hasLowerRow && (lowerLeft.needsWeather || lowerRight.needsWeather))
+        needsWeather || (idle && hasLowerRow && lowerRow.needsWeather)
 }
 
 private val BoardWidget.needsWeather: Boolean

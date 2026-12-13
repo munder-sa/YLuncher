@@ -620,4 +620,160 @@ class BoardEditorTest {
         action("取消").performClick()
         assertTrue(closed)
     }
+
+    @Test fun lowerWideKeepsAllThreePlacementsThroughSwitchingRecreationAndReopening() {
+        state = state.copy(now = null)
+        panel()
+        edit()
+        val pair = rule.onNodeWithText("2枠")
+        val lowerWide = rule.onNodeWithText("下段横長")
+        val wide = rule.onNodeWithText("横長")
+        val lower = node("board_slot_lower_single")
+        pair.assertIsSelected()
+        lowerWide.assertIsNotSelected().assertIsDisplayed().assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+        val middle = lowerWide.fetchSemanticsNode().boundsInRoot
+        val first = pair.fetchSemanticsNode().boundsInRoot
+        val last = wide.fetchSemanticsNode().boundsInRoot
+        assertTrue(first.right < middle.left && middle.right < last.left)
+        assertEquals(first.top, middle.top, 0f)
+        assertEquals(last.top, middle.top, 0f)
+        node("board_slot_lower_left").performClick()
+        node("board_pick_calendar").performClick()
+        node("board_slot_lower_right").performClick()
+        node("board_pick_rain").performClick()
+        node("board_slot_right").performClick()
+        lowerWide.performClick()
+        pair.assertIsNotSelected()
+        lowerWide.assertIsSelected()
+        wide.assertIsNotSelected()
+        node("board_slot_lower_left").assertDoesNotExist()
+        node("board_slot_lower_right").assertDoesNotExist()
+        rule.onNodeWithContentDescription("下段の左右を入れ替え").assertDoesNotExist()
+        lower.assertIsDisplayed().assertHeightIsAtLeast(72.dp).assertIsSelected().assertTextContains("空き")
+        assertEquals(bounds("board_slot_left").left, bounds("board_slot_lower_single").left, 0f)
+        assertEquals(bounds("board_slot_right").right, bounds("board_slot_lower_single").right, 0f)
+        node("board_pick_empty").assertIsSelected().assertIsNotEnabled()
+        node("board_pick_forecast").performClick()
+        node("board_slot_right").performClick()
+        node("board_pick_calendar").assertIsSelected()
+        node("board_pick_rain").performClick()
+        lower.assertIsNotSelected().assertTextContains("天気＋降雨").performClick()
+        node("board_pick_forecast").assertIsSelected().assertIsNotEnabled()
+        node("board_pick_rain").assertIsEnabled().performClick()
+        lower.assertIsSelected().assertTextContains("降雨予報")
+        node("board_slot_right").assertTextContains("降雨予報")
+        node("board_pick_forecast").performClick()
+        wide.performClick()
+        lower.assertDoesNotExist()
+        wide.assertIsSelected()
+        node("board_pick_weather").assertIsSelected()
+        node("board_pick_calendar").performClick()
+        pair.performClick()
+        lower.assertDoesNotExist()
+        node("board_slot_lower_left").assertTextContains("カレンダー")
+        node("board_slot_lower_right").assertTextContains("降雨予報")
+        lowerWide.performClick()
+        update { state = state.copy(now = song) }
+        restoration.emulateSavedInstanceStateRestore()
+        lowerWide.assertIsSelected()
+        lower.assertIsSelected().assertTextContains("天気＋降雨")
+        node("board_pick_forecast").assertIsSelected()
+        node("board_slot_right").assertTextContains("降雨予報")
+        assertTrue(attempts.isEmpty())
+        click("完了")
+        val expected = BoardLayout(right = BoardWidget.Rain, single = BoardWidget.Calendar,
+            lowerLeft = BoardWidget.Calendar, lowerRight = BoardWidget.Rain,
+            lowerWide = true, lowerSingle = BoardWidget.Forecast)
+        assertEquals(listOf(expected), attempts)
+        assertEquals(expected, saved)
+        update { state = state.copy(now = null) }
+        edit()
+        lowerWide.assertIsSelected()
+        lower.assertTextContains("天気＋降雨")
+        wide.performClick()
+        node("board_slot_single").assertTextContains("カレンダー")
+        pair.performClick()
+        node("board_slot_lower_left").assertTextContains("カレンダー")
+        node("board_slot_lower_right").assertTextContains("降雨予報")
+        click("完了")
+        assertEquals(listOf(expected, expected.copy(lowerWide = false)), attempts)
+    }
+
+    @Test fun removingLowerWideCanBeCancelledAndNeverClearsHiddenPairOnNarrowPanel() {
+        state = state.copy(placement = PanelPlacement.Left, now = null)
+        val original = BoardLayout(lowerLeft = BoardWidget.Rain, lowerRight = BoardWidget.Calendar,
+            lowerWide = true, lowerSingle = BoardWidget.Forecast)
+        saved = original
+        panel(width = 320, height = 388, scale = 1.3f)
+        fun removeLower() {
+            edit()
+            rule.onNodeWithText("下段横長").assertIsSelected().assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+            val lower = node("board_slot_lower_single")
+            lower.performScrollTo().assertIsDisplayed().assertTextContains("天気＋降雨")
+                .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp).performClick()
+            node("board_pick_empty").performScrollTo().performClick()
+            lower.assertIsSelected().assertTextContains("空き")
+            node("board_pick_empty").assertIsSelected().assertIsNotEnabled()
+        }
+        removeLower()
+        click("取消")
+        assertTrue(attempts.isEmpty())
+        assertEquals(original, saved)
+        removeLower()
+        click("完了")
+        val expected = original.copy(lowerSingle = BoardWidget.Empty)
+        assertEquals(listOf(expected), attempts)
+        assertEquals(expected, saved)
+        edit()
+        node("board_slot_lower_single").assertTextContains("空き")
+        click("2枠")
+        node("board_slot_lower_left").assertTextContains("降雨予報")
+        node("board_slot_lower_right").assertTextContains("カレンダー")
+    }
+
+    @Test fun playbackPairAndWideProtectAllFourSavedLowerFieldsAfterRecreation() {
+        saved = BoardLayout(lowerLeft = BoardWidget.Calendar, lowerRight = BoardWidget.Weather,
+            lowerWide = true, lowerSingle = BoardWidget.Forecast)
+        panel()
+        edit()
+        rule.onNodeWithText("下段横長").assertDoesNotExist()
+        rule.onNodeWithText("2枠").assertIsSelected()
+        node("board_slot_lower_single").assertDoesNotExist()
+        click("横長")
+        node("board_pick_rain").performClick()
+        click("2枠")
+        node("board_pick_forecast").performClick()
+        val latest = saved.copy(lowerLeft = BoardWidget.Weather, lowerRight = BoardWidget.Forecast,
+            lowerSingle = BoardWidget.Calendar)
+        update {
+            saved = latest
+            state = state.copy(now = null)
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("下段横長").assertDoesNotExist()
+        rule.onNodeWithText("2枠").assertIsSelected()
+        node("board_slot_lower_single").assertDoesNotExist()
+        node("board_slot_lower_left").assertDoesNotExist()
+        node("board_slot_lower_right").assertDoesNotExist()
+        node("board_slot_left").assertIsSelected().assertTextContains("天気＋降雨")
+        click("完了")
+        val expected = latest.copy(left = BoardWidget.Forecast, single = BoardWidget.Rain)
+        assertEquals(listOf(expected), attempts)
+        assertEquals(expected, saved)
+        edit()
+        rule.onNodeWithText("下段横長").assertIsSelected()
+        node("board_slot_lower_single").assertTextContains("カレンダー")
+    }
+
+    @Test fun elevenFieldDraftDefaultsToLowerPairAndMalformedExtensionsAreRejected() {
+        val values = listOf(1, "a", false, "Rain", "Calendar", "Forecast", true,
+            "Weather", "Calendar", true, true)
+        val layout = BoardLayout(left = BoardWidget.Rain, single = BoardWidget.Forecast,
+            lowerLeft = BoardWidget.Weather, lowerRight = BoardWidget.Calendar)
+        assertEquals(BoardDraft(layout, rightSlot = true, canEditLower = true, lowerSlot = true),
+            restoreBoardDraft(1, "a", values))
+        assertNull(restoreBoardDraft(1, "a", values + true))
+        assertNull(restoreBoardDraft(1, "a", values + listOf("true", "Calendar")))
+        assertNull(restoreBoardDraft(1, "a", values + listOf(true, "Unknown")))
+    }
 }

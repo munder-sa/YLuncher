@@ -147,4 +147,97 @@ class LowerBoardLayoutTest {
             }
         }
     }
+
+    @Test fun versionThreeOmitsEachDefaultLowerWideFieldIndependently() {
+        val fields = """"wide":false,"left":"Weather","right":"Calendar","single":"Weather""""
+        for ((layout, extra) in listOf(
+            BoardLayout(lowerWide = true) to ""","lowerWide":true""",
+            BoardLayout(lowerSingle = Rain) to ""","lowerSingle":"Rain"""",
+            BoardLayout(lowerWide = true, lowerSingle = Rain) to ""","lowerWide":true,"lowerSingle":"Rain"""",
+        )) {
+            val expected = original.copy(boardLayout = layout)
+            val json = withLayout(fields + extra)
+            assertEquals(expected, ConfigCodec.decode(json))
+            assertEquals(Json.parseToJsonElement(json), Json.parseToJsonElement(ConfigCodec.encode(expected)))
+        }
+    }
+
+    @Test fun reopeningAfterModeChangesKeepsHiddenLowerLayouts() = runTest {
+        val file = File(folder.newFolder(), "config.json").apply { writeText(currentConfigFixture) }
+        fun repository() = ConfigRepository(file) { setOf("a", "b") }
+        val layout = BoardLayout(
+            left = Calendar, right = Rain, single = Forecast,
+            lowerLeft = Rain, lowerRight = Weather, lowerWide = true, lowerSingle = Rain,
+        )
+        val config = original.copy(boardEnabled = true, boardLayout = layout)
+        val repo = repository()
+        repo.update { config }
+        val reopened = repository()
+        assertEquals(config, reopened.config.first())
+        reopened.update { it.copy(boardLayout = it.boardLayout.copy(lowerWide = false)) }
+        val paired = repository()
+        assertEquals(config.copy(boardLayout = layout.copy(lowerWide = false)), paired.config.first())
+        paired.update { it.copy(boardLayout = it.boardLayout.copy(wide = true, lowerWide = true)) }
+        val upperOnly = repository()
+        assertEquals(config.copy(boardLayout = layout.copy(wide = true)), upperOnly.config.first())
+        upperOnly.update { it.copy(boardLayout = it.boardLayout.copy(wide = false)) }
+        assertEquals(config, repository().config.first())
+
+        file.writeText("{ broken")
+        assertEquals(config.copy(boardLayout = layout.copy(wide = true)), repository().config.first())
+    }
+
+    @Test fun invalidLowerWideFieldsRecoverWithoutClearingOtherSlots() {
+        val fields = """"left":"Calendar","right":"Rain","single":"Forecast","lowerLeft":"Rain","lowerRight":"Weather""""
+        val layout = BoardLayout(left = Calendar, right = Rain, single = Forecast, lowerLeft = Rain, lowerRight = Weather)
+        for (bad in listOf("null", "1", "[]", "{}", "\"true\"", "\"Future\"")) {
+            val json = withLayout("""$fields,"lowerWide":$bad,"lowerSingle":"Rain"""")
+            assertEquals(bad, original.copy(boardLayout = layout.copy(lowerSingle = Rain)), ConfigCodec.decode(json))
+        }
+        for (bad in listOf("null", "1", "true", "[]", "{}", "\"Future\"", "\"rain\"")) {
+            val json = withLayout("""$fields,"lowerWide":true,"lowerSingle":$bad""")
+            assertEquals(bad, original.copy(boardLayout = layout.copy(lowerWide = true)), ConfigCodec.decode(json))
+        }
+    }
+
+    @Test fun swappingEitherPairKeepsBothWidePlacements() {
+        val layout = BoardLayout(
+            single = Forecast, lowerLeft = Rain, lowerRight = Calendar,
+            lowerWide = true, lowerSingle = Weather,
+        )
+        assertEquals(BoardLayout(wide = true, single = Weather), layout.lowerRow)
+        assertEquals(layout.copy(left = Calendar, right = Weather), layout.swapped())
+        val pair = layout.copy(lowerWide = false).lowerRow
+        assertEquals(BoardLayout(left = Rain, right = Calendar), pair)
+        val swapped = layout.withLowerRow(pair.swapped())
+        assertEquals(layout.copy(lowerLeft = Calendar, lowerRight = Rain), swapped)
+        assertEquals(layout.lowerRow, swapped.lowerRow)
+        assertEquals(pair.swapped(), swapped.copy(lowerWide = false).lowerRow)
+    }
+
+    @Test fun onlyTheVisibleLowerModeCanRequireWeather() {
+        val base = BoardLayout(left = Calendar, right = Empty, single = Calendar, lowerWide = true)
+        for (widget in listOf(Weather, Rain, Forecast)) {
+            val wide = base.copy(lowerSingle = widget)
+            assertTrue(wide.hasLowerRow)
+            assertTrue(wide.needsWeatherFor(idle = true))
+            assertFalse(wide.needsWeatherFor(idle = false))
+            for (hidden in listOf(
+                wide.copy(wide = true),
+                wide.copy(lowerWide = false),
+                base.copy(lowerLeft = widget),
+            )) {
+                assertFalse(hidden.hasLowerRow)
+                assertFalse(hidden.needsWeatherFor(idle = true))
+                assertFalse(hidden.needsWeatherFor(idle = false))
+            }
+            for (calendar in listOf(
+                base.copy(lowerRight = widget, lowerSingle = Calendar),
+                wide.copy(lowerWide = false, lowerLeft = Calendar),
+            )) {
+                assertTrue(calendar.hasLowerRow)
+                assertFalse(calendar.needsWeatherFor(idle = true))
+            }
+        }
+    }
 }
