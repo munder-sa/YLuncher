@@ -16,6 +16,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.theme.Dims
 
 private val PanelGap = 7.dp
+internal val LocalEditLowerSlot = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 @Composable
 internal fun EditableBoardPanel(
@@ -46,11 +48,12 @@ internal fun EditableBoardPanel(
     layout: BoardLayout,
     onSave: suspend (BoardLayout) -> Unit,
     apps: @Composable () -> Unit = {},
+    canEditLower: () -> Boolean = { state.now == null },
     board: @Composable (onEdit: (Boolean) -> Unit) -> Unit,
 ) {
     val index = state.currentSetIndex
     val draft = rememberBoardDraft(index, state.sets.getOrNull(index - 1)?.id)
-    EditableBoard(draft, layout, onSave) { edit ->
+    EditableBoard(draft, layout, onSave, canEditLower) { edit ->
         BoardPanelContent(state, actions, tab, onSelect, apps) { board(edit) }
     }
 }
@@ -60,12 +63,22 @@ internal fun EditableBoard(
     draftState: MutableState<BoardDraft?>,
     layout: BoardLayout,
     onSave: suspend (BoardLayout) -> Unit,
+    canEditLower: () -> Boolean = { false },
     content: @Composable (onEdit: (Boolean) -> Unit) -> Unit,
 ) {
     var draft by draftState
     val current = draft
     if (current == null) {
-        content { right -> draft = BoardDraft(layout, !layout.wide && right) }
+        fun open(right: Boolean, lower: Boolean) {
+            if (draft != null || (lower && layout.wide)) return
+            // 再生状態は入口でだけ評価し、編集中は下書きの対象を変えない。
+            val idle = canEditLower()
+            if (lower && !idle) return
+            draft = BoardDraft(layout, rightSlot = !layout.wide && right, canEditLower = idle, lowerSlot = lower)
+        }
+        CompositionLocalProvider(LocalEditLowerSlot provides { right -> open(right, lower = true) }) {
+            content { right -> open(right, lower = false) }
+        }
     } else {
         // 分割ではドック・タブを含む全体、ホームでは右側だけを置き換える。
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {

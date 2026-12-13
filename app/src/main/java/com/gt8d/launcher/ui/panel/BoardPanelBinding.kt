@@ -170,7 +170,7 @@ internal fun BoundMusicBoard(
         val catalog = AppGraph.appCatalogState
         LaunchedEffect(catalog, now.pkg) { catalog.request(setOf(now.pkg)) }
     }
-    val forecast = if (homeAppInfo != null) state.weather else if (layout.needsWeather) {
+    val forecast = if (homeAppInfo != null) state.weather else if (layout.needsWeatherFor(now == null)) {
         val weather = AppGraph.weather
         VisibleUiEffect(weather) { weather.whileVisible() }
         weather.state.collectAsStateWithLifecycle().value

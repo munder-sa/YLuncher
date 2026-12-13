@@ -34,6 +34,7 @@ import com.gt8d.launcher.ui.theme.LauncherTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +118,207 @@ class BoardEditorTest {
         Snapshot.sendApplyNotifications()
     }
     private fun back() = update { dispatcher.onBackPressed() }
+
+    @Test fun idleOffersFourCornersAndSwapsOnlyWithinTheChosenRow() {
+        state = state.copy(now = null)
+        panel()
+        edit()
+        val lowerLeft = node("board_slot_lower_left")
+        val lowerRight = node("board_slot_lower_right")
+        node("board_slot_left").assertIsSelected().assertTextContains("上段左・選択中")
+        lowerLeft.assertIsNotSelected().assertTextContains("空き")
+        lowerRight.assertIsNotSelected().assertTextContains("空き")
+        rule.onNodeWithText("下段は待機時のみ", substring = true).assertIsDisplayed()
+        for (tag in listOf("board_slot_left", "board_slot_right", "board_slot_lower_left",
+            "board_slot_lower_right", "board_pick_weather", "board_pick_calendar", "board_pick_rain",
+            "board_pick_forecast", "board_pick_empty")) {
+            node(tag).assertIsDisplayed().assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+        }
+        assertTrue(bounds("board_slot_left").bottom < bounds("board_slot_lower_left").top)
+        assertTrue(bounds("board_slot_lower_left").right < bounds("board_slot_lower_right").left)
+        assertTrue(bounds("board_pick_empty").bottom < rule.onNodeWithText("完了").fetchSemanticsNode().boundsInRoot.top)
+        lowerLeft.performClick()
+        lowerLeft.assertIsSelected().assertTextContains("下段左・選択中")
+        node("board_slot_left").assertIsNotSelected()
+        node("board_pick_weather").performClick()
+        lowerRight.performClick()
+        node("board_pick_calendar").performClick()
+        node("board_pick_weather").performClick()
+        lowerLeft.assertIsNotSelected().assertTextContains("カレンダー")
+        lowerRight.assertIsSelected().assertTextContains("天気")
+        node("board_slot_left").assertTextContains("天気")
+        node("board_slot_right").assertTextContains("カレンダー")
+        rule.onNodeWithContentDescription("下段の左右を入れ替え")
+            .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp).performClick()
+        lowerLeft.assertTextContains("天気")
+        lowerRight.assertIsSelected().assertTextContains("カレンダー")
+        rule.onNodeWithContentDescription("左右を入れ替え").performClick()
+        lowerRight.assertIsSelected().assertTextContains("カレンダー")
+        node("board_pick_empty").performClick()
+        lowerRight.assertIsSelected().assertTextContains("空き")
+        assertTrue(attempts.isEmpty())
+        click("完了")
+        val expected = BoardLayout(left = BoardWidget.Calendar, right = BoardWidget.Weather,
+            lowerLeft = BoardWidget.Weather)
+        assertEquals(listOf(expected), attempts)
+        assertEquals(expected, saved)
+    }
+
+    @Test fun lowerSelectionSurvivesPlaybackRecreationAndWideEditsWithoutOverwritingEitherRow() {
+        state = state.copy(now = null)
+        panel()
+        edit()
+        node("board_slot_lower_left").performClick()
+        node("board_pick_calendar").performClick()
+        node("board_slot_lower_right").performClick()
+        node("board_pick_forecast").performClick()
+        update { state = state.copy(now = song) }
+        node("board_slot_lower_right").assertIsSelected().assertTextContains("天気＋降雨")
+        click("横長")
+        node("board_slot_lower_left").assertDoesNotExist()
+        node("board_slot_lower_right").assertDoesNotExist()
+        rule.onNodeWithContentDescription("下段の左右を入れ替え").assertDoesNotExist()
+        node("board_pick_rain").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        node("board_slot_single").assertIsSelected().assertTextContains("降雨予報")
+        click("2枠")
+        node("board_slot_lower_left").assertTextContains("カレンダー")
+        node("board_slot_lower_right").assertIsSelected().assertTextContains("天気＋降雨")
+        node("board_pick_forecast").assertIsSelected()
+        click("横長")
+        click("完了")
+        val expected = BoardLayout(wide = true, single = BoardWidget.Rain,
+            lowerLeft = BoardWidget.Calendar, lowerRight = BoardWidget.Forecast)
+        assertEquals(listOf(expected), attempts)
+        assertEquals(expected, saved)
+        node("board_play").assertIsDisplayed()
+        update { state = state.copy(now = null) }
+        edit()
+        click("2枠")
+        node("board_slot_lower_right").assertTextContains("天気＋降雨")
+        click("取消")
+        assertEquals(listOf(expected), attempts)
+    }
+
+    @Test fun playbackStartProtectsLowerRowEvenAfterGoingIdleAndRestoring() {
+        saved = BoardLayout(lowerLeft = BoardWidget.Forecast, lowerRight = BoardWidget.Rain)
+        panel()
+        edit()
+        node("board_slot_lower_left").assertDoesNotExist()
+        node("board_slot_lower_right").assertDoesNotExist()
+        node("board_pick_rain").performClick()
+        update { state = state.copy(now = null) }
+        restoration.emulateSavedInstanceStateRestore()
+        node("board_slot_lower_left").assertDoesNotExist()
+        node("board_slot_lower_right").assertDoesNotExist()
+        node("board_slot_left").assertIsSelected().assertTextContains("降雨予報")
+        click("完了")
+        val expected = BoardLayout(left = BoardWidget.Rain, lowerLeft = BoardWidget.Forecast,
+            lowerRight = BoardWidget.Rain)
+        assertEquals(listOf(expected), attempts)
+        assertEquals(expected, saved)
+        edit()
+        node("board_slot_lower_left").assertTextContains("天気＋降雨")
+        node("board_slot_lower_right").assertTextContains("降雨予報")
+        click("完了")
+        assertEquals(listOf(expected), attempts)
+    }
+
+    @Test fun lowerDraftIsDiscardedOnCancelBackAndSetChangeAndRetainedOnSaveFailure() {
+        state = state.copy(placement = PanelPlacement.Left, now = null)
+        panel(width = 320, height = 388, scale = 1.3f) {
+            if (attempts.size == 1) throw java.io.IOException()
+        }
+        fun changeLower() {
+            edit()
+            node("board_slot_lower_left").performScrollTo().assertTextContains("空き")
+                .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp)
+            assertTrue(bounds("board_slot_lower_left").right < bounds("board_slot_lower_right").left)
+            node("board_slot_lower_right").performScrollTo().assertTextContains("空き")
+                .assertWidthIsAtLeast(72.dp).assertHeightIsAtLeast(72.dp).performClick()
+            node("board_pick_forecast").performScrollTo().performClick()
+            node("board_slot_lower_right").assertIsSelected().assertTextContains("天気＋降雨")
+            rule.onNodeWithText("完了").assertIsDisplayed().assertHeightIsAtLeast(72.dp)
+        }
+        changeLower()
+        click("取消")
+        changeLower()
+        back()
+        changeLower()
+        update { state = state.copy(currentSetIndex = 2) }
+        node("board_editor").assertDoesNotExist()
+        changeLower()
+        assertTrue(attempts.isEmpty())
+        click("完了")
+        rule.onNodeWithText("配置を保存できませんでした").assertIsDisplayed()
+        node("board_slot_lower_right").assertIsSelected().assertTextContains("天気＋降雨")
+        assertEquals(BoardLayout(), saved)
+        click("再試行")
+        val expected = BoardLayout(lowerRight = BoardWidget.Forecast)
+        assertEquals(listOf(expected, expected), attempts)
+        assertEquals(expected, saved)
+    }
+
+    @Test fun lowerShortcutChecksLivePlaybackOnlyAtEntryAndRejectsWideMode() {
+        state = state.copy(now = null)
+        var idle = false
+        var checks = 0
+        lateinit var lower: (Boolean) -> Unit
+        lateinit var upper: (Boolean) -> Unit
+        rule.setContent {
+            LauncherTheme {
+                EditableBoardPanel(state, actions, BoardTab.Board, {}, layout = saved, onSave = { attempts += it },
+                    canEditLower = {
+                        checks++
+                        idle
+                    }) { edit ->
+                    lower = LocalEditLowerSlot.current
+                    upper = edit
+                }
+            }
+        }
+        rule.runOnIdle { assertEquals(0, checks) }
+        update { lower(true) }
+        node("board_editor").assertDoesNotExist()
+        update { upper(true) }
+        node("board_slot_right").assertIsSelected()
+        node("board_slot_lower_right").assertDoesNotExist()
+        click("取消")
+        update {
+            idle = true
+            lower(true)
+        }
+        node("board_slot_lower_right").assertIsSelected()
+        node("board_pick_rain").performClick()
+        assertEquals(3, checks)
+        click("取消")
+        update { lower(false) }
+        node("board_slot_lower_left").assertIsSelected()
+        click("取消")
+        update { saved = saved.copy(wide = true) }
+        update { lower(false) }
+        node("board_editor").assertDoesNotExist()
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test fun oldSevenFieldDraftRestoresOnlyItsOriginalSetAndPreservesSavedLowerRow() {
+        val values = listOf(1, "a", false, "Rain", "Calendar", "Forecast", true)
+        assertNull(restoreBoardDraft(2, "a", values))
+        assertNull(restoreBoardDraft(1, "b", values))
+        assertNull(restoreBoardDraft(1, "a", values + "Empty"))
+        assertNull(restoreBoardDraft(1, "a", values + listOf("Unknown", "Rain", true, true)))
+        val draft = checkNotNull(restoreBoardDraft(1, "a", values))
+        saved = BoardLayout(lowerLeft = BoardWidget.Calendar, lowerRight = BoardWidget.Rain)
+        rule.setContent {
+            LauncherTheme {
+                BoardEditor(draft, saved, onChange = {}, onClose = {}, onSave = { attempts += it })
+            }
+        }
+        node("board_slot_right").assertIsSelected()
+        node("board_slot_lower_left").assertDoesNotExist()
+        click("完了")
+        assertEquals(listOf(saved.copy(left = BoardWidget.Rain, single = BoardWidget.Forecast)), attempts)
+    }
 
     @Test fun pencilFollowsPlaybackAndEditingReplacesTheWholePanelUntilCancelled() {
         panel()

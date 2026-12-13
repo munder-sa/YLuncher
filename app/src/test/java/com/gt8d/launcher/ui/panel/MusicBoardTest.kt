@@ -16,10 +16,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.sp
+import androidx.test.core.app.ApplicationProvider
+import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.config.Defaults
+import com.gt8d.launcher.media.BoardKind
+import com.gt8d.launcher.media.BoardPlaybackState
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.media.lyrics.LyricLine
 import com.gt8d.launcher.media.lyrics.LyricsState
@@ -28,8 +33,14 @@ import com.gt8d.launcher.ui.layout.ClockLayoutObserver
 import com.gt8d.launcher.ui.layout.LocalClockLayoutObserver
 import com.gt8d.launcher.ui.layout.textLayout
 import com.gt8d.launcher.ui.theme.LauncherTheme
+import com.gt8d.launcher.weather.CurrentWeather
+import com.gt8d.launcher.weather.RainOutlook
+import com.gt8d.launcher.weather.WeatherIcon
+import com.gt8d.launcher.weather.WeatherState
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -147,7 +158,9 @@ class MusicBoardTest : BoardComposeTest() {
             val clock = node("board_clock").assertIsDisplayed().assertHeightIsEqualTo(72.dp)
                 .getUnclippedBoundsInRoot()
             val edit = touch("board_edit").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
-            assertEquals(frame.top, clock.top)
+            assertEquals(frame.top + 8.dp, clock.top)
+            assertEquals(frame.left + 16.dp, clock.left)
+            assertEquals(frame.right - 16.dp - 144.dp, clock.right)
             assertEquals(clock.top, edit.top)
             assertTrue(clock.right <= edit.left)
             for (tag in listOf("board_weather", "board_date")) {
@@ -164,6 +177,352 @@ class MusicBoardTest : BoardComposeTest() {
         val player = node("board_video").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertEquals(frame.bottom, player.bottom)
         checkHeaderAndTiles(176.dp, player.top)
+    }
+
+    private fun gridBoard(
+        width: Int = 390,
+        height: Int = 550,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        scale: () -> Float = { 1f },
+        onEdit: (Boolean) -> Unit = {},
+        onEditLower: (Boolean) -> Unit = {},
+    ) {
+        host {
+            CompositionLocalProvider(
+                LocalLayoutDirection provides direction,
+                LocalDensity provides Density(LocalDensity.current.density, scale()),
+                LocalEditLowerSlot provides onEditLower,
+            ) {
+                MusicBoard(state, actions, video, controls, itemKey, Modifier.size(width.dp, height.dp),
+                    layout = layout, onEdit = onEdit)
+            }
+        }
+    }
+
+    private fun checkClockAcrossPlayback(width: Int, direction: LayoutDirection, scale: Float) {
+        layout = BoardLayout(lowerLeft = BoardWidget.Forecast)
+        gridBoard(width = width, direction = direction, scale = { scale })
+        node("board_music").assertIsDisplayed()
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        val slot = node("board_clock").assertHeightIsEqualTo(72.dp)
+            .assertWidthIsEqualTo(width.dp - 32.dp - 144.dp).getUnclippedBoundsInRoot()
+        val edit = touch("board_edit").getUnclippedBoundsInRoot()
+        val text = node("clock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val font = node("clock").textLayout().layoutInput.style.fontSize
+        assertEquals(frame.left + 16.dp, text.left)
+        assertEquals(frame.top + 8.dp, slot.top)
+        assertEquals(slot.right, edit.left)
+        assertEquals(slot.top, edit.top)
+        assertEquals(frame.right - 16.dp - 72.dp, edit.right)
+        fun checkPosition() {
+            assertEquals(slot, node("board_clock").assertIsDisplayed().getUnclippedBoundsInRoot())
+            assertEquals(edit, touch("board_edit").getUnclippedBoundsInRoot())
+            assertEquals(text, node("clock").assertIsDisplayed().getUnclippedBoundsInRoot())
+            val result = node("clock").textLayout()
+            assertEquals(font, result.layoutInput.style.fontSize)
+            assertEquals(1, result.lineCount)
+            assertFalse(result.hasVisualOverflow)
+        }
+        update { state = state.copy(now = null) }
+        node("board_expand").assertDoesNotExist()
+        checkPosition()
+        update {
+            video = true
+            state = state.copy(now = song)
+        }
+        node("board_video").assertIsDisplayed()
+        node("board_expand").assertDoesNotExist()
+        checkPosition()
+        update { video = false }
+        touch("board_expand")
+        checkPosition()
+    }
+
+    @Test fun narrowClockAndEditStayAtMusicCoordinatesWithLargeText() {
+        checkClockAcrossPlayback(320, LayoutDirection.Rtl, 1.3f)
+    }
+
+    @Test fun clockAndEditStayAtMusicCoordinatesOnStandardBoard() {
+        checkClockAcrossPlayback(405, LayoutDirection.Ltr, 1f)
+    }
+
+    @Test fun idleGridCentersEqualRowsBetweenClockAndOpenWithoutScrolling() {
+        state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true),
+            weather = WeatherState(CurrentWeather(WeatherIcon.THUNDERSTORM_WITH_HAIL, -12.0, 100),
+                RainOutlook.StopsIn(60, List(5) { 1.0 } + 0.0)))
+        layout = BoardLayout(lowerLeft = BoardWidget.Forecast)
+        gridBoard(direction = LayoutDirection.Rtl)
+        val frame = node("music_board").getUnclippedBoundsInRoot()
+        val clock = node("board_clock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val open = touch("board_idle_open").assertHeightIsEqualTo(72.dp).getUnclippedBoundsInRoot()
+        assertEquals(frame.top + 8.dp, clock.top)
+        assertEquals(frame.bottom, open.bottom)
+        fun tile(tag: String) = node(tag).assertIsDisplayed().assertHeightIsEqualTo(176.dp)
+            .assertWidthIsEqualTo(191.dp).getUnclippedBoundsInRoot()
+        val weather = tile("board_weather")
+        val date = tile("board_date")
+        val forecast = tile("board_forecast")
+        val add = tile("board_add_right")
+        val lower = node("board_lower_row").assertWidthIsEqualTo(390.dp)
+            .assertHeightIsEqualTo(176.dp).getUnclippedBoundsInRoot()
+        assertEquals(weather.top, date.top)
+        assertEquals(weather.right + 8.dp, date.left)
+        assertEquals(weather.bottom + 8.dp, lower.top)
+        assertEquals(lower.top, forecast.top)
+        assertEquals(lower.top, add.top)
+        assertEquals(weather.left, forecast.left)
+        assertEquals(date.left, add.left)
+        assertEquals(19.dp, weather.top - clock.bottom)
+        assertEquals(19.dp, open.top - lower.bottom)
+        for (label in listOf("-12℃", "ひょうを伴う雷雨", "湿度 100%", "あと60分でやむ", WEATHER_CREDIT, YAHOO_CREDIT)) {
+            val text = rule.onNode(hasText(label) and hasAnyAncestor(hasTestTag("board_weather")))
+                .assertIsDisplayed()
+            assertFalse(label, text.textLayout().hasVisualOverflow)
+            val rect = text.getUnclippedBoundsInRoot()
+            assertTrue(label, rect.top >= weather.top && rect.bottom <= weather.bottom)
+        }
+        touch("board_idle_open").performClick()
+        assertEquals(listOf("music"), launches)
+    }
+
+    @Test fun lowerRowSlidesWithinItsSlotBeforeShowingLatestPlaybackAndReturnsImmediately() {
+        val idle = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true),
+            weather = WeatherState(CurrentWeather(WeatherIcon.CLEAR_DAY, 23.0, 50)))
+        state = idle
+        layout = BoardLayout(left = BoardWidget.Calendar, right = BoardWidget.Empty,
+            lowerRight = BoardWidget.Weather)
+        val edits = mutableListOf<Boolean>()
+        gridBoard(onEditLower = { edits += it })
+        val clock = bounds("board_clock")
+        val upper = bounds("board_date")
+        val lower = bounds("board_lower_row")
+        val open = bounds("board_idle_open")
+        rule.mainClock.autoAdvance = false
+        try {
+            update {
+                itemKey = Any()
+                state = state.copy(now = song.copy(playing = false), idleApp = null, weather = WeatherState())
+            }
+            rule.mainClock.advanceTimeBy(80)
+            val moving = bounds("board_lower_row")
+            assertTrue(moving.top > lower.top && moving.top < lower.bottom)
+            assertEquals(lower.bottom, moving.bottom, 1f)
+            assertEquals(clock, bounds("board_clock"))
+            assertEquals(upper, bounds("board_date"))
+            assertEquals(open, bounds("board_idle_open"))
+            rule.onNodeWithText("23℃").assertExists()
+            node("board_music").assertDoesNotExist()
+            node("board_add_left").assertIsNotEnabled().performTouchInput { click(center) }
+            node("board_idle_open").assertIsNotEnabled().performTouchInput { click(center) }
+            assertTrue(edits.isEmpty())
+            assertTrue(launches.isEmpty())
+
+            update {
+                itemKey = Any()
+                state = state.copy(now = song.copy(title = "次の曲"))
+            }
+            rule.mainClock.advanceTimeBy(128)
+            node("board_lower_row").assertDoesNotExist()
+            node("board_idle_open").assertDoesNotExist()
+            node("board_music").assertIsDisplayed()
+            node("board_title").assertTextEquals("次の曲")
+            assertEquals(clock, bounds("board_clock"))
+
+            update { state = idle }
+            rule.mainClock.advanceTimeByFrame()
+            node("board_music").assertDoesNotExist()
+            assertEquals(lower, bounds("board_lower_row"))
+            node("board_add_left").assertIsEnabled()
+            node("board_idle_open").assertIsEnabled()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun scrolledLowerRowReturnsImmediatelyWhenVideoDisappearsDuringExit() {
+        state = state.copy(now = null)
+        layout = BoardLayout(lowerLeft = BoardWidget.Forecast)
+        gridBoard(height = 240)
+        node("board_lower_row").performScrollTo().assertIsDisplayed()
+        val lower = bounds("board_lower_row")
+        rule.mainClock.autoAdvance = false
+        try {
+            update {
+                itemKey = Any()
+                video = true
+                state = state.copy(now = song)
+            }
+            rule.mainClock.advanceTimeBy(80)
+            assertTrue(bounds("board_lower_row").top > lower.top)
+            assertEquals(lower.bottom, bounds("board_lower_row").bottom, 1f)
+            node("board_video").assertDoesNotExist()
+            update { state = state.copy(now = null) }
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals(lower, bounds("board_lower_row"))
+            rule.mainClock.advanceTimeBy(192)
+            assertEquals(lower, bounds("board_lower_row"))
+            node("board_video").assertDoesNotExist()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun initialPlaybackAndSwitchToVideoDoNotWaitForLowerRow() {
+        layout = BoardLayout(lowerLeft = BoardWidget.Forecast)
+        rule.mainClock.autoAdvance = false
+        try {
+            gridBoard()
+            node("board_music").assertIsDisplayed()
+            node("board_lower_row").assertDoesNotExist()
+            update { video = true }
+            rule.mainClock.advanceTimeByFrame()
+            node("board_video").assertIsDisplayed()
+            node("board_lower_row").assertDoesNotExist()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun lowerWeatherAndAddReturnAfterMusicPauseAndVideo() {
+        state = state.copy(now = null)
+        val saved = BoardLayout(left = BoardWidget.Calendar, right = BoardWidget.Empty,
+            lowerRight = BoardWidget.Weather)
+        layout = saved
+        val upperEdits = mutableListOf<Boolean>()
+        val lowerEdits = mutableListOf<Boolean>()
+        gridBoard(onEdit = { upperEdits += it }, onEditLower = { lowerEdits += it })
+        fun checkLower() {
+            assertEquals(saved, layout)
+            assertFalse(layout.needsWeather)
+            assertTrue(layout.needsWeatherFor(idle = true))
+            node("board_lower_row").assertIsDisplayed()
+            node("board_weather").assertIsDisplayed()
+            rule.onNodeWithContentDescription("湿度不明").assertIsDisplayed()
+            touch("board_add_left").performClick()
+        }
+        fun checkPlayback(player: String) {
+            assertFalse(layout.needsWeatherFor(idle = false))
+            node(player).assertIsDisplayed()
+            node("board_date").assertIsDisplayed()
+            node("board_lower_row").assertDoesNotExist()
+            node("board_weather").assertDoesNotExist()
+            node("board_add_left").assertDoesNotExist()
+        }
+        checkLower()
+        touch("board_add_right").performClick()
+        update { state = state.copy(now = song) }
+        checkPlayback("board_music")
+        update { state = state.copy(now = song.copy(playing = false)) }
+        checkPlayback("board_music")
+        touch("board_play").assertContentDescriptionEquals("再生")
+        update { video = true }
+        checkPlayback("board_video")
+        update { state = state.copy(now = null) }
+        checkLower()
+        update { layout = saved.copy(lowerLeft = BoardWidget.Calendar, lowerRight = BoardWidget.Empty) }
+        rule.onAllNodesWithTag("board_date").assertCountEquals(2)
+        rule.onNode(hasTestTag("board_add_right") and hasAnyAncestor(hasTestTag("board_lower_row")))
+            .assertHeightIsAtLeast(72.dp).assertWidthIsAtLeast(72.dp).performClick()
+        assertEquals(listOf(true), upperEdits)
+        assertEquals(listOf(false, false, true), lowerEdits)
+        update { layout = saved.copy(wide = true, single = BoardWidget.Calendar) }
+        assertFalse(layout.needsWeatherFor(idle = true))
+        node("board_lower_row").assertDoesNotExist()
+        node("board_weather").assertDoesNotExist()
+        node("board_month").assertIsDisplayed()
+        update { layout = BoardLayout() }
+        node("board_lower_row").assertDoesNotExist()
+        node("board_weather").assertHeightIsEqualTo(216.dp)
+    }
+
+    @Test fun bindingSubscribesOnlyWhileLowerWeatherIsVisible() {
+        AppGraph.init(ApplicationProvider.getApplicationContext())
+        val weather = AppGraph.weather
+        val latest = weather.javaClass.getDeclaredField("latest").apply { isAccessible = true }
+            .get(weather) as MutableStateFlow<*>
+        fun binding(kind: BoardKind): BoardPanelBinding {
+            val now = if (kind == BoardKind.None) null else song.copy(playing = false)
+            return BoardPanelBinding(BoardPlaybackState(kind, now)) { _, _, _ -> false }
+        }
+        val playback = mutableStateOf<BoardPanelBinding?>(binding(BoardKind.None))
+        layout = BoardLayout(left = BoardWidget.Calendar, right = BoardWidget.Empty,
+            lowerLeft = BoardWidget.Weather, single = BoardWidget.Calendar)
+        host {
+            CompositionLocalProvider(LocalEditLowerSlot provides {}) {
+                BoundMusicBoard(state, actions, elapsedRealtime = { 0L }, layout = layout, playback = playback)
+            }
+        }
+        fun checkSubscription(expected: Int) {
+            rule.runOnIdle { assertEquals(expected, latest.subscriptionCount.value) }
+        }
+        checkSubscription(1)
+        update { playback.value = binding(BoardKind.Music) }
+        checkSubscription(0)
+        update { playback.value = binding(BoardKind.Video) }
+        checkSubscription(0)
+        update { playback.value = binding(BoardKind.None) }
+        checkSubscription(1)
+        update { layout = layout.copy(wide = true) }
+        checkSubscription(0)
+        update { layout = layout.copy(single = BoardWidget.Forecast) }
+        checkSubscription(1)
+    }
+
+    @Test fun gridDividesRemainingHeightAfterHeaderOpenAndThreeGaps() {
+        state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true))
+        layout = BoardLayout(left = BoardWidget.Calendar, right = BoardWidget.Empty,
+            lowerLeft = BoardWidget.Forecast)
+        gridBoard(width = 320, height = 480)
+        val top = node("board_date").assertHeightIsEqualTo(152.dp).getUnclippedBoundsInRoot()
+        val lower = node("board_lower_row").assertHeightIsEqualTo(152.dp).getUnclippedBoundsInRoot()
+        assertEquals(node("board_clock").getUnclippedBoundsInRoot().bottom + 8.dp, top.top)
+        assertEquals(top.bottom + 8.dp, lower.top)
+        val open = touch("board_idle_open").getUnclippedBoundsInRoot()
+        assertEquals(lower.bottom + 8.dp, open.top)
+        assertEquals(node("music_board").getUnclippedBoundsInRoot().bottom, open.bottom)
+    }
+
+    @Test fun shortGridKeepsMinimumRowsAndScrollsToOpenWithLargeText() {
+        state = state.copy(now = null, idleApp = AppInfo("music", "音楽アプリ", null, true))
+        layout = BoardLayout(left = BoardWidget.Forecast, right = BoardWidget.Empty,
+            lowerRight = BoardWidget.Forecast)
+        var scale by mutableStateOf(1f)
+        gridBoard(width = 320, height = 116, scale = { scale })
+        val upper = node("board_add_right").assertHeightIsEqualTo(116.dp).getUnclippedBoundsInRoot()
+        val lower = node("board_lower_row").assertHeightIsEqualTo(116.dp).getUnclippedBoundsInRoot()
+        assertEquals(node("board_clock").getUnclippedBoundsInRoot().bottom + 8.dp, upper.top)
+        assertEquals(upper.bottom + 8.dp, lower.top)
+        assertEquals(lower.bottom + 8.dp, node("board_idle_open").getUnclippedBoundsInRoot().top)
+        update {
+            scale = 1.3f
+            layout = layout.copy(lowerRight = BoardWidget.Weather)
+        }
+        val tall = node("board_lower_row").assertHeightIsAtLeast(116.dp).getUnclippedBoundsInRoot()
+        node("board_add_right").assertHeightIsEqualTo(tall.height)
+        rule.onNodeWithContentDescription("湿度不明").performScrollTo().assertIsDisplayed()
+        node("board_idle_open").performScrollTo()
+        touch("board_idle_open").performClick()
+        assertEquals(listOf("music"), launches)
+        update {
+            video = true
+            state = state.copy(now = song)
+        }
+        node("board_lower_row").assertDoesNotExist()
+        val clock = node("board_clock").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(node("music_board").getUnclippedBoundsInRoot().top + 8.dp, clock.top)
+    }
+
+    @Test fun homeIgnoresLowerRowEvenWhenIdle() {
+        state = state.copy(now = null)
+        layout = BoardLayout(lowerRight = BoardWidget.Rain)
+        host {
+            MusicBoard(state, actions, video, controls, itemKey, Modifier.size(390.dp, 550.dp),
+                layout = layout, homeAppInfo = { AppInfo(it, "音楽", null, true) })
+        }
+        rule.onNodeWithText("再生中のメディアはありません").assertIsDisplayed()
+        node("board_lower_row").assertDoesNotExist()
+        node("board_rain_tile").assertDoesNotExist()
+        node("board_clock").assertDoesNotExist()
     }
 
     @Test fun idleCalendarAndForecastStayCompactWithAndWithoutOpenRow() {

@@ -73,11 +73,14 @@ object ConfigCodec {
         val right = widget("right")
         // 左の補完で有効な右枠を奪わない。両方が有効で重複した場合は左を残す。
         val left = widget("left") ?: defaults.left.takeUnless { it == right } ?: BoardWidget.Empty
+        val lowerLeft = widget("lowerLeft") ?: BoardWidget.Empty
         return BoardLayout(
             wide = (get("wide") as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: defaults.wide,
             left = left,
             right = (right ?: defaults.right).takeUnless { it == left } ?: BoardWidget.Empty,
             single = widget("single") ?: defaults.single,
+            lowerLeft = lowerLeft,
+            lowerRight = widget("lowerRight")?.takeUnless { it == lowerLeft } ?: BoardWidget.Empty,
         )
     }
 }

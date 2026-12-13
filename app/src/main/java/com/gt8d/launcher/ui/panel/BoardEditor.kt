@@ -32,7 +32,33 @@ import com.gt8d.launcher.ui.theme.Dims
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-internal data class BoardDraft(val layout: BoardLayout, val rightSlot: Boolean)
+internal data class BoardDraft(
+    val layout: BoardLayout,
+    val rightSlot: Boolean,
+    val canEditLower: Boolean = false,
+    val lowerSlot: Boolean = false,
+)
+
+internal fun restoreBoardDraft(index: Int, setId: String?, values: List<Any?>): BoardDraft? {
+    val legacy = values.size == 7
+    if (!legacy && values.size != 11) return null
+    if (values[0] != index || values[1] != setId) return null
+    fun widget(at: Int) = BoardWidget.entries.firstOrNull { it.name == values[at] }
+    val layout = BoardLayout(
+        wide = values[2] as? Boolean ?: return null,
+        left = widget(3) ?: return null,
+        right = widget(4) ?: return null,
+        single = widget(5) ?: return null,
+        lowerLeft = if (legacy) BoardWidget.Empty else widget(7) ?: return null,
+        lowerRight = if (legacy) BoardWidget.Empty else widget(8) ?: return null,
+    )
+    return BoardDraft(
+        layout = layout,
+        rightSlot = values[6] as? Boolean ?: return null,
+        canEditLower = if (legacy) false else values[9] as? Boolean ?: return null,
+        lowerSlot = if (legacy) false else values[10] as? Boolean ?: return null,
+    )
+}
 
 @Composable
 internal fun rememberBoardDraft(index: Int, setId: String?): MutableState<BoardDraft?> {
@@ -40,20 +66,11 @@ internal fun rememberBoardDraft(index: Int, setId: String?): MutableState<BoardD
     val saver = listSaver<BoardDraft?, Any?>(
         save = { draft ->
             if (draft == null) emptyList() else with(draft.layout) {
-                listOf(index, setId, wide, left.name, right.name, single.name, draft.rightSlot)
+                listOf(index, setId, wide, left.name, right.name, single.name, draft.rightSlot,
+                    lowerLeft.name, lowerRight.name, draft.canEditLower, draft.lowerSlot)
             }
         },
-        restore = { values ->
-            if (values.size != 7 || values[0] != index || values[1] != setId) null else BoardDraft(
-                BoardLayout(
-                    wide = values[2] as Boolean,
-                    left = BoardWidget.valueOf(values[3] as String),
-                    right = BoardWidget.valueOf(values[4] as String),
-                    single = BoardWidget.valueOf(values[5] as String),
-                ),
-                rightSlot = values[6] as Boolean,
-            )
-        },
+        restore = { restoreBoardDraft(index, setId, it) },
     )
     return rememberSaveable(index, setId, stateSaver = saver) { mutableStateOf<BoardDraft?>(null) }
 }
@@ -82,6 +99,10 @@ internal fun BoardEditor(
     var failed by rememberSaveable { mutableStateOf(false) }
     val layout = draft.layout
     val right = draft.rightSlot
+    val showLower = draft.canEditLower && !layout.wide
+    // 横長の間は2枠の選択を記憶するだけで、操作対象は必ず single にする。
+    val lower = showLower && draft.lowerSlot
+    val activeRow = if (lower) layout.lowerRow else layout
 
     fun change(next: BoardDraft) {
         if (saving) return
@@ -91,7 +112,9 @@ internal fun BoardEditor(
 
     fun finish() {
         if (saving) return
-        if (layout == saved) {
+        // 旧7項目の下書きも上段のみの編集として扱い、保存済みの下段を保つ。
+        val result = if (draft.canEditLower) layout else layout.withLowerRow(saved.lowerRow)
+        if (result == saved) {
             onClose()
             return
         }
@@ -100,7 +123,7 @@ internal fun BoardEditor(
         failed = false
         scope.launch {
             try {
-                onSave(layout)
+                onSave(result)
             } catch (e: CancellationException) {
                 saving = false
                 throw e
@@ -122,7 +145,7 @@ internal fun BoardEditor(
     ) {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll),
-            verticalArrangement = Arrangement.spacedBy(BoardGap),
+            verticalArrangement = Arrangement.spacedBy(if (showLower) 4.dp else BoardGap),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("ウィジェット編集", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold,
@@ -135,34 +158,40 @@ internal fun BoardEditor(
                     change(draft.copy(layout = layout.copy(wide = true)))
                 }
             }
-            EditorRow(Modifier.selectableGroup()) {
-                if (layout.wide) {
+            if (layout.wide) {
+                EditorRow(Modifier.selectableGroup()) {
                     EditorButton(layout.single.title, enabled = false, selected = true,
                         slot = "横長枠", tag = "board_slot_single") {}
-                } else {
-                    EditorButton(layout.left.title, !saving, !right, "左", "board_slot_left") {
-                        change(draft.copy(rightSlot = false))
-                    }
-                    Box(
-                        Modifier.width(Dims.MinTouch).fillMaxHeight().clip(BoardShape).background(BoardTile)
-                            .clickable(enabled = !saving, role = Role.Button) {
-                                change(draft.copy(layout = layout.swapped()))
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Default.SwapHoriz, "左右を入れ替え", Modifier.size(36.dp), tint = Color.White)
-                    }
-                    EditorButton(layout.right.title, !saving, right, "右", "board_slot_right") {
-                        change(draft.copy(rightSlot = true))
+                }
+            } else {
+                Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(BoardGap)) {
+                    SlotRow(
+                        row = layout, enabled = !saving, selectedRight = if (lower) null else right,
+                        label = if (showLower) "上段" else "",
+                        onSelect = { change(draft.copy(rightSlot = it, lowerSlot = false)) },
+                        onSwap = { change(draft.copy(layout = layout.swapped())) },
+                    )
+                    if (showLower) {
+                        SlotRow(
+                            row = layout.lowerRow, enabled = !saving, selectedRight = if (lower) right else null,
+                            label = "下段", lower = true,
+                            onSelect = { change(draft.copy(rightSlot = it, lowerSlot = true)) },
+                            onSwap = { change(draft.copy(layout = layout.withLowerRow(layout.lowerRow.swapped()))) },
+                        )
                     }
                 }
             }
             val (slot, target) = when {
-                layout.wide -> "横長" to layout.single
-                right -> "右" to layout.right
-                else -> "左" to layout.left
+                layout.wide -> "横長" to activeRow.single
+                right -> "右" to activeRow.right
+                else -> "左" to activeRow.left
             }
-            Text("${slot}枠に置くもの", color = Color.White, fontSize = Dims.BodyText)
+            if (showLower) {
+                Text("下段は待機時のみ表示。同じ段で重複すると入れ替え",
+                    color = EditorCaption, fontSize = 16.sp, textAlign = TextAlign.Center)
+            } else {
+                Text("${slot}枠に置くもの", color = Color.White, fontSize = Dims.BodyText)
+            }
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(BoardGap)) {
                 for (pair in BoardWidget.entries.chunked(2)) {
                     EditorRow {
@@ -171,12 +200,15 @@ internal fun BoardEditor(
                                 if (widget == BoardWidget.Empty) "外す" else widget.title,
                                 enabled = !saving && widget != target, selected = widget == target,
                                 tag = "board_pick_${widget.name.lowercase()}",
-                            ) { change(draft.copy(layout = layout.place(right, widget))) }
+                            ) {
+                                val placed = activeRow.place(right, widget)
+                                change(draft.copy(layout = if (lower) layout.withLowerRow(placed) else placed))
+                            }
                         }
                     }
                 }
             }
-            if (!layout.wide) {
+            if (!layout.wide && !showLower) {
                 Text("反対側と同じものを選ぶと入れ替わります", color = EditorCaption,
                     fontSize = 16.sp, textAlign = TextAlign.Center)
             }
@@ -195,6 +227,36 @@ internal fun BoardEditor(
                 else -> "完了"
             }
             EditorButton(label, !saving, primary = true) { finish() }
+        }
+    }
+}
+
+@Composable
+private fun SlotRow(
+    row: BoardLayout,
+    enabled: Boolean,
+    selectedRight: Boolean?,
+    label: String,
+    lower: Boolean = false,
+    onSelect: (Boolean) -> Unit,
+    onSwap: () -> Unit,
+) {
+    EditorRow {
+        EditorButton(row.left.title, enabled, selectedRight == false, "${label}左",
+            tag = if (lower) "board_slot_lower_left" else "board_slot_left") {
+            onSelect(false)
+        }
+        Box(
+            Modifier.width(Dims.MinTouch).fillMaxHeight().clip(BoardShape).background(BoardTile)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onSwap),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.SwapHoriz, if (lower) "下段の左右を入れ替え" else "左右を入れ替え",
+                Modifier.size(36.dp), tint = Color.White)
+        }
+        EditorButton(row.right.title, enabled, selectedRight == true, "${label}右",
+            tag = if (lower) "board_slot_lower_right" else "board_slot_right") {
+            onSelect(true)
         }
     }
 }
@@ -230,7 +292,7 @@ private fun RowScope.EditorButton(
             .clip(BoardShape).background(background)
             .then(if (selected == true) Modifier.border(3.dp, EditorAccent, BoardShape) else Modifier)
             .then(action).then(if (tag != null) Modifier.testTag(tag) else Modifier)
-            .padding(BoardGap),
+            .padding(horizontal = BoardGap, vertical = if (slot == null) BoardGap else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

@@ -84,13 +84,27 @@ enum class BoardTab { Board, Apps, Sets }
 @Serializable
 enum class BoardWidget { Weather, Calendar, Rain, Forecast, Empty }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class BoardLayout(
     val wide: Boolean = false,
     val left: BoardWidget = BoardWidget.Weather,
     val right: BoardWidget = BoardWidget.Calendar,
     val single: BoardWidget = BoardWidget.Weather,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val lowerLeft: BoardWidget = BoardWidget.Empty,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val lowerRight: BoardWidget = BoardWidget.Empty,
 ) {
+    val lowerRow: BoardLayout
+        get() = BoardLayout(left = lowerLeft, right = lowerRight)
+
+    val hasLowerRow: Boolean
+        get() = !wide && (lowerLeft != BoardWidget.Empty || lowerRight != BoardWidget.Empty)
+
+    fun withLowerRow(row: BoardLayout): BoardLayout =
+        copy(lowerLeft = row.left, lowerRight = row.right)
+
     fun swapped(): BoardLayout = copy(left = right, right = left)
 
     fun place(rightSlot: Boolean, widget: BoardWidget): BoardLayout {
@@ -102,6 +116,9 @@ data class BoardLayout(
 
     val needsWeather: Boolean
         get() = if (wide) single.needsWeather else left.needsWeather || right.needsWeather
+
+    fun needsWeatherFor(idle: Boolean): Boolean =
+        needsWeather || (idle && hasLowerRow && (lowerLeft.needsWeather || lowerRight.needsWeather))
 }
 
 private val BoardWidget.needsWeather: Boolean

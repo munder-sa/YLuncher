@@ -11,10 +11,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -78,17 +81,15 @@ internal fun BoardWidgets(
     layout: BoardLayout = BoardLayout(),
     onAdd: (rightSlot: Boolean) -> Unit = {},
     time: LocalDateTime = date.atStartOfDay(),
+    lowerRow: BoardLayout? = null,
+    lowerExit: State<Float>? = null,
 ) {
-    val slots = if (layout.wide) listOf(layout.single) else listOf(layout.left, layout.right)
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val size = BoardTileSize(maxWidth, height, idle, layout.wide, scale)
-            // 文字が折り返されたら左右とも同じ高さに伸ばし、親の縦スクロールで読めるようにする。
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = height).height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(BoardGap),
-            ) {
+        @Composable
+        fun WidgetRow(row: BoardLayout, size: BoardTileSize, add: ((Boolean) -> Unit)?, modifier: Modifier) {
+            val slots = if (row.wide) listOf(row.single) else listOf(row.left, row.right)
+            Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(BoardGap)) {
                 slots.forEachIndexed { index, widget ->
                     val right = index == 1
                     val tile = Modifier.weight(1f).fillMaxHeight().background(BoardTile, BoardShape)
@@ -97,7 +98,7 @@ internal fun BoardWidgets(
                         BoardWidget.Empty -> Box(
                             tile.testTag(if (right) "board_add_right" else "board_add_left")
                                 .sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
-                                .clip(BoardShape).clickable(role = Role.Button) { onAdd(right) },
+                                .clip(BoardShape).clickable(enabled = add != null, role = Role.Button) { add?.invoke(right) },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text("＋ 追加", color = Color.White, fontSize = Dims.BodyText, textAlign = TextAlign.Center)
@@ -107,7 +108,7 @@ internal fun BoardWidgets(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(if (size.large) 4.dp else 2.dp, Alignment.CenterVertically),
                         ) {
-                            BoardWeather(weather, size, showRain = !layout.wide &&
+                            BoardWeather(weather, size, compact = lowerRow != null, showRain = !row.wide &&
                                 BoardWidget.Rain !in slots && BoardWidget.Forecast !in slots)
                         }
                         BoardWidget.Calendar -> BoardCalendar(date, size, tile.testTag("board_date").then(padding))
@@ -121,6 +122,28 @@ internal fun BoardWidgets(
                 }
             }
         }
+
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val size = BoardTileSize(maxWidth, height, idle, layout.wide, scale)
+            val minimum = Modifier.heightIn(min = height)
+            if (lowerRow == null) {
+                WidgetRow(layout, size, onAdd, minimum.height(IntrinsicSize.Min))
+            } else {
+                // 折り返しで高くなる場合も、必要な高さが大きい方に両段を揃える。
+                Column(Modifier.height(IntrinsicSize.Min), verticalArrangement = Arrangement.spacedBy(BoardGap)) {
+                    val row = minimum.weight(1f)
+                    WidgetRow(layout, size, onAdd, row)
+                    // 固定した枠の内側で下段だけを動かし、進捗は描画時にだけ読む。
+                    val lower = if (lowerExit == null) row else row.clipToBounds().graphicsLayer {
+                        val progress = lowerExit.value
+                        translationY = this.size.height * progress
+                        alpha = 1f - progress
+                    }
+                    WidgetRow(lowerRow, size, if (lowerExit == null) LocalEditLowerSlot.current else null,
+                        lower.testTag("board_lower_row"))
+                }
+            }
+        }
     }
 }
 
@@ -131,19 +154,29 @@ internal fun BoardNumber(value: String, size: Int, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun BoardWeather(state: WeatherState, tile: BoardTileSize, showRain: Boolean) {
+private fun BoardWeather(state: WeatherState, tile: BoardTileSize, compact: Boolean, showRain: Boolean) {
     val (icon, temperature, humidity) = state.current
     val degrees = boardDegrees(temperature)
     val size = when {
-        tile.small -> 28
+        compact || tile.small -> 28
         tile.idle && tile.room < 232.dp -> 36
         tile.large && !tile.wide -> 52
         tile.wide -> 40
         else -> 44
     }
-    BoardWeatherIcon(icon, Modifier.size(if (tile.large) 56.dp else size.dp).testTag("board_weather_icon"))
-    BoardNumber(degrees ?: "—", size, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
-    val caption = if (tile.small || tile.wide) 16.sp else 20.sp
+    @Composable
+    fun Readings() {
+        BoardWeatherIcon(icon, Modifier.size(if (tile.large) 56.dp else size.dp).testTag("board_weather_icon"))
+        BoardNumber(degrees ?: "—", size, Modifier.semantics { contentDescription = "気温${degrees ?: "不明"}" })
+    }
+    if (compact) {
+        // 2段でも湿度・降雨の要約・出典を残せるよう、アイコンと気温だけ横に並べる。
+        Row(Modifier.width(IntrinsicSize.Max), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BoardGap)) { Readings() }
+    } else {
+        Readings()
+    }
+    val caption = if (compact || tile.small || tile.wide) 16.sp else 20.sp
     Text(weatherName(icon), Modifier.fillMaxWidth(), color = BoardCaption, fontSize = caption,
         lineHeight = caption, textAlign = TextAlign.Center)
     if (tile.idle) {
@@ -200,13 +233,14 @@ internal fun weatherName(icon: WeatherIcon?): String = when (icon) {
 }
 
 @Composable
-internal fun BoardIdleApp(app: AppInfo, onLaunch: (String) -> Unit) {
+internal fun BoardIdleApp(app: AppInfo, onLaunch: ((String) -> Unit)?) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(BoardGap)) {
         app.icon?.let { Image(it, null, Modifier.size(40.dp)) }
         MarqueeText(app.label, Modifier.weight(1f), color = BoardCaption)
         TextButton(
-            onClick = { onLaunch(app.pkg) },
+            onClick = { onLaunch?.invoke(app.pkg) },
+            enabled = onLaunch != null,
             modifier = Modifier.sizeIn(minWidth = Dims.MinTouch, minHeight = Dims.MinTouch)
                 .semantics { contentDescription = "${app.label}を開く" }.testTag("board_idle_open"),
         ) { OneLineText("開く") }

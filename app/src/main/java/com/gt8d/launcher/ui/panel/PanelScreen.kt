@@ -286,6 +286,7 @@ fun PanelScreen(
                     BoardAppsGrid(environment.appListEntries, config.panelApps, boardAppsGridState,
                         iconFor = { pkg -> apps.info(pkg).icon }, onLaunch = launchEntry)
                 },
+                canEditLower = { playback?.value?.let { it.now == null } == true },
             ) { onEdit ->
                 if (playback != null) {
                     BoundMusicBoard(panelState, panelActions, elapsedRealtime, config.boardLayout, onEdit, playback)
