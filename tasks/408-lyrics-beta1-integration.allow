@@ -1,0 +1,9 @@
+write app/src/main/java/com/gt8d/launcher/media/BoardPlaybackPolicy.kt
+write app/src/main/java/com/gt8d/launcher/media/MediaSessionCache.kt
+write app/src/main/java/com/gt8d/launcher/media/NowPlaying.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelBinding.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPlayer.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/MusicBoard.kt
+write app/src/test/java/com/gt8d/launcher/media/BoardPlaybackTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/HomeBoardBindingTest.kt
+write gradle.properties
