@@ -1,6 +1,6 @@
 # YLuncher design assets
 
-[v4.0.1の紹介ページ](../../docs/site/index.html)では `icon_full.svg` を使用しています。ボード、ホーム、設定画面はv4.0.0にサンプルデータを渡して描画しました。
+[v4.0.2の紹介ページ](../../docs/site/index.html)では `icon_full.svg` を使用しています。ボード、ホーム、設定画面はv4.0.0にサンプルデータを渡して描画しました。
 
 - [「帰り道、何を聴こう。」の素材](../../docs/site/img/journey/)には、このデモ用のアートワークと曲・歌詞を使っています。海辺の風景と、曲「夕凪」「雨あがり」のジャケットは本プロジェクト用に生成した画像です。README用の `drive.webp` は風景と説明を添えた5場面、`board.webp` は小さい画面用のボードのみの5場面です。動きを減らす設定では静止画を使います。
 - [画面ガイドのPNG](../../docs/site/img/v4/)には、アプリの代替ジャケットを使用しています。紹介ページと[編集デモ](../../docs/design/yluncher-widget-editor.html)のボタンには、AndroidX ComposeのMaterial Iconsを使用しています。ライセンスは編集デモのHTMLに収録しています。

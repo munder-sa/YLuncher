@@ -2,7 +2,7 @@
 
 [README](../README.md) ／ [ボードの使い方](board.md) ／ [変更履歴](CHANGELOG.md) ／ [資料一覧](README.md)
 
-**v4.0.1（版121）**　GT8DのAndroid 15（API 35、1920×954）で確認しています。分割にはGT8Dのメーカー機能を使います。インストールや設定変更は停車中に行ってください。
+**v4.0.2（版123）**　GT8DのAndroid 15（API 35、1920×954）で確認しています。分割にはGT8Dのメーカー機能を使います。インストールや設定変更は停車中に行ってください。
 
 | 目的 | 進め方 |
 | --- | --- |
@@ -33,13 +33,13 @@ GT8Dが `device` と表示されることを確認します。複数台が出る
 
 ### 配布版を使う場合
 
-ビルドは不要です。[v4.0.1 のリリースページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release) の「Assets」から以下の3ファイルを同じフォルダに保存し、[インストール](#3-インストール更新)へ進みます。
+ビルドは不要です。[v4.0.2 のリリースページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release) の「Assets」から以下の3ファイルを同じフォルダに保存し、[インストール](#3-インストール更新)へ進みます。
 
 | ファイル | パッケージ名 | 用途 |
 | --- | --- | --- |
-| [YLuncher-4.0.1.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.1-release/YLuncher-4.0.1.apk) | `com.gt8d.launcher` | 本体「YLuncher」。ホーム、設定、分割の制御 |
-| [YLuncher-panel-4.0.1.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.1-release/YLuncher-panel-4.0.1.apk) | `com.gt8d.launcher.panel` | 中継「YLuncher パネル」。分割の片側にパネルを置く |
-| [SHA256SUMS.txt](https://github.com/munder-sa/YLuncher/releases/download/v4.0.1-release/SHA256SUMS.txt) | — | 本体と中継のSHA-256照合用 |
+| [YLuncher-4.0.2.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.2-release/YLuncher-4.0.2.apk) | `com.gt8d.launcher` | 本体「YLuncher」。ホーム、設定、分割の制御 |
+| [YLuncher-panel-4.0.2.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.2-release/YLuncher-panel-4.0.2.apk) | `com.gt8d.launcher.panel` | 中継「YLuncher パネル」。分割の片側にパネルを置く |
+| [SHA256SUMS.txt](https://github.com/munder-sa/YLuncher/releases/download/v4.0.2-release/SHA256SUMS.txt) | — | 本体と中継のSHA-256照合用 |
 
 ### 自分でビルドする場合
 
@@ -62,8 +62,8 @@ JDK 17とAndroid SDK 35を用意し、リポジトリ直下で実行します。
 
 ```sh
 sha256sum -c SHA256SUMS.txt &&
-adb.exe install -r YLuncher-4.0.1.apk &&
-adb.exe install -r YLuncher-panel-4.0.1.apk
+adb.exe install -r YLuncher-4.0.2.apk &&
+adb.exe install -r YLuncher-panel-4.0.2.apk
 ```
 
 自分でビルドした場合は、リポジトリ直下でインストールします。以下はWSLのパスをWindows用に変換する例です。WSL以外では各APKのパスを直接指定します。
@@ -84,7 +84,7 @@ adb.exe install -r "$(wslpath -w "$PWD/panelhost/build/outputs/apk/release/panel
 
 ### 更新した後に確かめること
 
-まず両パッケージの版を確認します。どちらも `versionName=4.0.1`、`versionCode=121` なら更新完了です。途中で失敗したらエラーを確認し、残った旧版の更新を済ませます。
+まず両パッケージの版を確認します。どちらも `versionName=4.0.2`、`versionCode=123` なら更新完了です。途中で失敗したらエラーを確認し、残った旧版の更新を済ませます。
 
 ```sh
 adb.exe shell dumpsys package com.gt8d.launcher | grep -E 'versionName=|versionCode='
@@ -148,7 +148,9 @@ Androidの既定のブラウザにYLuncherを設定し、「設定 → リンク
 
 横広のホーム、または分割ボードの音楽を拡大した画面で、歌詞ボタンを押してジャケットと歌詞を切り替えます。歌詞表示は既定でオフです。オンの間だけ、取得先に応じて曲のカタログID・曲名・アーティスト・アルバム名・長さを歌詞の取得に使います。オフの間は歌詞を取得しません。
 
-複数のアプリを同時に再生しているときは、分割ボードに表示中の曲を優先して歌詞を探します。
+複数のアプリを同時に再生しているときは、分割ボードに表示中の曲を優先して歌詞を探します。ホームが別の曲を表示しているときは、ホームの曲名とジャケットを残します。
+
+アプリが広告と通知した内容や、Apple Musicのミュージックビデオなど動画と判別できたものは歌詞検索に使いません。広告の情報が届かない場合や、VLCなどで音楽と動画を区別できない場合は、従来どおり曲名とアーティスト名がそろうと検索することがあります。[歌詞がジャケットに切り替わったら](board.md#歌詞がジャケットに切り替わったら)
 
 接続済みのApple Musicの単語同期歌詞、[AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db)、[LRCLIB](https://lrclib.net/)の同期歌詞、LRCLIBの平文の順に探します。
 
@@ -243,7 +245,7 @@ bash scripts/device-scenarios.sh --only set_cancel_thenOpen
   ```
 
 - **従来のパネルに戻す**には、設定 →「パネルとホーム」→「新しいパネル」をオフにします。v4のまま配置を保持できます。
-- **前の版に戻す**場合は、端末がダウングレードを許可しているときに限り、同じ署名の旧版 APK を本体 → 中継の順に `install -r -d` で上書きする。v2.x〜v4.0.1 は設定の形式が同じ版3。旧版で再保存すると、新パネルの選択・タブ・配置が失われる場合がある。v1.0 まで戻す場合は [archive/install-v1.0.md §9](archive/install-v1.0.md#9-v15-から-v10-に戻す) に従う。
+- **前の版に戻す**場合は、端末がダウングレードを許可しているときに限り、同じ署名の旧版 APK を本体 → 中継の順に `install -r -d` で上書きする。v2.x〜v4.0.2 は設定の形式が同じ版3。旧版で再保存すると、新パネルの選択・タブ・配置が失われる場合がある。v1.0 まで戻す場合は [archive/install-v1.0.md §9](archive/install-v1.0.md#9-v15-から-v10-に戻す) に従う。
 - **削除する**場合は純正のホームに戻し、既定のブラウザも確認してから、**中継 → 本体**の順にアンインストールします。アプリ内の設定も消える。
 
   ```sh

@@ -4,7 +4,7 @@
 
 車に乗ったら、いつものセットをひと押し。左でプレイリストを眺めていると、右のボードに「20分後に雨」。純正ナビに道案内を任せて、GT8Dの画面を音楽と天気に使う。そんな日のためのランチャーです。
 
-**[v4.0.1 を入手](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)**　·　[ブラウザで試す](docs/README.md#ブラウザで試す)　·　[導入と更新](docs/install.md)　·　[画面ガイド](docs/board.md)　·　[変更履歴](docs/CHANGELOG.md)
+**[v4.0.2 を入手](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release)**　·　[ブラウザで試す](docs/README.md#ブラウザで試す)　·　[導入と更新](docs/install.md)　·　[画面ガイド](docs/board.md)　·　[変更履歴](docs/CHANGELOG.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/site/img/journey/dusk-normal.webp">
@@ -15,7 +15,7 @@
 
 「夕凪」をかけると、雨量グラフが引いてプレイヤーが現れます。気になった一節は、プレイリストを開いたまま隣で確認。そのまま曲を送れば、次の歌詞も同じ場所に。
 
-[5つの場面を静止画で見る](docs/board.md#帰り道に一曲)　·　[再生中も雨を見たいとき](docs/board.md#曲を聴く間も雨を見る)
+[5つの場面を静止画で見る](docs/board.md#帰り道に一曲)　·　[曲を続けて送ったとき](docs/board.md#曲を続けて送ったとき)　·　[再生中も雨を見たいとき](docs/board.md#曲を聴く間も雨を見る)
 
 > GT8D（Android 15）向けです。ボードはv4.0.0にサンプルデータを表示したものです。風景は紹介用のイメージです。
 
@@ -50,14 +50,14 @@
 
 ## 導入と更新
 
-**v4.0.1** では、歌詞のない曲が続いても、次に歌詞が見つかれば同じ場所に表示します。続けて曲を送ったときは、[操作する曲が分かるまでシークとお気に入りを保留します](docs/board.md#曲を続けて送ったとき)。
+**v4.0.2** では、曲の途中に広告が入っても、吹き出しを押し直す必要はありません。アプリが広告と知らせている間はジャケットを表示し、曲に戻ると見つかった歌詞を同じ場所に表示します。[動画を見ているときや、ホームと分割で曲が違うとき](docs/board.md#歌詞がジャケットに切り替わったら)の動きも見直しました。
 
-[v4.0.1 の配布ページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)から **本体・中継の両APKと `SHA256SUMS.txt`** を同じフォルダに保存します。ADBでGT8Dに接続し、そのフォルダで実行します。
+[v4.0.2 の配布ページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release)から **本体・中継の両APKと `SHA256SUMS.txt`** を同じフォルダに保存します。ADBでGT8Dに接続し、そのフォルダで実行します。
 
 ```sh
 sha256sum -c SHA256SUMS.txt &&
-adb install -r YLuncher-4.0.1.apk &&
-adb install -r YLuncher-panel-4.0.1.apk
+adb install -r YLuncher-4.0.2.apk &&
+adb install -r YLuncher-panel-4.0.2.apk
 ```
 
 本体がホームと分割を制御し、中継がパネルを分割の片側に開きます。両方を同じ版にそろえてください。初回はYLuncherを既定のホームに設定し、**設定 → 許可のチェック** で使用状況・通知へのアクセス、ほかのアプリの上への表示などを確認します。

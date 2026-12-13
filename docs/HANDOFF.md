@@ -1,6 +1,6 @@
 # YLuncher 共有引き継ぎ
 
-最終更新: 2026-12-13 (JST)
+最終更新: 2026-12-14 (JST)
 
 ## 書き方の決まり
 
@@ -9,10 +9,10 @@
 - 各節には Task・変更理由・実行コマンド・テスト件数/失敗件数・ログの場所・コミット・実機の版・未確認事項を残す。認証情報は書かない。
 - 交代の手順は `AGENTS.md` の「交代」。Codex 暫定司令塔の時期(2026-11-04〜11-06)の古い記録は `docs/archive/HANDOFF-2026-11-04.md`(更新しない)。
 
-## 今の状態(2026-12-13 時点)
+## 今の状態(2026-12-14 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **確認版 v4.0.2-beta1（版122、2026-12-13、Task 401〜408）**。`fix/v4-lyrics-target` の `abeea1c`（本体とテスト）・`0756ddc`（共通の版と統合検証）。広告・判別できた動画を歌詞検索から外し、分割ボードと別の曲を表示中のホームはジャケットに戻す。全5,604件成功。GT8Dの本体・中継ともに適用し、セット2を選んだホームで一時停止と歌詞を維持。次は広告を挟んだときとホームに戻ったときの普段の見え方をユーザーに確認する。正式化・main取り込み・Push・公開は未実施。
+- **正式版 v4.0.2（版123、2026-12-14、Task 409）を検証済み**。広告・判別できた動画では歌詞を探さず、ホームと分割で曲が違う間は分割の歌詞を優先する。β1の本体・テストは維持。計5,604件成功。GT8Dの本体・中継を更新し、一時停止とホームの設定を維持。ユーザーがmainへの取り込みとPush・GitHub Release公開を承認。次はmainとタグの送信、配布物3点の照合。
 - **公開中の正式版 v4.0.1（版121、2026-12-13、Task 372〜400）**。ボード9件と追加5項目を修正。全5,572件成功。`7613055` をmainに取り込み、タグ `v4.0.1-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)を公開。再取得した3点を配布元と照合済み。
 - **v4の画面と公開資料（2026-12-13）**。ボードは「設定 → パネルとホーム → 新しいパネル」で有効にする。v4の表示・配置は上書きで引き継ぐ。画面例はTask 371のサンプルデータ。v4.0.0の記録はTask 369〜371を参照。[帰り道の5場面](board.md#帰り道に一曲)と[曲を続けて送ったとき](board.md#曲を続けて送ったとき)を案内。
 - **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは無効。HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
@@ -73,6 +73,14 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 409　v4.0.2 正式版の準備と検証（2026-12-14）
+
+- ユーザーが正式版化とmainへの取り込み、Push、GitHub Release公開を承認。`fix/v4-lyrics-target` の `39169bb` から、`codex-run tasks/409-release-402.md` で本体・パネル中継共通の `gradle.properties` を4.0.2（版123）に更新。allowと差分を照合し、アプリとテストは確認版 `0756ddc` と一致。広告、動画、ホームの挙動と再現条件はTask 401〜408を参照。
+- `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/409-release-402.md` の全テストとassembleDebugが初回で成功。本体2,793件・パネル中継9件をDebugとReleaseで検証し、延べ5,604件。失敗・エラー・スキップ0。テスト名はβ1と一致。v4.0.1と比べ各構成16件増、削除なし。XMLを `.codex-bak/v4-402/results-402.tar.gz` に保存。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` で配布用の両APKを作成。`unzip -tq`、`zipalign -c 4`、`apksigner verify --print-certs`、`aapt dump`、`sha256sum -c SHA256SUMS.txt` 成功。β1・v4.0.1と署名、権限、バージョン情報を除くマニフェストは同一。`build/releases/v4.0.2/` の本体02b99031…、中継9bbb3880…とSHA256SUMS.txtを配布対象とする。
+- README、導入手順、ボードガイド、更新履歴、デモ等の8資料を更新。広告後の復帰と別曲のジャケット表示、未判定時の制約を案内。資料間のリンク、見出し、画像、HTML内スクリプト、APK名とハッシュを確認。画面例はv4.0.0のサンプルデータを使用。ログは `build/verification/v4.0.2/`。
+- GT8Dの両APKを `adb install -r` で上書き。版123と両APKのSHA-256を照合し、`am start -W -n com.gt8d.launcher/.ui.home.HomeActivity` でホームに戻した。更新前後のプレイヤー部分529,944画素の差は0。`dumpsys package`、`dumpsys media_session`、設定ファイルのSHA-256、セット2、通知アクセス・ユーザー補助、音量、Apple Musicの一時停止位置1,783ms、SystemUI・launcher3のPIDを照合。確認区間の `logcat` でクラッシュ・ANRなし。 実機で追加の曲や動画を再生せず、広告・PV・2アプリ同時再生は自動テストで確認。端末の再起動は行っていない。次は承認済みの公開と再取得の確認。
 
 ## Task 401〜408　広告・動画・ホームの歌詞を修正し、v4.0.2-beta1を確認（2026-12-13）
 

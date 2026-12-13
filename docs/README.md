@@ -1,6 +1,6 @@
 # YLuncher 資料一覧
 
-[プロジェクトの概要](../README.md)　·　[正式版 v4.0.1（版121）](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)　·　[更新履歴](CHANGELOG.md)
+[プロジェクトの概要](../README.md)　·　[正式版 v4.0.2（版123）](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release)　·　[更新履歴](CHANGELOG.md)
 
 ## ブラウザで試す
 
