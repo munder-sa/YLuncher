@@ -12,7 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **v4.0.1（版121、2026-12-13、Task 372〜400）**。`fix/v4-board-playback` でボード9件と追加5項目を修正。β2から版だけを変更して全5,572件成功。GT8Dに本体・中継を上書きし、セット2の地図とボードを確認してホームに復帰。ユーザーがPushとリリースを依頼。次はmainへの取り込み、`v4.0.1-release` の公開・配布物3点の再取得と照合。
+- **正式版 v4.0.1（版121、2026-12-13、Task 372〜400）**。本体・パネル中継の両方をGT8Dに上書き、セット2を選んだホームで一時停止を維持。ボード9件と追加5項目を修正し、全5,572件成功。`7613055` をmainに取り込み、タグ `v4.0.1-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)を公開。再取得した3点は配布元と一致し、両APKは実機とも一致。今回の配布作業は完了。次は普段の曲送り・二本指操作での使用感をユーザーに確認する。広告・動画・ホームの歌詞取得の従来課題は別件。
 - **v4の画面と公開資料（2026-12-13）**。ボードは「設定 → パネルとホーム → 新しいパネル」で有効にする。v4の表示・配置は上書きで引き継ぐ。画面例はTask 371のサンプルデータ。v4.0.0の記録はTask 369〜371を参照。[帰り道の5場面](board.md#帰り道に一曲)と[曲を続けて送ったとき](board.md#曲を続けて送ったとき)を案内。
 - **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは無効。HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
 
@@ -72,6 +72,13 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 400　v4.0.1を公開し、配布ファイルと実機を照合（2026-12-13）
+
+- `git merge --ff-only fix/v4-board-playback` で取り込み、`git push --atomic origin refs/heads/main refs/tags/v4.0.1-release` が成功。`git ls-remote` とGitHubのコミット情報でリリース時のmainとタグが `7613055ab91fa29acc89c0e42d244af331530328` を指すことを確認。以後の公開記録は資料のみでタグは変更しない。
+- `gh.exe release create v4.0.1-release --verify-tag --draft` で3点を添付。タグ・対象コミット・本文・名前・サイズ・SHA-256を照合し、`gh.exe release edit v4.0.1-release --draft=false --latest` で23時13分（JST）に正式公開。`gh.exe api repos/munder-sa/YLuncher/releases/latest` のRelease IDは480482692、下書き・プレリリースともfalse。公開HTML、最新URLの転送先、本文の固定リンクと案内画像4点の公開内容を確認。
+- `gh.exe release download v4.0.1-release` で `build/verification/v4.0.1-public/` に再取得。`cmp` で3点すべてが配布元と一致。`sha256sum -c SHA256SUMS.txt`、`apksigner verify --print-certs`、`zipalign -c 4`、`aapt dump badging` 成功。GT8D上の本体24bbe9b0…、中継506a100a…も一致。テスト、APK、実機、資料、公開結果を `build/verification/v4.0.1/verification.json` に記録。検証用の一時worktreeと一時プロファイルを削除。未追跡の既存4ファイルは対象外。
+- 公開用の全テスト5,572件（失敗・エラー・スキップ0）の詳細は次節。公開後はコード差分なし、再実行0件。実際の曲送りはβ1で許可された1回だけ実施。β2・正式版では音を出さず、連続送りと同時再生の競合は自動テストで検証。曲を区別できないときは時間だけで操作を許可しない。以降は普段の操作感の確認。
 
 ## Task 400　v4.0.1 正式版の検証とGT8Dへの導入（2026-12-13）
 
