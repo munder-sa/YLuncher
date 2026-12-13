@@ -221,8 +221,13 @@ internal class MediaSessionCache<C : Any>(
         val picked = pickSession(entries.mapNotNull { it.snapshot }, lastActivePkg)
         selected = if (picked == null) null else entries.firstOrNull { it.snapshot === picked }
         if (picked?.playing == true) lastActivePkg = picked.pkg
+        val now = selected?.let { entry ->
+            entry.snapshot?.toNowPlaying(
+                lyricsEligible = !entry.advertised && entry.item?.knownKind(entry.pkg) != BoardKind.Video,
+            )
+        }
         if (boardObservers.isNotEmpty()) boardObservers.toList().forEach { it() }
-        onChanged(picked?.toNowPlaying())
+        onChanged(now)
     }
 
     private fun label(pkg: String): String = labels.getOrPut(pkg) { access.appLabel(pkg) }

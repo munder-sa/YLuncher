@@ -23,6 +23,7 @@ import com.gt8d.launcher.media.lyrics.LyricsKey
 import com.gt8d.launcher.media.lyrics.LyricsResult
 import com.gt8d.launcher.media.lyrics.LyricsSource
 import com.gt8d.launcher.media.lyrics.LyricsState
+import com.gt8d.launcher.media.lyrics.lyricsKey
 import com.gt8d.launcher.ui.lifecycle.VisibleUiEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -192,9 +193,14 @@ internal fun BoundMusicBoard(
         boardLyrics(now, source, result)
     } else LyricsState.Off
 
+    val key = binding.playback.key
+    // 操作できる分割は曲送り直後も自分の曲が取得先になる。ホームの初回通知前も結果を待つ。
+    val lyricsDeferred = state.lyricsEnabled && lyrics == LyricsState.Off &&
+        (key == null || (homeAppInfo != null && source != null)) &&
+        now?.lyricsKey()?.let { it != source } == true
+
     // BoardPlayer は onSeek の変更でドラッグを破棄する。位置・アート更新では維持し、
     // 確定時にこのコールバックのキー、押下時のキー、最新の送信用キーを照合する。
-    val key = binding.playback.key
     val currentBinding by rememberUpdatedState(binding)
     var pressedKey by remember { mutableStateOf<BoardPlaybackKey?>(null) }
     val onSeek = remember(key) {
@@ -211,6 +217,7 @@ internal fun BoundMusicBoard(
         layout = layout,
         onEdit = onEdit,
         homeAppInfo = homeAppInfo,
+        lyricsDeferred = lyricsDeferred,
         widgetWeather = {
             val weather = AppGraph.weather
             VisibleUiEffect(weather) { weather.whileVisible() }

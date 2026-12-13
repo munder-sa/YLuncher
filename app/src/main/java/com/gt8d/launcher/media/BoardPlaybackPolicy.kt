@@ -1,6 +1,7 @@
 package com.gt8d.launcher.media
 
 import android.media.session.PlaybackState
+import com.gt8d.launcher.config.Defaults
 
 internal enum class BoardKind { None, Music, Video }
 internal enum class BoardAction { Previous, Next, Play, Pause, Stop, PlayPause, Seek, Favorite }
@@ -22,13 +23,17 @@ internal data class BoardItem(
             (previous.album.isNullOrBlank() || album == previous.album) &&
             (previous.durationMs <= 0L || durationMs == previous.durationMs)
 
-    fun kind(pkg: String): BoardKind = when (pkg) {
+    // 未判定は分割の表示だけ小型にし、通常の歌詞検索では動画扱いしない。
+    fun kind(pkg: String): BoardKind = knownKind(pkg) ?: BoardKind.Video
+
+    fun knownKind(pkg: String): BoardKind? = when (pkg) {
         APPLE_MUSIC_PACKAGE -> if (appleType == 2L) BoardKind.Video else BoardKind.Music
         "com.spotify.music", "com.google.android.apps.youtube.music",
         "app.morphe.android.apps.youtube.music" -> BoardKind.Music
-        "com.google.android.youtube", "app.morphe.android.youtube",
-        "com.netflix.mediaclient", "jp.unext.mediaplayer" -> BoardKind.Video
-        else -> BoardKind.Video // 判別不能なら小型表示
+        Defaults.PKG_YOUTUBE, "app.morphe.android.youtube", "com.netflix.mediaclient",
+        Defaults.PKG_UNEXT, Defaults.PKG_TVER, Defaults.PKG_PRIME_VIDEO, Defaults.PKG_ABEMA,
+        Defaults.PKG_VIDEO, "com.apple.atve.androidtv.appletv", Defaults.PKG_NEWPIPE -> BoardKind.Video
+        else -> null
     }
 }
 

@@ -8,19 +8,31 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
+import com.gt8d.launcher.config.Defaults
 import com.gt8d.launcher.media.MediaWatcherTest.ControllerShadow
 import com.gt8d.launcher.media.MediaWatcherTest.TransportShadow
+import com.gt8d.launcher.media.lyrics.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
@@ -78,6 +90,308 @@ class BoardPlaybackTest {
     @After fun close() {
         MediaWatcher.stop()
         sessions.forEach { it.release() }
+    }
+
+    private val spotify = "com.spotify.music"
+
+    private fun untypedTrack() = MediaMetadata.Builder(trackWithoutId("Title", "Artist"))
+        .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, "123").build()
+
+    private fun advertisement(track: MediaMetadata) = MediaMetadata.Builder(track)
+        .putLong("android.media.metadata.ADVERTISEMENT", 1).build()
+
+    private fun songKey(pkg: String) = LyricsKey(pkg, LyricsRequest(
+        LyricsQuery("Title", "Artist", null, 120L),
+        LyricsIdentity(if (pkg == apple) "123" else null),
+    ))
+
+    private fun assertNormalPlayback(pkg: String, key: LyricsKey?, playing: Boolean = true, position: Long = 0) {
+        val now = requireNotNull(MediaWatcher.nowPlaying.value)
+        assertEquals(pkg, now.pkg)
+        assertEquals("Title", now.title)
+        assertEquals("Title", now.metaTitle)
+        assertEquals("Artist", now.artist)
+        assertEquals(120000L, now.durationMs)
+        assertEquals(playing, now.playing)
+        assertEquals(position, now.positionMs)
+        assertEquals(pkg, key?.request?.query, now.lyricsQuery)
+        assertEquals(pkg, key?.request, now.lyricsRequest)
+    }
+
+    private fun TestScope.selectedHistory(source: LyricsSource): List<LyricsKey?> {
+        val history = mutableListOf<LyricsKey?>()
+        backgroundScope.launch { source.selected.collect { history += it } }
+        runCurrent()
+        return history
+    }
+
+    @Test fun appleAdInterruptsLyricsUntilTheSameSongReturns() =
+        checkLyricsRoundTrip(apple, metadata(), advertisement(metadata()))
+
+    @Test fun appleVideoInterruptsLyricsUntilTheSameSongReturns() =
+        checkLyricsRoundTrip(apple, metadata(), metadata(type = 2))
+
+    @Test fun spotifyAdInterruptsLyricsUntilTheSameSongReturns() =
+        checkLyricsRoundTrip(spotify, untypedTrack(), advertisement(untypedTrack()))
+
+    private fun checkLyricsRoundTrip(pkg: String, track: MediaMetadata, interruption: MediaMetadata) = runTest {
+        val song = add(pkg).also { it.metadataValue = track }
+        MediaWatcher.start(app)
+        val history = selectedHistory(LyricsSource(MediaWatcher.nowPlaying))
+        val key = songKey(pkg)
+        assertNormalPlayback(pkg, key)
+        song.callback.onMetadataChanged(MediaMetadata.Builder(track).build())
+        runCurrent()
+        assertNormalPlayback(pkg, key)
+        assertEquals(listOf(key), history)
+
+        song.callback.onMetadataChanged(interruption)
+        runCurrent()
+        assertNormalPlayback(pkg, null)
+        song.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, position = 500))
+        runCurrent()
+        assertNormalPlayback(pkg, null, playing = false, position = 500)
+        song.callback.onPlaybackStateChanged(playback(position = 600))
+        runCurrent()
+        assertNormalPlayback(pkg, null, position = 600)
+        assertEquals(listOf(key, null), history)
+
+        song.callback.onMetadataChanged(track)
+        runCurrent()
+        assertNormalPlayback(pkg, key, position = 600)
+        assertEquals(listOf(key, null, key), history)
+        assertEquals(1, song.metadataReads)
+        assertEquals(1, song.stateReads)
+    }
+
+    @Test fun videoAppsNeverSelectLyricsForSongMetadata() = checkAppLyrics(
+        listOf(netflix, "jp.unext.mediaplayer", tver, "com.google.android.youtube", "app.morphe.android.youtube"),
+        eligible = false,
+    )
+
+    @Test fun musicAppsKeepLyricsWithoutAppleItemType() = checkAppLyrics(
+        listOf(spotify, "com.google.android.apps.youtube.music", "app.morphe.android.apps.youtube.music", apple),
+        eligible = true,
+    )
+
+    private fun checkAppLyrics(packages: List<String>, eligible: Boolean) = runTest {
+        // 監視を止めてから同じ shadow を使い直し、アクティブなセッションを常に一つにする。
+        val controller = add(packages.first()).also { it.metadataValue = untypedTrack() }
+        val source = LyricsSource(MediaWatcher.nowPlaying)
+        for (pkg in packages) {
+            controller.pkg = pkg
+            MediaWatcher.start(app)
+            val key = if (eligible) songKey(pkg) else null
+            assertNormalPlayback(pkg, key)
+            assertEquals(pkg, key, source.selected.first())
+            controller.callback.onPlaybackStateChanged(playback(PlaybackState.STATE_PAUSED, position = 500))
+            assertNormalPlayback(pkg, key, playing = false, position = 500)
+            assertEquals(pkg, key, source.selected.first())
+            controller.callback.onPlaybackStateChanged(playback(position = 600))
+            assertNormalPlayback(pkg, key, position = 600)
+            assertEquals(pkg, key, source.selected.first())
+            MediaWatcher.stop()
+        }
+    }
+
+    @Test fun closingSplitMusicDoesNotSelectTheNormalAdOrVideo() = runTest {
+        val normal = add(apple)
+        val music = add(spotify, playback(PlaybackState.STATE_PAUSED))
+        MediaWatcher.start(app)
+        music.callback.onPlaybackStateChanged(playback())
+        val board = MediaWatcher.boardPlayback(backgroundScope, spotify)
+        val source = LyricsSource(MediaWatcher.nowPlaying)
+        val history = selectedHistory(source)
+        for (interruption in listOf(advertisement(metadata()), metadata(type = 2))) {
+            val owner = backgroundScope.launch { source.whileVisible(board.state) }
+            runCurrent()
+            assertEquals(songKey(spotify), history.last())
+            normal.callback.onMetadataChanged(interruption)
+            runCurrent()
+            assertEquals(apple, MediaWatcher.nowPlaying.value!!.pkg)
+            assertEquals(songKey(spotify), history.last())
+            owner.cancelAndJoin()
+            runCurrent()
+            assertNull(history.last())
+            normal.callback.onMetadataChanged(metadata())
+            runCurrent()
+            assertEquals(songKey(apple), history.last())
+        }
+    }
+
+    private inner class AppleLyricsPlayback(scope: TestScope, folder: TemporaryFolder, initial: MediaMetadata) {
+        val song = add(apple).also { it.metadataValue = initial }
+        val enabled = MutableSharedFlow<Boolean>(replay = 1)
+        val calls = mutableListOf<String>()
+        val fetched = LyricsState.Plain("Synthetic lyrics")
+        val source = LyricsSource(MediaWatcher.nowPlaying)
+        private val clock = { scope.testScheduler.currentTime }
+
+        init {
+            MediaWatcher.start(app)
+            assertTrue(enabled.tryEmit(true))
+            observeAppleMusicRestore(scope.backgroundScope, source.selected, enabled) { calls += "restore" }
+        }
+
+        val repo = LyricsRepository(
+            scope.backgroundScope, source.selected, enabled, LyricsCache(folder.newFolder(), clock),
+            fetch = {
+                calls += "LRCLIB"
+                assertEquals(songKey(apple).request.query, it)
+                // キャンセル後にも古い応答が返る取得先を再現する。
+                withContext(NonCancellable) { delay(1000) }
+                FetchResult(fetched, cacheable = false)
+            },
+            clock = clock, io = StandardTestDispatcher(scope.testScheduler),
+            amllCache = AmllCache(folder.newFolder(), clock),
+            fetchAmll = {
+                calls += "AMLL"
+                assertEquals(songKey(apple).request, it)
+                AmllResult(LyricsState.Missing, AmllReason.NOT_FOUND)
+            },
+            appleConnection = MutableStateFlow(AppleMusicConnection(AppleMusicStatus.CONNECTED, 1, "jp")),
+            fetchApple = { request, _ ->
+                calls += "Apple"
+                assertEquals(songKey(apple).request, request)
+                AppleLyricsResult(LyricsState.Missing, AppleLyricsReason.NOT_FOUND)
+            },
+        )
+    }
+
+    private fun runAppleLyricsTest(initial: MediaMetadata, verify: suspend TestScope.(AppleLyricsPlayback) -> Unit) {
+        val folder = TemporaryFolder()
+        folder.create()
+        try {
+            runTest { verify(AppleLyricsPlayback(this, folder, initial)) }
+        } finally {
+            folder.delete()
+        }
+    }
+
+    @Test fun initialAppleAdSkipsFetchAndRestoreUntilMusic() = checkInitialExclusion(advertisement(metadata()))
+
+    @Test fun initialAppleVideoSkipsFetchAndRestoreUntilMusic() = checkInitialExclusion(metadata(type = 2))
+
+    private fun checkInitialExclusion(initial: MediaMetadata) = runAppleLyricsTest(initial) { f ->
+        val off = LyricsResult(null, LyricsState.Off)
+        val history = selectedHistory(f.source)
+        advanceTimeBy(2000)
+        assertEquals(emptyList<String>(), f.calls)
+        assertEquals(listOf(null), history)
+        assertEquals(off, f.repo.state)
+        assertNormalPlayback(apple, null)
+
+        val stale = f.song.callback
+        MediaWatcher.start(app)
+        runCurrent()
+        assertNotSame(stale, f.song.callback)
+        stale.onMetadataChanged(metadata())
+        runCurrent()
+        f.enabled.emit(false)
+        runCurrent()
+        f.enabled.emit(true)
+        f.song.callback.onPlaybackStateChanged(playback(position = 500))
+        advanceTimeBy(2000)
+        assertNormalPlayback(apple, null, position = 500)
+        assertEquals(listOf(null), history)
+        assertEquals(emptyList<String>(), f.calls)
+        assertEquals(off, f.repo.state)
+
+        f.song.callback.onMetadataChanged(metadata())
+        advanceTimeBy(2000)
+        val expected = LyricsResult(songKey(apple), f.fetched)
+        assertEquals(expected, f.repo.state)
+        f.enabled.emit(true)
+        runCurrent()
+        f.song.callback.onPlaybackStateChanged(playback(position = 2000))
+        advanceTimeBy(2000)
+        assertEquals(listOf(null, songKey(apple)), history)
+        assertEquals(listOf("restore", "Apple", "AMLL", "LRCLIB"), f.calls)
+        assertEquals(expected, f.repo.state)
+    }
+
+    @Test fun adClearsInFlightLyricsAndRejectsTheLateResult() = runAppleLyricsTest(metadata()) { f ->
+        advanceTimeBy(700)
+        val once = listOf("restore", "Apple", "AMLL", "LRCLIB")
+        assertEquals(once, f.calls)
+        val loading = LyricsResult(songKey(apple), LyricsState.Loading)
+        assertEquals(loading, f.repo.state)
+        val results = mutableListOf<LyricsResult>()
+        backgroundScope.launch { f.repo.results.collect { results += it } }
+        runCurrent()
+        f.song.callback.onMetadataChanged(advertisement(metadata()))
+        runCurrent()
+        val off = LyricsResult(null, LyricsState.Off)
+        val duringAd = f.repo.state
+        advanceTimeBy(2000)
+        assertEquals(off, duringAd)
+        assertEquals(off, f.repo.state)
+        assertEquals(listOf(loading, off), results)
+        assertEquals(once, f.calls)
+    }
+
+    @Test fun additionalVideoAppsNeverSelectLyricsForSongMetadata() = checkAppLyrics(
+        listOf(
+            Defaults.PKG_PRIME_VIDEO, Defaults.PKG_ABEMA, Defaults.PKG_VIDEO,
+            "com.apple.atve.androidtv.appletv", Defaults.PKG_NEWPIPE,
+        ),
+        eligible = false,
+    )
+
+    @Test fun unclassifiedPlayersKeepNormalLyrics() = checkAppLyrics(
+        listOf("unknown.player", Defaults.PKG_VLC),
+        eligible = true,
+    )
+
+    @Test fun unknownAppleItemTypeKeepsLyricsExceptDuringAds() {
+        val track = metadata(type = 99)
+        checkLyricsRoundTrip(apple, track, advertisement(track))
+    }
+
+    @Test fun sameAppleSessionOnSplitAndNormalStopsLyricsForSameIdVideoAndResumes() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        val source = LyricsSource(MediaWatcher.nowPlaying)
+        val owner = backgroundScope.launch { source.whileVisible(board.state) }
+        val history = selectedHistory(source)
+        val key = songKey(apple)
+
+        fun assertSplitItem(kind: BoardKind) {
+            val shown = board.state.value
+            assertTrue(owner.isActive)
+            assertEquals(kind, shown.kind)
+            assertNotNull(shown.key)
+            val now = requireNotNull(shown.nowPlaying)
+            assertEquals("123", now.lyricsIdentity.appleMusicId)
+            assertEquals(key.request, now.lyricsRequest)
+        }
+
+        assertSplitItem(BoardKind.Music)
+        assertNormalPlayback(apple, key)
+        assertEquals(listOf(key), history)
+
+        song.callback.onMetadataChanged(metadata(type = 2))
+        runCurrent()
+        assertSplitItem(BoardKind.Video)
+        assertNormalPlayback(apple, null)
+        val video = requireNotNull(MediaWatcher.nowPlaying.value)
+        assertEquals(key.request.identity, video.lyricsIdentity)
+        assertNull(video.copy(positionMs = 500).lyricsKey())
+        assertEquals(listOf(key, null), history)
+
+        song.callback.onPlaybackStateChanged(playback(position = 500))
+        runCurrent()
+        assertNormalPlayback(apple, null, position = 500)
+        assertEquals(listOf(key, null), history)
+
+        song.callback.onMetadataChanged(metadata())
+        runCurrent()
+        assertSplitItem(BoardKind.Music)
+        assertNormalPlayback(apple, key, position = 500)
+        assertEquals(listOf(key, null, key), history)
+        assertEquals(1, song.metadataReads)
+        assertEquals(1, song.stateReads)
     }
 
     @Test fun homeRestoresCachedPauseOnReturnAndRejectsCancelledSubscription() = runTest {

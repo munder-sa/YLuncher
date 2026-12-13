@@ -73,6 +73,7 @@ internal fun MusicBoard(
     layout: BoardLayout = BoardLayout(),
     onEdit: (rightSlot: Boolean) -> Unit = {},
     homeAppInfo: ((String) -> AppInfo)? = null,
+    lyricsDeferred: Boolean = false,
     widgetWeather: @Composable () -> WeatherState = { state.weather },
 ) {
     // 左ドックのために親が RTL でも、前後・シーク・日付の並びは変えない。
@@ -97,6 +98,7 @@ internal fun MusicBoard(
                             BoardPlayer(
                                 now, state.position, actions, capabilities, video = video, height = height,
                                 expanded = !video, lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled,
+                                lyricsDeferred = lyricsDeferred,
                                 homeApp = homeAppInfo(now.pkg),
                             )
                         }
@@ -143,6 +145,7 @@ internal fun MusicBoard(
                             controls = capabilities, video = video, height = playerHeight, time = time,
                             expanded = expanded, onExpand = { expanded = !expanded },
                             lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled,
+                            lyricsDeferred = lyricsDeferred,
                             onEdit = { onEdit(false) },
                         )
                     }

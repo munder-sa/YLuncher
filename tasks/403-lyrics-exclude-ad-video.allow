@@ -1,0 +1,4 @@
+write app/src/main/java/com/gt8d/launcher/media/NowPlaying.kt
+write app/src/main/java/com/gt8d/launcher/media/BoardPlaybackPolicy.kt
+write app/src/main/java/com/gt8d/launcher/media/MediaSessionCache.kt
+write app/src/test/java/com/gt8d/launcher/media/BoardPlaybackTest.kt

@@ -1,6 +1,7 @@
 package com.gt8d.launcher.media
 
 import android.graphics.Bitmap
+import com.gt8d.launcher.config.Defaults
 import com.gt8d.launcher.media.lyrics.LyricsQuery
 import com.gt8d.launcher.media.lyrics.LyricsIdentity
 import com.gt8d.launcher.media.lyrics.LyricsRequest
@@ -36,9 +37,10 @@ data class NowPlaying(
     val album: String? = null,
     val metaTitle: String? = null,
     val lyricsIdentity: LyricsIdentity = LyricsIdentity(),
+    val lyricsEligible: Boolean = true,
 )
 
-fun SessionSnapshot.toNowPlaying(): NowPlaying = NowPlaying(
+fun SessionSnapshot.toNowPlaying(lyricsEligible: Boolean = true): NowPlaying = NowPlaying(
     pkg = pkg,
     title = title?.takeIf { it.isNotBlank() } ?: appLabel,
     artist = artist?.takeIf { it.isNotBlank() },
@@ -52,9 +54,10 @@ fun SessionSnapshot.toNowPlaying(): NowPlaying = NowPlaying(
     album = album?.takeIf { it.isNotBlank() },
     metaTitle = title?.takeIf { it.isNotBlank() },
     lyricsIdentity = lyricsIdentity,
+    lyricsEligible = lyricsEligible,
 )
 
-internal const val APPLE_MUSIC_PACKAGE = "com.apple.android.music"
+internal const val APPLE_MUSIC_PACKAGE = Defaults.PKG_APPLE_MUSIC
 
 internal fun lyricsIdentity(pkg: String, ids: LyricsMetadataProbe.Result): LyricsIdentity {
     val standard = ids.standard.value
@@ -68,7 +71,7 @@ internal fun lyricsIdentity(pkg: String, ids: LyricsMetadataProbe.Result): Lyric
 }
 
 val NowPlaying.lyricsQuery: LyricsQuery?
-    get() = LyricsQuery.of(metaTitle, artist, album, durationMs)
+    get() = if (lyricsEligible) LyricsQuery.of(metaTitle, artist, album, durationMs) else null
 
 val NowPlaying.lyricsRequest: LyricsRequest?
     get() = lyricsQuery?.let { LyricsRequest(it, lyricsIdentity) }

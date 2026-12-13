@@ -49,13 +49,14 @@ internal fun BoardPlayer(
     onExpand: (() -> Unit)? = null,
     lyrics: LyricsState = LyricsState.Off,
     lyricsEnabled: Boolean = false,
+    lyricsDeferred: Boolean = false,
     onEdit: () -> Unit = {},
     homeApp: AppInfo? = null,
 ) {
     val homeVideo = video && homeApp != null
     val splitVideo = video && homeApp == null
-    val canToggle = expanded && now.lyricsQuery != null
-    val paneLyrics = if (!canToggle || !lyricsEnabled) null else when (lyrics) {
+    val canToggle = expanded && (lyricsDeferred || now.lyricsQuery != null)
+    val paneLyrics = if (!canToggle || !lyricsEnabled || lyricsDeferred) null else when (lyrics) {
         // 曲替わりで取得元の照合を待つ間も、歌詞欄を開いたままにする。
         LyricsState.Off -> LyricsState.Loading
         LyricsState.Loading, is LyricsState.Synced, is LyricsState.Plain -> lyrics
@@ -103,6 +104,7 @@ internal fun BoardPlayer(
                     if (canToggle) {
                         val description = when {
                             !lyricsEnabled -> "歌詞を表示"
+                            lyricsDeferred -> "歌詞表示を保留中。押すと歌詞表示をオフ"
                             showLyrics -> "ジャケットを表示"
                             lyrics == LyricsState.Missing -> "歌詞なし。押すと歌詞表示をオフ"
                             lyrics == LyricsState.Offline -> "オフライン。押すと歌詞表示をオフ"

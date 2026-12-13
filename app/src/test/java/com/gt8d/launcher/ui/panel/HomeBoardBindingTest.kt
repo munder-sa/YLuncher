@@ -5,7 +5,9 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.media.MediaMetadata
+import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
@@ -24,11 +26,16 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.apps.AppCatalogState
 import com.gt8d.launcher.config.*
+import com.gt8d.launcher.media.BoardKind
+import com.gt8d.launcher.media.BoardPlaybackKey
+import com.gt8d.launcher.media.BoardPlaybackState
+import com.gt8d.launcher.media.MediaSessionCache
 import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.MediaWatcherTest.ControllerShadow
 import com.gt8d.launcher.media.MediaWatcherTest.TransportShadow
@@ -648,6 +655,239 @@ class HomeBoardBindingTest {
             assertExpandedLyrics("曲B", partnerLyrics)
             rule.onNodeWithText(normalLyrics).assertDoesNotExist()
             assertEquals(normal, MediaWatcher.nowPlaying.value)
+        }
+    }
+
+    private fun awaitCachedLyrics(track: NowPlaying, text: String) {
+        val key = checkNotNull(track.lyricsKey())
+        rule.waitUntil(5000L) {
+            val result = rule.runOnIdle { AppGraph.lyrics.state }
+            result.key == key && (result.value as? LyricsState.Synced)?.lines?.lastOrNull()?.text == text
+        }
+        rule.waitForIdle()
+    }
+
+    private fun assertNoLyricsWhileEnabled(textA: String, textB: String) {
+        node("player_lyrics_toggle").assertIsOn().assertIsDisplayed()
+        assertTrue(runBlocking { AppGraph.config.config.first() }.lyricsEnabled)
+        rule.onNodeWithText("歌詞を探しています…").assertDoesNotExist()
+        rule.onNodeWithText(textA).assertDoesNotExist()
+        rule.onNodeWithText(textB).assertDoesNotExist()
+        node("player_lyrics").assertDoesNotExist()
+    }
+
+    @Test fun wideHomeKeepsItsPlayerAndRestoresLyricsWhenSplitStopsOrLeaves() {
+        MediaWatcher.stop()
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        val album = "home-priority"
+        val textA = "ホームの曲の歌詞"
+        val textB = "分割専用の歌詞"
+        val art = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val songA = MediaMetadata.Builder(cacheLyrics(album, "A", textA))
+            .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art).build()
+        val songB = cacheLyrics(album, "B", textB)
+        val otherAlbum = cacheLyrics("home-other-album", "A", textB)
+        val original = runBlocking { AppGraph.config.config.first() }
+        val home = config.copy(lyricsEnabled = true)
+        val owner = PanelTestLifecycle().apply { resume() }
+        var shown by mutableStateOf(true)
+        var splitShown by mutableStateOf(false)
+        val playback = mutableStateOf<BoardPanelBinding?>(null)
+        fun prefer(track: NowPlaying) {
+            playback.value = BoardPanelBinding(
+                BoardPlaybackState(BoardKind.Music, track, BoardPlaybackKey(Any(), Any())),
+            ) { _, _, _ -> error("ホームの操作が分割に届いた") }
+        }
+        val song = MediaSession(app, "home-A")
+        try {
+            val remote = Shadow.extract<ControllerShadow>(song.controller)
+            remote.pkg = Defaults.PKG_APPLE_MUSIC
+            remote.metadataValue = songA
+            remote.state = songState(true)
+            shadowOf(app.getSystemService(MediaSessionManager::class.java)).addController(song.controller)
+            runBlocking { AppGraph.config.update { home } }
+            rule.waitUntil(5000L) { AppGraph.latestConfig.value == home }
+            MediaWatcher.start(app)
+            val a = checkNotNull(MediaWatcher.nowPlaying.value)
+            assertEquals(Defaults.PKG_APPLE_MUSIC, a.pkg)
+            assertEquals("曲A", a.title)
+            assertTrue(a.playing)
+            val titleB = checkNotNull(songB.getString(MediaMetadata.METADATA_KEY_TITLE))
+            val b = a.copy(pkg = spotify, title = titleB, metaTitle = titleB, artwork = null)
+            rule.setContent {
+                CompositionLocalProvider(LocalLyricsDetailSemantics provides true) {
+                    if (shown) LauncherTheme { PanelScreen(false, homeWide = true, onLaunchApp = {}) }
+                    if (splitShown) CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                        rememberBoardLyricsSource(AppGraph.lyricsSource, enabled = true, splitPlayback = playback)
+                    }
+                }
+            }
+            fun assertHome() {
+                assertEquals(a, MediaWatcher.nowPlaying.value)
+                node("board_title").assertTextEquals("曲A").assertIsDisplayed()
+                node("board_play").assertContentDescriptionEquals("一時停止").assertIsDisplayed()
+                node("player_lyrics_toggle").assertIsOn().assertIsDisplayed()
+                assertEquals(home, runBlocking { AppGraph.config.config.first() })
+            }
+            fun assertHomeLyrics() {
+                awaitCachedLyrics(a, textA)
+                val current = hasTestTag("player_lyrics_current") and hasText(textA)
+                rule.waitUntil(5000L) { rule.onAllNodes(current).fetchSemanticsNodes().size == 1 }
+                assertHome()
+                node("player_lyrics_current").assertTextEquals(textA).assertIsDisplayed()
+                rule.onNodeWithText(textB).assertDoesNotExist()
+            }
+            fun assertHomeJacket(track: NowPlaying, text: String) {
+                awaitCachedLyrics(track, text)
+                assertHome()
+                node("board_art").assertIsDisplayed()
+                assertNoLyricsWhileEnabled(textA, textB)
+            }
+            assertHomeLyrics()
+            homePlayerOnly()
+            update {
+                prefer(a)
+                splitShown = true
+            }
+            assertHomeLyrics()
+            update { prefer(b) }
+            assertHomeJacket(b, textB)
+            node("board_play").performClick()
+            assertEquals(listOf("pause"), Shadow.extract<TransportShadow>(remote.controls).actions)
+            update { owner.stop() }
+            assertHomeLyrics()
+            // 停止中の変更は再開時にだけ反映する。同名でも別盤ならホームの歌詞ではない。
+            val other = a.copy(album = checkNotNull(otherAlbum.getString(MediaMetadata.METADATA_KEY_ALBUM)))
+            update { prefer(other) }
+            assertHomeLyrics()
+            update { owner.resume() }
+            assertHomeJacket(other, textB)
+            update { prefer(a) }
+            assertHomeLyrics()
+            // 曲情報が完全に同じでも、取得元のアプリが違う場合を区別する。
+            val otherApp = a.copy(pkg = spotify)
+            update { prefer(otherApp) }
+            assertHomeJacket(otherApp, textA)
+            update { splitShown = false }
+            assertHomeLyrics()
+            update { prefer(b) }
+            assertHomeLyrics()
+        } finally {
+            try {
+                update {
+                    splitShown = false
+                    shown = false
+                    owner.registry.currentState = Lifecycle.State.DESTROYED
+                }
+                rule.waitForIdle()
+            } finally {
+                MediaWatcher.stop()
+                song.release()
+                runBlocking { AppGraph.config.update { original } }
+                rule.waitUntil(5000L) { AppGraph.latestConfig.value == original }
+                main.idle()
+            }
+        }
+    }
+
+    @Test fun expandedSplitHidesLyricsDuringPartnerAdAndRestoresThemAfterward() {
+        val textA = "通常側だけの歌詞"
+        val textB = "広告前後の分割の歌詞"
+        withCachedSongs("board-partner-ad", textA, textB,
+            partnerPkg = spotify, includeSpotify = true) { a, second, songB ->
+            val b = checkNotNull(second)
+            update { b.setPlaying(true) }
+            val normal = checkNotNull(MediaWatcher.nowPlaying.value)
+            assertEquals(Defaults.PKG_APPLE_MUSIC, normal.pkg)
+            assertEquals("曲A", normal.title)
+            node("board_expand").performClick()
+            assertExpandedLyrics("曲B", textB)
+
+            // 片方ずつ止めると再生中の一方に両画面が移る。一覧通知で通常 A・分割 B のまま両方を止める。
+            val listener = field(MediaWatcher, "sessionsChangedListener")
+                as MediaSessionManager.OnActiveSessionsChangedListener
+            val controllers = (field(MediaWatcher, "cache") as MediaSessionCache<*>).controllers
+                .map { it as MediaController }.toMutableList()
+            fun setBothPlaying(playing: Boolean) = update {
+                a.state = songState(playing)
+                b.state = songState(playing)
+                listener.onActiveSessionsChanged(controllers)
+            }
+            setBothPlaying(false)
+            node("board_play").assertContentDescriptionEquals("再生")
+            assertExpandedLyrics("曲B", textB)
+            val paused = checkNotNull(MediaWatcher.nowPlaying.value)
+            assertEquals(normal.lyricsKey(), paused.lyricsKey())
+            update {
+                b.metadataValue = MediaMetadata.Builder(songB)
+                    .putLong("android.media.metadata.ADVERTISEMENT", 1L).build()
+                b.callbacks.single().onMetadataChanged(b.metadataValue)
+            }
+            awaitCachedLyrics(paused, textA)
+            assertEquals(paused, MediaWatcher.nowPlaying.value)
+            node("board_title").assertTextEquals("曲B").assertIsDisplayed()
+            node("board_play").assertDoesNotExist()
+            node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+            assertNoLyricsWhileEnabled(textA, textB)
+            update {
+                b.metadataValue = songB
+                b.callbacks.single().onMetadataChanged(songB)
+            }
+            node("board_play").assertContentDescriptionEquals("再生")
+            assertExpandedLyrics("曲B", textB)
+            setBothPlaying(true)
+            node("board_play").assertContentDescriptionEquals("一時停止")
+            assertExpandedLyrics("曲B", textB)
+            assertEquals(normal, MediaWatcher.nowPlaying.value)
+        }
+    }
+
+    @Test fun expandedSongResumesLyricsAfterAdWithNoOtherSource() {
+        val text = "広告前後の曲Aの歌詞"
+        withCachedSongs("board-single-ad", text) { a, _, _ ->
+            val song = checkNotNull(a.metadataValue)
+            val normal = checkNotNull(MediaWatcher.nowPlaying.value)
+            assertEquals(Defaults.PKG_APPLE_MUSIC, normal.pkg)
+            assertEquals("曲A", normal.title)
+            fun notifyMetadata(metadata: MediaMetadata) = update {
+                a.metadataValue = metadata
+                a.callbacks.single().onMetadataChanged(metadata)
+            }
+            fun assertSong() {
+                awaitCachedLyrics(normal, text)
+                assertExpandedLyrics("曲A", text)
+                node("board_play").assertContentDescriptionEquals("一時停止").assertIsDisplayed()
+                assertEquals(normal, MediaWatcher.nowPlaying.value)
+            }
+            node("board_expand").performClick()
+            assertSong()
+
+            notifyMetadata(MediaMetadata.Builder(song)
+                .putLong("android.media.metadata.ADVERTISEMENT", 1L).build())
+            val held = "歌詞表示を保留中。押すと歌詞表示をオフ"
+            val toggle = hasTestTag("player_lyrics_toggle") and hasContentDescription(held)
+            rule.waitUntil(5000L) {
+                val result = rule.runOnIdle { AppGraph.lyrics.state }
+                result.key == null && result.value == LyricsState.Off &&
+                    rule.onAllNodes(toggle).fetchSemanticsNodes().size == 1
+            }
+            val duringAd = checkNotNull(MediaWatcher.nowPlaying.value)
+            assertEquals(normal.pkg, duringAd.pkg)
+            assertEquals(normal.title, duringAd.title)
+            assertEquals(normal.metaTitle, duringAd.metaTitle)
+            assertEquals(normal.artist, duringAd.artist)
+            assertEquals(normal.album, duringAd.album)
+            assertEquals(normal.durationMs, duringAd.durationMs)
+            node("board_title").assertTextEquals("曲A").assertIsDisplayed()
+            node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+            node("board_play").assertDoesNotExist()
+            assertNoLyricsWhileEnabled("始まり", text)
+            node("player_lyrics_toggle").assertHasClickAction().assertIsEnabled()
+                .assertContentDescriptionEquals(held)
+
+            notifyMetadata(song)
+            assertSong()
         }
     }
 
