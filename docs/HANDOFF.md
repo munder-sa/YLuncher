@@ -12,8 +12,7 @@
 ## 今の状態(2026-12-14 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版 v4.0.2（版123、2026-12-14、Task 409）を検証済み**。広告・判別できた動画では歌詞を探さず、ホームと分割で曲が違う間は分割の歌詞を優先する。β1の本体・テストは維持。計5,604件成功。GT8Dの本体・中継を更新し、一時停止とホームの設定を維持。ユーザーがmainへの取り込みとPush・GitHub Release公開を承認。次はmainとタグの送信、配布物3点の照合。
-- **公開中の正式版 v4.0.1（版121、2026-12-13、Task 372〜400）**。ボード9件と追加5項目を修正。全5,572件成功。`7613055` をmainに取り込み、タグ `v4.0.1-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.1-release)を公開。再取得した3点を配布元と照合済み。
+- **正式版 v4.0.2（版123、2026-12-14、Task 401〜409）**。アプリが通知した広告と、動画と判別できた作品を歌詞検索から外し、分割ボードが別の曲を優先している間はホームの曲名とジャケットを維持。全5,604件成功。GT8Dの本体とパネル中継を更新し、セット2を選んだホームで歌詞と一時停止位置を維持。`d570367` をmainに取り込み、タグ `v4.0.2-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release)を公開。再取得した3点を照合し、実機の両APKとも一致。公開作業は完了。
 - **v4の画面と公開資料（2026-12-13）**。ボードは「設定 → パネルとホーム → 新しいパネル」で有効にする。v4の表示・配置は上書きで引き継ぐ。画面例はTask 371のサンプルデータ。v4.0.0の記録はTask 369〜371を参照。[帰り道の5場面](board.md#帰り道に一曲)と[曲を続けて送ったとき](board.md#曲を続けて送ったとき)を案内。
 - **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは無効。HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
 
@@ -73,6 +72,13 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 409　v4.0.2を公開し、配布ファイルと実機を照合（2026-12-14）
+
+- `git merge --ff-only fix/v4-lyrics-target` でmainに取り込み、`git push --atomic origin refs/heads/main refs/tags/v4.0.2-release` が成功。`git ls-remote` とGitHub上のコミット情報で、公開時のmainとタグが `d570367ab6788d2fd4dc727a9352ea80bae7d939` を指すことを確認。公開後に追加するのはこの引き継ぎ文書のみ。タグは動かさない。
+- `gh.exe release create v4.0.2-release --verify-tag --draft` で本体・パネル中継・SHA256SUMS.txtを添付。下書きの本文と対象コミット、配布3点の名前・サイズ・SHA-256を照合。`gh.exe release edit v4.0.2-release --draft=false --latest` で7時49分（JST）に公開。`gh.exe api repos/munder-sa/YLuncher/releases/latest` のRelease IDは480883716で、下書き・プレリリースともfalse。
+- `gh.exe release download v4.0.2-release` で `build/verification/v4.0.2-public/` に再取得。`cmp` で3点すべて配布元と一致。`sha256sum -c SHA256SUMS.txt`、`apksigner verify --print-certs`、`zipalign -c 4`、`aapt dump badging` 成功。実機の両APKとも一致。公開ページと最新版への転送はHTTP 200、本文の固定リンク先の画像4点も一致した。
+- 統合検証と実機の結果は次節。公開後のコード変更とテスト再実行はなし。確認結果は `build/verification/v4.0.2/verification.json`、一時画像と検証用worktreeは削除済み。既存の未追跡4ファイルは対象外。アプリが広告情報を出さない場合や音楽と動画を区別できない場合の制限は[画面ガイド](board.md#歌詞がジャケットに切り替わったら)にも記載した。
 
 ## Task 409　v4.0.2 正式版の準備と検証（2026-12-14）
 
