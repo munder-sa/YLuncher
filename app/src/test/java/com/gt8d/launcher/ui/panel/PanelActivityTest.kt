@@ -6,25 +6,36 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Process
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.AppGraph
+import com.gt8d.launcher.config.BoardLayout
+import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.config.Defaults
 import com.gt8d.launcher.config.LastSetIndexFixture
 import com.gt8d.launcher.config.LauncherConfig
 import com.gt8d.launcher.foreground.UsageStatsForegroundEvents
+import com.gt8d.launcher.media.MediaWatcher
+import com.gt8d.launcher.media.MediaWatcherTest.ControllerShadow
+import com.gt8d.launcher.media.MediaWatcherTest.TransportShadow
 import com.gt8d.launcher.sets.SetRunnerDeps
 import com.gt8d.launcher.curtain.CurtainController
 import com.gt8d.launcher.curtain.CurtainView
 import com.gt8d.launcher.curtain.CurtainTarget
 import com.gt8d.launcher.curtain.HideReason
 import com.gt8d.launcher.time.FakeScheduler
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.*
@@ -36,6 +47,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -407,6 +419,158 @@ class PanelActivityTest {
         splitPanel(); settingsLongPress(); rule.onNodeWithTag("settings_back").performClick()
         rule.onNodeWithTag("dock_applist").assertIsDisplayed(); assertFalse(controller!!.get().settingsShown)
     }
+
+    private val spotify = "com.spotify.music"
+
+    private fun songState(playing: Boolean) = PlaybackState.Builder()
+        .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+            2000L, if (playing) 1f else 0f, 1000L)
+        .setActions(PlaybackState.ACTION_PLAY_PAUSE)
+        .build()
+
+    private fun ControllerShadow.setPlaying(playing: Boolean) = rule.runOnIdle {
+        state = songState(playing)
+        callbacks.single().onPlaybackStateChanged(state)
+    }
+
+    private fun withSplitSongs(
+        initialPartner: String,
+        verify: (ControllerShadow, ControllerShadow, MutableStateFlow<String?>) -> Unit,
+    ) {
+        val runner = AppGraph.runner
+        @Suppress("UNCHECKED_CAST")
+        val partner = runner.javaClass.getDeclaredField("_panelPartner")
+            .apply { isAccessible = true }.get(runner) as MutableStateFlow<String?>
+        val originalPartner = partner.value
+        val manager = shadowOf(app.getSystemService(MediaSessionManager::class.java))
+        val sessions = mutableListOf<MediaSession>()
+        fun song(pkg: String, id: String, playing: Boolean): ControllerShadow {
+            val session = MediaSession(app, id)
+            sessions += session
+            val remote = Shadow.extract<ControllerShadow>(session.controller)
+            remote.pkg = pkg
+            remote.metadataValue = MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, id)
+                .putString(MediaMetadata.METADATA_KEY_TITLE, "曲$id")
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 120_000L)
+                .build()
+            remote.state = songState(playing)
+            manager.addController(session.controller)
+            return remote
+        }
+        try {
+            val config = Defaults.build(emptySet()).copy(
+                appListPkgs = emptyList(), boardEnabled = true, lyricsEnabled = false,
+                boardLayout = BoardLayout(left = BoardWidget.Empty),
+            )
+            runBlocking { AppGraph.config.update { config } }
+            rule.waitUntil(5000L) { AppGraph.latestConfig.value == config }
+            val a = song(Defaults.PKG_APPLE_MUSIC, "A", true)
+            val b = song(spotify, "B", false)
+            partner.value = initialPartner
+            MediaWatcher.start(app)
+            splitPanel()
+            rule.waitUntil(5000L) { rule.onNodeWithTag("music_board").isDisplayed() }
+            rule.onNodeWithTag("board_tab_board").assertIsSelected()
+            rule.onNodeWithTag("board_title").assertTextEquals("曲A").assertIsDisplayed()
+            rule.onNodeWithTag("board_play").assertContentDescriptionEquals("一時停止").assertIsDisplayed()
+            verify(a, b, partner)
+        } finally {
+            MediaWatcher.stop()
+            sessions.forEach { it.release() }
+            partner.value = originalPartner
+        }
+    }
+
+    private fun returnFromBoardSettings(whileOpen: () -> Unit = {}) {
+        fun assertObservers(expected: Int) = rule.runOnIdle {
+            val cache = checkNotNull(MediaWatcher.javaClass.getDeclaredField("cache")
+                .apply { isAccessible = true }.get(MediaWatcher))
+            val observers = cache.javaClass.getDeclaredField("boardObservers")
+                .apply { isAccessible = true }.get(cache) as Set<*>
+            assertEquals(expected, observers.size)
+        }
+        assertObservers(1)
+        settingsLongPress()
+        rule.onNodeWithTag("settings_back").assertIsDisplayed()
+        assertTrue(controller!!.get().settingsShown)
+        rule.onNodeWithTag("music_board").assertDoesNotExist()
+        assertObservers(0)
+        rule.runOnIdle { whileOpen() }
+        rule.onNodeWithTag("settings_back").performClick()
+        rule.waitUntil(5000L) { rule.onNodeWithTag("music_board").isDisplayed() }
+        rule.onNodeWithTag("board_tab_board").assertIsSelected()
+        rule.onNodeWithTag("music_board").assertIsDisplayed()
+        assertFalse(controller!!.get().settingsShown)
+        assertObservers(1)
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun settingsReturn_doesNotReviveAnotherPausedPartnerUntilItPlays() {
+        withSplitSongs(Defaults.PKG_APPLE_MUSIC) { a, b, partner ->
+            rule.runOnIdle { partner.value = spotify }
+            rule.onNodeWithTag("board_title").assertTextEquals("曲A")
+            a.setPlaying(false)
+            fun assertIdleBoard() {
+                rule.onNodeWithTag("music_board").assertIsDisplayed()
+                rule.onNodeWithTag("board_play").assertDoesNotExist()
+                rule.onNodeWithTag("board_title").assertDoesNotExist()
+                rule.onNodeWithTag("board_music").assertDoesNotExist()
+            }
+            assertIdleBoard()
+            returnFromBoardSettings()
+            assertIdleBoard()
+            b.setPlaying(true)
+            rule.onNodeWithTag("board_title").assertTextEquals("曲B").assertIsDisplayed()
+            rule.onNodeWithTag("board_play").assertContentDescriptionEquals("一時停止").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun settingsReturn_keepsSamePausedSongAndSendsPlayOnlyToIt() {
+        // 相手は最初から B。初回復元をやり直すと、表示していた A から B に移ってしまう。
+        withSplitSongs(spotify) { a, b, _ ->
+            a.setPlaying(false)
+            rule.onNodeWithTag("board_title").assertTextEquals("曲A")
+            val oldPlay = rule.onNodeWithTag("board_play").assertContentDescriptionEquals("再生").assertIsDisplayed()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+            returnFromBoardSettings()
+            rule.onNodeWithTag("board_title").assertTextEquals("曲A").assertIsDisplayed()
+            rule.runOnIdle {
+                oldPlay()
+                assertTrue(Shadow.extract<TransportShadow>(a.controls).actions.isEmpty())
+                assertTrue(Shadow.extract<TransportShadow>(b.controls).actions.isEmpty())
+            }
+            rule.onNodeWithTag("board_play").assertContentDescriptionEquals("再生").performClick()
+            rule.runOnIdle {
+                assertEquals(listOf("play"), Shadow.extract<TransportShadow>(a.controls).actions)
+                assertTrue(Shadow.extract<TransportShadow>(b.controls).actions.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun settingsReturn_afterLeavingAndReenteringSplit_allowsInitialPartnerRestore() {
+        withSplitSongs(spotify) { a, _, _ ->
+            a.setPlaying(false)
+            rule.onNodeWithTag("board_title").assertTextEquals("曲A")
+            rule.onNodeWithTag("board_play").assertContentDescriptionEquals("再生")
+            returnFromBoardSettings {
+                val activity = controller!!.get()
+                // 設定表示中、次の描画を待たずに分割を組み直す。
+                for (inSplit in listOf(false, true)) {
+                    shadowOf(activity).setInMultiWindowMode(inSplit)
+                    activity.onMultiWindowModeChanged(inSplit, app.resources.configuration)
+                }
+            }
+            rule.onNodeWithTag("board_title").assertTextEquals("曲B").assertIsDisplayed()
+            rule.onNodeWithTag("board_play").assertContentDescriptionEquals("再生").assertIsDisplayed()
+        }
+    }
+
     @Test fun settings_survivesRecreate() {
         splitPanel(); settingsLongPress(); controller!!.recreate(); rule.waitForIdle()
         assertTrue(controller!!.get().settingsShown); rule.onNodeWithTag("settings_item_sets").assertIsDisplayed()

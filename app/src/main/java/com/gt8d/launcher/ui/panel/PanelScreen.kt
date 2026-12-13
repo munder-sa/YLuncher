@@ -37,6 +37,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.apps.HiddenApps
+import com.gt8d.launcher.media.BoardPlaybackMemory
 import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.media.lyrics.LyricsState
@@ -56,7 +57,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.gt8d.launcher.diag.DiagLog
 
 @Composable
-fun PanelScreen(
+internal fun PanelScreen(
     inSplit: Boolean,
     onLaunchComponent: ((ComponentName) -> Unit)? = null,
     onOpenSettings: () -> Unit = {},
@@ -69,6 +70,7 @@ fun PanelScreen(
     nowPlaying: StateFlow<NowPlaying?> = MediaWatcher.nowPlaying,
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     fromPanelActivity: Boolean = false,
+    splitPlaybackMemory: BoardPlaybackMemory? = null,
     onLaunchApp: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -280,7 +282,9 @@ fun PanelScreen(
         )
         if (board != null) {
             // 編集中も再生の保留・復元判定を継続し、操作と位置の更新はボード表示時だけにする。
-            val playback = if (board.selected == BoardTab.Board) rememberBoardBinding(board.playbackMemory) else null
+            val playback = if (board.selected == BoardTab.Board) {
+                rememberBoardBinding(splitPlaybackMemory ?: board.playbackMemory)
+            } else null
             EditableBoardPanel(
                 panelState, panelActions, board.selected, board::select, layout = config.boardLayout,
                 onSave = ::saveBoardLayout,

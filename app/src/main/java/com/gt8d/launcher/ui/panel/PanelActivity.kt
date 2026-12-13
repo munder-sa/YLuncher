@@ -33,6 +33,7 @@ import com.gt8d.launcher.apps.MapsFreeDriveRedirects
 import com.gt8d.launcher.apps.hasLauncherActivity
 import com.gt8d.launcher.apps.SplitRedirect
 import com.gt8d.launcher.apps.SplitRedirects
+import com.gt8d.launcher.media.BoardPlaybackMemory
 import com.gt8d.launcher.safety.SafetyGuard
 import com.gt8d.launcher.settings.SettingsActivity
 import com.gt8d.launcher.settings.SettingsActions
@@ -86,11 +87,18 @@ class PanelActivity : ComponentActivity() {
     private val appLauncher by lazy { AndroidActivityLauncher(applicationContext) }
     internal var pipLaunchApp: (String) -> Boolean = { pkg -> appLauncher.startApp(pkg, false) }
     internal var pipLaunchComponent: (ComponentName) -> Boolean = { component -> appLauncher.startComponent(component, false) }
-    private var inSplitState by mutableStateOf(false)
+
+    // 設定を開いても復元判定だけは残し、分割を抜けた時点で破棄する。
+    private var splitPlaybackMemory by mutableStateOf<BoardPlaybackMemory?>(null)
     private var settingsOpen by mutableStateOf(false)
     private var settingsInitialRoute: SettingsRoute? = null
     internal val settingsShown: Boolean get() = settingsOpen
     private var safetyMode = false
+
+    private fun updateSplitState(inSplit: Boolean) {
+        if (!inSplit) splitPlaybackMemory = null
+        else if (splitPlaybackMemory == null) splitPlaybackMemory = BoardPlaybackMemory()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -106,7 +114,7 @@ class PanelActivity : ComponentActivity() {
         settingsInitialRoute = if (savedInstanceState?.getBoolean("settings_new_set") == true) SettingsRoute.SetEdit(null, true) else null
         if (savedInstanceState?.getString("settings_route") == "lists") settingsInitialRoute = SettingsRoute.Lists
         if (savedInstanceState?.getString("settings_route") == "permissions") settingsInitialRoute = SettingsRoute.Permissions
-        inSplitState = isInMultiWindowMode
+        updateSplitState(isInMultiWindowMode)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 AppGraph.panelLaunchRequests.collect { pkg ->
@@ -146,7 +154,8 @@ class PanelActivity : ComponentActivity() {
                                 initialRoute = settingsInitialRoute,
                                 onOpenSet = { settingsOpen = false; AppGraph.runner.open(it) })
                         } else PanelScreen(
-                            inSplit = inSplitState,
+                            inSplit = splitPlaybackMemory != null,
+                            splitPlaybackMemory = splitPlaybackMemory,
                             placement = placement,
                             onNewSet = {
                                 if (isInMultiWindowMode) {
@@ -284,7 +293,7 @@ class PanelActivity : ComponentActivity() {
         AppGraph.runner.ownScreenResumed()
         AppGraph.panelInSplit = isInMultiWindowMode
         AppGraph.panelSplitPausedAtMs = null
-        inSplitState = isInMultiWindowMode
+        updateSplitState(isInMultiWindowMode)
         if (safetyMode) return
         EdgeStripService.ensureRunning(this)
         if (isInMultiWindowMode) {
@@ -297,7 +306,7 @@ class PanelActivity : ComponentActivity() {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         reportPlacement()
         if (!isInMultiWindowMode) AppGraph.panelSplitPausedAtMs = null
-        inSplitState = isInMultiWindowMode
+        updateSplitState(isInMultiWindowMode)
         AppGraph.panelInSplit = isInMultiWindowMode
         if (safetyMode) return
         forwarder.onMultiWindowChanged(isInMultiWindowMode)

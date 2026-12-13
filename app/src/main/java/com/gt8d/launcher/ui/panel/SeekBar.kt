@@ -22,6 +22,7 @@ import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,7 +86,7 @@ fun SeekBar(
                             do {
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if ((pointer.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                if (!dragged && abs(pointer.position.x - down.position.x) > viewConfiguration.touchSlop) {
                                     swipeGuard.blockGesture()
                                     dragged = true
                                 }

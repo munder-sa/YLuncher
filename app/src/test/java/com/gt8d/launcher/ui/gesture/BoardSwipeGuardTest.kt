@@ -97,6 +97,58 @@ class BoardSwipeGuardTest {
         host.performTouchInput { up(1) }
     }
 
+    @Test fun verticalMoveOnSeekBar_allowsTwoFingerSwipeWithoutSeeking() {
+        val seeks = mutableListOf<Long>()
+        screen { SeekBar(120_000L, { 60_000L }, { seeks += it }, showTimes = false) }
+        host.performTouchInput {
+            down(0, point(200f, 16f))
+            down(1, point(600f, 200f))
+            // バー内で縦に40dp。2本の平均は横−160dp、縦20dpで「次」の条件を満たす。
+            moveTo(0, point(200f, 56f))
+            moveTo(1, point(280f, 200f))
+        }
+        finishSwipe()
+        rule.runOnIdle {
+            assertEquals(emptyList<Long>(), seeks)
+            assertEquals(listOf(EdgeAction.Next), actions)
+        }
+    }
+
+    @Test fun tapOnSeekBar_allowsTwoFingerSwipeWithoutSeeking() {
+        val seeks = mutableListOf<Long>()
+        screen { SeekBar(120_000L, { 60_000L }, { seeks += it }, showTimes = false) }
+        host.performTouchInput {
+            down(0, point(200f, 36f))
+            down(1, point(280f, 200f))
+            moveTo(1, point(600f, 200f))
+            up(1)
+            up(0)
+        }
+        rule.runOnIdle {
+            assertEquals(emptyList<Long>(), seeks)
+            assertEquals(listOf(EdgeAction.Prev), actions)
+        }
+    }
+
+    @Test fun horizontalDragAfterVerticalMove_seeksOnceAndBlocksTwoFingerSwipe() {
+        val seeks = mutableListOf<Long>()
+        screen { SeekBar(120_000L, { 60_000L }, { seeks += it }, showTimes = false) }
+        host.performTouchInput {
+            down(0, point(400f, 16f))
+            moveTo(0, point(400f, 56f))
+            down(1, point(600f, 200f))
+            moveTo(0, point(376f, 56f))
+            moveTo(1, point(280f, 200f))
+        }
+        rule.runOnIdle { assertEquals(emptyList<Long>(), seeks) }
+        finishSwipe()
+        rule.runOnIdle {
+            assertEquals(1, seeks.size)
+            assertTrue(seeks.single() in 1L until 60_000L)
+            assertEquals(emptyList<EdgeAction>(), actions)
+        }
+    }
+
     @Test fun seekDragWithSecondFinger_seekFingerUpFirst_doesNotSwitchToNext() =
         dragWithSecondFinger(seekUpFirst = true)
 
