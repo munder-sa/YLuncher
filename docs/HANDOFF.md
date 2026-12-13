@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta7（版113、2026-12-13）**。Task 348〜352、`feat/v4-panel-redesign` の `238af97`。分割パネルの時計と鉛筆を通常音楽の位置に固定。待機時は2枠×2段に編集でき、再生情報が入ると下段が退く。関連415件成功（重複除外）。GT8Dに本体と中継を導入し、セット1の左Apple Music、右はカレンダーと天気＋降雨の1段に復帰。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta6（版112、2026-12-13）**。Task 344〜347、`feat/v4-panel-redesign` の `10e977b`。分割ボードを小型化し、「天気＋降雨」は今日のアイコン1つと直近1時間の雨に変更。関連337件成功。GT8Dに本体と中継を導入し、セット1で左Apple Music、右カレンダーと天気＋降雨に復帰。次はユーザーの見やすさ確認。正式化と公開は別途。
 - **4.0.0-beta5（版111、2026-12-13）**。Task 335〜343、`feat/v4-panel-redesign` の `d82cd5f`。横広ホーム右側は再生専用。分割パネルでは「天気＋降雨」を追加し、「アプリ」を幅に応じた全件表示に変更。全5,306件成功。GT8Dに両APKを導入してホームへ復帰。分割の左枠はカレンダー、右枠は天気＋降雨。歌詞オフ。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta4（版110、2026-12-13）**。Task 334、`feat/v4-panel-redesign` の `516e807`。分割の待機・動画時の時計を旧パネルと同じ最大44spに戻した。関連56件成功。GT8Dに本体・中継を導入し、セット1の左をApple Musicに切り替え、右を横長の天気にした元の状態に復帰。次は実際の見やすさをユーザーにも確認してもらう。正式化と公開は未実施。
@@ -57,6 +58,13 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta7　時計の位置と待機中の下段（2026-12-13）
+
+- 起点 `c0307b3`、実装 `238af97`。[仕様](superpowers/plans/2026-12-13-v4-board-widgets.md)。時計の位置が再生情報の有無で動くため、音楽の左16dp・上8dpに統一。時計行の位置と余白だけ旧検証の更新をユーザーが明示承認。再生情報がないときに2枠の下段を設定できる。両方空なら元の1段を維持。横長や再生情報ありでは下段を隠し、そこだけで必要な天気取得も停止。待機2段から再生情報ありに変わる場合のみ下段を約140msで下へ動かす。
+- `codex-run tasks/348-lower-layout.md`、349-lower-editor、350-stable-clock-gridを分けて実施。351-beta7-integrationで取りまとめ、352-lower-slideで下段の動きとテストを追加。全委譲で終了0。各担当の差分とallow、統合版12ファイルと351のallowを照合。取り込み時の `cmp` と `git diff --cached --check` が成功。ログは `.codex-bak/v4-348/`、349、350、352。一時worktreeを片付け済み。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest` を範囲別に実行。348の `--tests 'com.gt8d.launcher.config.*'` 101件、351の `--tests 'com.gt8d.launcher.ui.panel.*'` 311件、352後の `--tests 'com.gt8d.launcher.ui.panel.MusicBoardTest' --tests 'com.gt8d.launcher.ui.panel.Board*' --tests 'com.gt8d.launcher.ui.panel.HomeBoard*'` 108件。重複を除く415件で失敗・エラー・スキップ0。XMLは `.codex-bak/v4-beta7-tests/`。351・352とも `:app:assembleRelease :panelhost:assembleRelease` 成功。全テストは正式化前に実施。
+- GT8Dに `adb install -r` で両APK導入。版とSHA-256が一致。セット1で下段左に天気を設定し「＋追加」から下段右に雨を設定。1段、2段、Apple Musicの一時停止情報ありで時計の文字左上が同じ(1206,53)px、鉛筆も一致。タブを開き直して再生情報を表示し、YouTubeへ切替で下段復帰。最後は検証用の下段を両方外し、設定のハッシュが更新前と一致。SystemUI、launcher3のPID変化なし。比較画像はローカルの `build/reports/v4-panel-beta7/index.html`。移動途中・反転・動画は自動テストで確認。実機では音声再生せず、移動途中は未計測。再起動・push・公開なし。
 
 ## 4.0.0-beta6　分割ボードの小型化と日別天気（2026-12-13）
 
