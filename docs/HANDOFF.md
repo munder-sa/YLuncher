@@ -12,6 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
+- **4.0.0-beta9（版115、2026-12-13）**。Task 357〜361、`feat/v4-panel-redesign` の `59d8814`。分割ボードの「天気」を天気アイコン＋気温と水滴＋湿度の2行に統一。関連119件成功。GT8Dは両APKともβ9。セット2の上段カレンダーと天気、下段横長の降雨専用を維持。次はユーザーの見やすさ確認。正式化・公開は別途。
 - **4.0.0-beta8（版114、2026-12-13）**。Task 353〜356、`feat/v4-panel-redesign` の `7771fa2`。待機時の「下段横長」を追加。関連222件成功。GT8Dの両APKを更新し、セット2で上段のカレンダーと天気を保持、下段の「天気＋降雨」を横長に設定。次はユーザーの見やすさ確認。正式化・公開は別途。
 - **4.0.0-beta7（版113、2026-12-13）**。Task 348〜352、`feat/v4-panel-redesign` の `238af97`。分割パネルの時計と鉛筆を通常音楽の位置に固定。待機時は2枠×2段に編集でき、再生情報が入ると下段が退く。関連415件成功（重複除外）。GT8Dに本体と中継を導入し、セット1の左Apple Music、右はカレンダーと天気＋降雨の1段に復帰。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta6（版112、2026-12-13）**。Task 344〜347、`feat/v4-panel-redesign` の `10e977b`。分割ボードを小型化し、「天気＋降雨」は今日のアイコン1つと直近1時間の雨に変更。関連337件成功。GT8Dに本体と中継を導入し、セット1で左Apple Music、右カレンダーと天気＋降雨に復帰。次はユーザーの見やすさ確認。正式化と公開は別途。
@@ -59,6 +60,13 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## 4.0.0-beta9　単独天気の気温と湿度（2026-12-13）
+
+- 起点 `d58fe73`、実装 `59d8814`。[仕様](superpowers/plans/2026-12-13-v4-board-widgets.md)。ユーザーが単独天気の旧表示と配置に限り検証の更新を承認。現在の天気と気温、水滴と湿度を再生中も2行で表示。天気名・項目名は読み上げに残し、降雨情報の重複を解消。「天気＋降雨」が見えている間だけ単独天気の出典を省く。ホーム・降雨・設定・取得経路に変更なし。
+- `codex-run tasks/357-weather-readings.md`、`codex-run tasks/358-weather-tile-tests.md`、`codex-run tasks/359-weather-board-tests.md` の結果をTask 360で統合。初回の文字切れ検証を受け `codex-run tasks/361-weather-text-width.md` で数値のTextの幅を実測に合わせた。4件とも終了0。各allow・統合7ファイル・差分と報告を照合。`cmp`、`git diff --cached --check` 成功。ログは `.codex-bak/v4-357/`、358、359、361。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.Board*' --tests 'com.gt8d.launcher.ui.panel.MusicBoardTest' --tests 'com.gt8d.launcher.ui.panel.HomeBoard*' :app:assembleRelease :panelhost:assembleRelease` は初回119件中14件が数値のはみ出し判定で失敗。Task 361後は同じ119件すべて成功。エラー・スキップ0。XMLは `.codex-bak/v4-beta9-tests/`。両APKビルド・署名検証成功。全テストは正式化前に行う。
+- GT8Dは作業開始時にセット2の下段が横長の「降雨」に変更済み。`adb install -r` で両APKを更新し、版・SHA-256を照合。ホームからセット2に戻し、上段右に雲と10℃、水滴と66%、下段にだけ「雨の予報なし」を確認。設定ファイルのSHA-256とSystemUI・launcher3のPIDは更新前後で一致。右パネルの比較はローカルの `build/reports/v4-panel-beta9/index.html`。再生中・文字拡大・読み上げ用の説明は自動テストで確認。実機での読み上げや再生操作、再起動、push・公開は行っていない。
 
 ## 4.0.0-beta8　上段2枠と下段横長（2026-12-13）
 
