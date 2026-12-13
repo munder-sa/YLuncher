@@ -1,5 +1,7 @@
 # YLuncher design assets
 
+v4.0.0の[画面例](../../docs/board.md)は、[公開用のPNG](../../docs/site/img/v4/)にまとめています。[紹介ページ](../../docs/site/index.html)には `icon_full.svg`、音楽の表示例にはアプリの代替ジャケットを使っています。以下は素材作成時の仕様です。
+
 仕様書 §9.1 の素材置き場。実装担当が `app/src/main/res/` に変換して使う。
 
 ## アプリケーションアイコン（方向性B「スプリット」で確定、2026-10-28）

@@ -1,45 +1,63 @@
-# YLuncher 導入手順(GT8D)
+# YLuncher 導入手順（GT8D）
 
-v4.0.0 を入れる・更新する・元に戻すための手順です。版ごとの変更点は [更新履歴](CHANGELOG.md)、v1.x 当時の手順は [docs/archive/](archive/) にあります。
+[README](../README.md) ／ [ボードの使い方](board.md) ／ [変更履歴](CHANGELOG.md) ／ [資料一覧](README.md)
 
-YLuncher は2つのアプリでできています。
+**v4.0.0（版118）**　GT8DのAndroid 15（API 35、1920×954）で確認しています。分割にはGT8Dのメーカー機能を使います。インストールや設定変更は停車中に行ってください。
 
-| アプリ | パッケージ名 | 表示名 | 役割 |
-|---|---|---|---|
-| 本体 | `com.gt8d.launcher` | YLuncher | ホーム・設定・分割の制御 |
-| 中継 | `com.gt8d.launcher.panel` | YLuncher パネル | 分割の片側にパネルを置く |
+| 目的 | 進め方 |
+| --- | --- |
+| 初めて入れる | [接続](#1-前提と接続) → [配布ファイル](#2-配布ファイルとビルド) → [インストール](#3-インストール更新) → [初回設定](#4-初回の設定) |
+| 上書き更新する | [配布ファイル](#2-配布ファイルとビルド) → [インストール](#3-インストール更新) → [更新後の確認](#更新した後に確かめること) |
+| v4のボードを使う | [新しいパネルをオンにする](#新しいパネル) → [ウィジェットを配置する](board.md#日付と天気の下に雨量グラフを置く) |
+| 困ったとき | [よくあること](#7-よくあること) ／ [元に戻す・削除する](#9-元に戻す削除する) |
 
 ## 1. 前提と接続
 
-- 端末: GT8D(Android 15 / API 35、画面 1920×954)。分割はメーカーの system シェル(carsyso `com.carsyso.main` の `com.suding.main.ACTION_EXECUTE_SH`)から頼む。carsyso が無いときは、メーカーの分割入口 `com.sd.factoryconfig/.SplitActivity` を使う。
-- PC: Windows + WSL。WSL に JDK 17・Android SDK(compileSdk 35)・`~/tools/gradle-run.sh`。adb は Windows の `adb.exe` を使う。コマンドはリポジトリ直下の WSL シェルから実行する。
-- GT8D の設定でワイヤレスデバッグを有効にし、表示された IP・ポートへ接続する。**端末を再起動するたびに有効にし直す**(ポートも変わる。IP はルーターで MAC アドレスに固定しておくと変わらない)。
+配布版を使う場合、PC側で必要なのはADBとSHA-256の照合手段です。以下はWindowsのADBをWSLから呼ぶ例です。LinuxやmacOSでADBを使う場合は `adb.exe` を `adb` に読み替えてください。
+
+USBデバッグで接続するか、GT8Dでワイヤレスデバッグを有効にします。初めて無線でつなぐ場合は「ペア設定コードによるデバイスのペア設定」を開き、ペア設定用のアドレスを `adb.exe pair` に指定します。コードは自分のPC上の入力欄にだけ入力します。ペア設定済みならこの操作は不要です。
+
+接続にはワイヤレスデバッグのメイン画面の「IPアドレスとポート」を使います。下の例のプレースホルダーを端末の表示に置き換えてください。USB接続では `devices -l` だけ実行します。
 
 ```sh
-adb.exe connect <IP>:<ポート>
-adb.exe devices
+adb.exe connect "IPアドレス:接続ポート"
+adb.exe devices -l
 ```
 
-以下のコマンドでは `-s <IP>:<ポート>` を省略している。複数の端末をつないでいるときは付ける。
+GT8Dが `device` と表示されることを確認します。複数台が出る場合は各コマンドの `adb.exe` の後に `-s "対象端末のシリアル"` を追加します。GT8Dの再起動後はワイヤレスデバッグの有効状態と接続ポートを確認し直してください。
 
-## 2. ビルド
+<a id="2-ビルド"></a>
 
-配布版を使う場合は [v4.0.0 のリリースページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release) から本体・中継の両 APK と `SHA256SUMS.txt` を同じフォルダにダウンロードし、§3 に進む。自分でビルドするときは次のとおり。
+## 2. 配布ファイルとビルド
+
+### 配布版を使う場合
+
+ビルドは不要です。[v4.0.0 のリリースページ](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release) の「Assets」から以下の3ファイルを同じフォルダに保存し、[インストール](#3-インストール更新)へ進みます。
+
+| ファイル | パッケージ名 | 用途 |
+| --- | --- | --- |
+| [YLuncher-4.0.0.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.0-release/YLuncher-4.0.0.apk) | `com.gt8d.launcher` | 本体「YLuncher」。ホーム、設定、分割の制御 |
+| [YLuncher-panel-4.0.0.apk](https://github.com/munder-sa/YLuncher/releases/download/v4.0.0-release/YLuncher-panel-4.0.0.apk) | `com.gt8d.launcher.panel` | 中継「YLuncher パネル」。分割の片側にパネルを置く |
+| [SHA256SUMS.txt](https://github.com/munder-sa/YLuncher/releases/download/v4.0.0-release/SHA256SUMS.txt) | — | 本体と中継のSHA-256照合用 |
+
+### 自分でビルドする場合
+
+JDK 17とAndroid SDK 35を用意し、リポジトリ直下で実行します。Windowsでは `./gradlew` を `gradlew.bat` に読み替えます。
 
 ```sh
-~/tools/gradle-run.sh :app:assembleRelease :panelhost:assembleRelease
+./gradlew :app:assembleRelease :panelhost:assembleRelease
 ```
 
-- 出力: 本体 `app/build/outputs/apk/release/app-release.apk`、中継 `panelhost/build/outputs/apk/release/panelhost-release.apk`。
-- 署名: `keystore.properties`(Git に含めない)が無い場合は debug の署名鍵で署名される。本体と中継は**同じ鍵**で署名する。鍵が変わると上書きできない。
-- 版: 本体と中継の `versionCode` / `versionName` は、ルートの `gradle.properties` の `ylVersionCode` / `ylVersionName` の1か所で決まる(両方に効く)。実機確認用は `<次の版>-betaN` とする。
-- 場面テスト(§8)には debug 版(`~/tools/gradle-run.sh assembleDebug`)が要る。
+- 本体は `app/build/outputs/apk/release/app-release.apk`、中継は `panelhost/build/outputs/apk/release/panelhost-release.apk` に出力されます。
+- 本体と中継は**同じ鍵**で署名します。`keystore.properties` がない場合はローカルのdebug鍵が使われます。署名鍵やこのファイルはGitに含めません。インストール済みのアプリと署名が異なると上書きできません。
+- 両方の版はルートの [gradle.properties](../gradle.properties) の `ylVersionCode` と `ylVersionName` で決まります。実機確認用の版は `<次の正式版>-betaN` とします。
+- [開発用の場面テスト](#8-場面テスト開発用)にはdebug版（`./gradlew assembleDebug`）が必要です。
 
 ## 3. インストール・更新
 
-**本体を先、中継を後**に入れる(中継は本体が定義する権限を使う)。新規でも更新でも同じ。
+中継は本体が定義する権限を使います。新規導入も上書き更新も **本体 → 中継** の順で両方を入れてください。
 
-配布版はダウンロードしたフォルダで、両方のファイルが照合に合格したら順にインストールする。
+配布版は3ファイルを保存したフォルダで実行します。下のコマンドは、両APKの照合に成功するとインストールに進みます。照合に失敗した場合はファイル名と対象版を確認し、配布ページから取得し直してください。
 
 ```sh
 sha256sum -c SHA256SUMS.txt &&
@@ -47,34 +65,38 @@ adb.exe install -r YLuncher-4.0.0.apk &&
 adb.exe install -r YLuncher-panel-4.0.0.apk
 ```
 
-自分でビルドした場合は、リポジトリ直下で次のコマンドを使う。
+自分でビルドした場合は、リポジトリ直下でインストールします。以下はWSLのパスをWindows用に変換する例です。WSL以外では各APKのパスを直接指定します。
 
 ```sh
-adb.exe install -r "$(wslpath -w "$PWD/app/build/outputs/apk/release/app-release.apk")"
+adb.exe install -r "$(wslpath -w "$PWD/app/build/outputs/apk/release/app-release.apk")" &&
 adb.exe install -r "$(wslpath -w "$PWD/panelhost/build/outputs/apk/release/panelhost-release.apk")"
 ```
 
-設定・保存済みの Apple Music の接続は、同じ署名での上書きなら引き継がれる。
+本体・中継とも `Success` が出たことを確認します。同じ署名で上書きすると、設定と保存済みのApple Musicの接続を引き継げます。
 
-正常な設定をアプリ内の `config.last-good.json` に1世代分保存する。初回の読み込み時に有効な退避がなければ作成し、設定変更時には変更前の内容を保存する。`config.json` が破損した場合は原本を `config.bak.json` に退避し、正常なバックアップがあれば自動で復旧する。設定のリセット時は退避も初期化する。アプリのデータを消去するとこの退避も消える。
+<details>
+<summary>設定の自動バックアップと復旧</summary>
+
+アプリ内の `config.last-good.json` に正常な設定を1世代保存します。初回の読み込み時に有効な退避がなければ作成し、設定変更時に変更前の内容を保存します。`config.json` が破損した場合は原本を `config.bak.json` に退避し、正常なバックアップがあれば復旧します。設定のリセット時は退避も初期化します。アプリのデータを消去すると退避も消えます。
+
+</details>
 
 ### 更新した後に確かめること
 
-上書きすると、次の2つが外れることがある(実機で確認済み)。v3.1.0 から、一度付いていた許可(通知へのアクセス・他のアプリの上に表示・使用状況へのアクセス・ユーザー補助・Bluetooth)は、YLuncher の起動の数秒後に自動で戻す(carsyso がある場合)。戻らないときだけ、次の手順で直す。
+まず両パッケージの版を確認します。どちらも `versionName=4.0.0`、`versionCode=118` なら更新完了です。途中で失敗したらエラーを確認し、残った旧版の更新を済ませます。
 
-1. **通知へのアクセス**: 外れていたら許可し直す。
+```sh
+adb.exe shell dumpsys package com.gt8d.launcher | grep -E 'versionName=|versionCode='
+adb.exe shell dumpsys package com.gt8d.launcher.panel | grep -E 'versionName=|versionCode='
+```
 
-   ```sh
-   adb.exe shell cmd notification allow_listener com.gt8d.launcher/com.gt8d.launcher.media.MediaListenerService
-   ```
+YLuncherを開き、数秒後に「設定 → 許可のチェック」を確認します。メーカーのシステム機能（carsyso）が使える場合、以前に付けた通知へのアクセス・他のアプリの上に表示・使用状況へのアクセス・ユーザー補助・Bluetoothの復元を試みます。外れたままのものは、次の表で必要な許可を付け直します。強制停止後はユーザー補助も確認してください。
 
-2. **ユーザー補助「YLuncher(PiP の判定)」**(使っている場合): 外れていたら有効にし直す(§4 の 7)。
-
-`am force-stop com.gt8d.launcher` でもユーザー補助が外れる。
+**v3から更新した方へ**　従来の表示が続くのは正常です。「設定 → パネルとホーム → 新しいパネル」をオンにするとボードを使えます。v4のβ版で設定済みなら、選んだ表示・タブ・配置を引き継ぎます。
 
 ## 4. 初回の設定
 
-YLuncher の設定は、**アプリ一覧の上の「設定」ボタン**、または**ドックの一番下の「アプリ一覧」(点が9つのアイコン)の長押し**で開く。設定 →「許可のチェック」に、足りない許可と各設定画面への入口が並ぶ。
+ドック下端の9点の「アプリ一覧」を長押しします。アプリ一覧上部の「設定」ボタンからも開けます。**設定 → 許可のチェック** に不足している許可と、各設定画面への入口が並びます。
 
 | # | 許可 | 用途 | adb で行う場合 |
 |---|---|---|---|
@@ -86,64 +108,64 @@ YLuncher の設定は、**アプリ一覧の上の「設定」ボタン**、ま�
 | 6 | 既定のホーム | YLuncher をホームにする | `cmd role add-role-holder android.app.role.HOME com.gt8d.launcher 0` |
 | 7 | ユーザー補助(PiP の判定)※任意 | 小窓(PiP)再生中のアプリをパネルから開いたとき、分割に組み直す。画面の内容は読まない | 下記 |
 | 8 | 既定のブラウザ※任意 | リンクを分割で開く。実際に表示するブラウザは設定「リンクの行き先」で選ぶ(既定 Chrome) | `cmd role add-role-holder android.app.role.BROWSER com.gt8d.launcher 0` |
-| 9 | 位置情報(おおよそ)※任意 | 時計の右の天気・気温・湿度・雨の予報(現在地)。設定 →「天気」の「許可する」でも付けられる | `pm grant com.gt8d.launcher android.permission.ACCESS_COARSE_LOCATION` |
+| 9 | 位置情報(おおよそ)※任意 | ホームとパネルの天気・気温・湿度・雨の予報（現在地）。設定 →「天気」の「許可する」でも付けられる | `pm grant com.gt8d.launcher android.permission.ACCESS_COARSE_LOCATION` |
 
-adb のコマンドは `adb.exe shell` に続けて実行する。
+ADBを使う場合は、表のコマンドを `adb.exe shell` に続けて実行します。
 
-ユーザー補助を adb で有効にするときは、**今の値に足す**(`settings put` は値を丸ごと置き換えるため、ほかのサービス、例えば `com.carsyso.main` の分を消さない)。
-
-```sh
-adb.exe shell settings get secure enabled_accessibility_services
-adb.exe shell settings put secure enabled_accessibility_services "<今の値>:com.gt8d.launcher/com.gt8d.launcher.pip.PipWatcherService"
-```
+初めてホームに設定する場合はAndroidの既定のホームアプリで「YLuncher」を選びます。ユーザー補助を使う場合は、Androidの設定で「YLuncher(PiP の判定)」だけを有効にします。ほかのユーザー補助サービスはそのまま残してください。
 
 ## 5. 動作の確認
 
 - [ ] ホームボタンで YLuncher のホームが出る。
-- [ ] セットのカードから分割で開く(初期のセット1は「YouTube | パネル」)。
+- [ ] セットのカードから分割で開く（初期のセット1は左にYouTube、右にパネル）。
 - [ ] 画面両端の取っ手を内側にスワイプするとセットが切り替わる。
 - [ ] 音楽アプリで再生するとミニプレイヤーに曲名が出る。
-- [ ] 分割中のアプリからリンクを開くと、隣にブラウザが開く。
+- [ ] 新しいパネルを使う場合は、分割画面で「ボード」「アプリ」「セット」を切り替えられる。
+- [ ] YLuncherを既定のブラウザにした場合は、分割中のアプリからリンクを開くと、隣にブラウザが開く。
 
 ## 6. 機能ごとの設定
 
 ### 新しいパネル
 
-1. 設定 →「パネルとホーム」→「新しいパネル」をオンにする。新規導入時と v3 からの更新時はオフ。v4 のβ版で選んだ表示と配置は引き継ぐ。同じスイッチをオフにすると従来の表示に戻る。
-2. 片側にパネルを置いたセットを開き、「ボード」タブで鉛筆を押す。枠を選び、「天気」「カレンダー」「降雨予報」「天気＋降雨」から選んで「完了」を押す。「取消」なら保存しない。
-3. 下段を編集するには、再生情報が出ていないときに鉛筆を押す。「2枠」で上下に最大2枠ずつ、「下段横長」で上に2枠・下に横長1枠を配置できる。「横長」は1段で使う。下段を空にするとその段は表示しない。
+1. **設定 → パネルとホーム → 新しいパネル** をオンにします。初期設定はオフです。
+2. ホームで片側にパネルを置いたセットを開き、「ボード」タブで鉛筆を押します。新しい組み合わせは「設定 → 画面セット → セットを追加」から作れます。
+3. 枠を選び、「天気」「カレンダー」「降雨予報」「天気＋降雨」から選んで「完了」を押します。「取消」なら保存せずに戻ります。
 
-音楽や動画の再生情報が入ると上にプレイヤーが現れ、上段に設定したウィジェットがその下に移る。待機時専用の下段は設定を残したまま隠れる。音楽を拡大すると歌詞に切り替えられる。同じアプリで曲を送っても通常・拡大・歌詞の選択を保つ。再生アプリが提供する情報によって、表示できる項目や操作は異なる。
+待機時は「2枠」で上下に最大2枠ずつ、「下段横長」で上に2枠・下に横長1枠を置けます。「横長」は1段だけです。再生情報がある間は上段のウィジェットがプレイヤーの下に移り、下段は設定を残したまま隠れます。横広のホーム右側は再生専用です。[ウィジェット編集の画面例](board.md#日付と天気の下に雨量グラフを置く)と[音楽・動画の操作](board.md#音楽と動画を操作する)を参照してください。
 
-「アプリ」タブはパネルに登録したアプリを先頭に、起動できるアプリを幅に合わせて並べる。収まらないときは縦にスクロールする。「セット」タブからは別の組み合わせを開ける。横広のホーム右側は再生専用で、ウィジェットの編集は分割画面で行う。
+### リンクを隣に開く
+
+Androidの既定のブラウザにYLuncherを設定し、「設定 → リンクの行き先」で「ブラウザで分割」を選びます。「開くブラウザ」で実際に表示するブラウザを選びます。分割せずに表示したい場合は「全画面で開く」を選びます。
 
 ### 歌詞表示
 
-ホームのミニプレイヤー右上の歌詞ボタンで、ジャケットと歌詞を切り替える(既定はオフ)。オンの間だけ、再生中の曲名・アーティスト・アルバム名・長さを歌詞の取得元へ送る。オフの間は通信しない。
+横広のホーム、または分割ボードの音楽を拡大した画面で、歌詞ボタンを押してジャケットと歌詞を切り替えます。歌詞表示は既定でオフです。オンの間だけ、取得先に応じて曲のカタログID・曲名・アーティスト・アルバム名・長さを歌詞の取得に使います。オフの間は歌詞を取得しません。
 
-取得の優先順位は、Apple Music の単語同期歌詞(接続している場合)→ [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) → LRCLIB(lrclib.net)の同期歌詞 → LRCLIB の平文。
+接続済みのApple Musicの単語同期歌詞、[AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db)、[LRCLIB](https://lrclib.net/)の同期歌詞、LRCLIBの平文の順に探します。
 
 ### Apple Music の歌詞に接続する(任意)
 
-1. 設定 →「音楽」→「Apple Music の歌詞」→「Apple Musicにログイン」。
-2. YLuncher 内の画面で Apple にログインし、「このアカウントで接続」を押す。
-3. 「接続済み(地域: jp など)」と「この端末に保存済み」が出れば完了。
+1. 「設定」の「音楽」から「Apple Music の歌詞」→「Apple Musicにログイン」を選びます。
+2. YLuncher内の画面でAppleにログインし、「このアカウントで接続」を押します。
+3. 「接続済み」と「この端末に保存済み」の表示を確認します。
 
-接続情報は端末内に暗号化して保存し、プロセス終了・同じ署名での更新・端末の再起動の後も復元する。パスワードや Web 用トークンをチャットやログに貼る必要はない。手動のトークン入力も同じ画面にある。接続を解除するときは、YLuncher 内の Web ログイン情報も消すかを選べる。認証が無効になったら再ログインする。
+接続情報は端末内に暗号化して保存し、同じ署名での更新や端末の再起動後に復元します。パスワードやWeb用トークンをチャットやログに貼らないでください。同じ画面から手動入力もできます。接続を解除するときは、YLuncher内のWebログイン情報も消すか選べます。認証が無効になったら再ログインしてください。
 
 ### 天気(任意)
 
-ホームでは時計の右に、現在地の天気・気温・湿度と、この先60分の雨の予報を出す。分割ボードの「天気」は現在の天気アイコンと気温、水滴と湿度の2行。「天気＋降雨」は今日の天気アイコン1つとこの先60分の降雨予報を表示する。今日の予報を取得できないときは現在のアイコンを使う。雨の予報だけを見たいときは「降雨予報」を選ぶ。
+ホームでは時計の右に、現在地の天気・気温・湿度と、この先60分の雨の予報が出ます。ボードの「天気」は気温と湿度の2行、「天気＋降雨」は今日のアイコン1つとこの先60分の雨です。[ウィジェットの表示例](board.md#ウィジェットを選ぶ)もご覧ください。
 
-ホームやパネルが見えている間だけ取得する。新しい分割パネルでは、ボードの表示中にその段で天気や雨の情報を使う場合に取得する。ボードで気温・湿度を取得できないときは「—」になる。
+1. 「設定 → 天気」の「許可する」で、おおよその位置情報を許可します。天気だけならここまでで使えます。
+2. 雨の予報を使う場合は [Yahoo!デベロッパーネットワーク](https://e.developer.yahoo.co.jp/dashboard/) で発行したClient IDを入力して「保存」を押します。「消去」で削除できます。保存先は端末内のアプリ専用領域で、バックアップ・端末の移行・ログには含めません。
 
-- 天気・気温・湿度: [Open-Meteo](https://open-meteo.com/)(登録不要)。30分ごと、または5km以上動いたときに取り直す。
-- 雨の予報: Yahoo! JAPAN の気象情報 API。10分ごとに取り直す。使うには [Yahoo!デベロッパーネットワーク](https://e.developer.yahoo.co.jp/dashboard/) で発行した Client ID が要る。
-- 送るのは、小数第2位に丸めた緯度・経度(約1km)だけ。取得に失敗したときは1分後に取り直す。
+ホームやパネルが見えている間に取得します。新しい分割パネルでは、ボードの表示中に見えている段で天気や雨を使う場合に取得します。
 
-1. 位置情報(おおよそ)を許可する(上の表の 9)。
-2. 設定 →「天気」で Yahoo! の Client ID を入れて「保存」。Client ID は端末内(アプリ専用の保存場所)にだけ置き、バックアップ・端末の移行・ログには出さない。消すときは「消去」。
-3. 天気の下と、設定の「天気」の画面の最下部に「Web Services by Yahoo! JAPAN」を表示する(Yahoo! のクレジット表示)。
+| 情報 | 取得元 | 更新の目安 |
+| --- | --- | --- |
+| 天気・気温・湿度、日別の天気 | [Open-Meteo](https://open-meteo.com/) | 30分ごと、または5km以上移動したとき |
+| 10分刻みの降雨予報 | [Web Services by Yahoo! JAPAN](https://developer.yahoo.co.jp/sitemap/) | 10分ごと |
+
+位置情報は緯度・経度を小数第2位に丸めて各サービスに送ります。降雨予報のリクエストには保存したClient IDも使います。取得に失敗したときは1分後に再試行します。
 
 ### 自作のショートカットのアプリを分割で開く
 
@@ -170,43 +192,51 @@ adb.exe shell settings put secure enabled_accessibility_services "<今の値>:co
 - 全画面で開くとき(ホームの段など)は、そのアプリ自身を開く。
 - 送れたかは、診断ログ(タグ `GT8D`)の `redirect target=… sent=true` で分かる。
 
-GPT Live のソースは `F:\ChatGPT-Live-GT8D-source`。ビルドは PowerShell 7 で `pwsh -File F:\ChatGPT-Live-GT8D-source\build.ps1`(出力 `F:\outputs\ChatGPT-Live-GT8D.apk`)。署名鍵(ソースのフォルダの `launcher-signing.p12` と `launcher-signing.password`)を消すと上書きできなくなる。
-
 ## 7. よくあること
 
-- **ミニプレイヤーに曲が出ない**: 音楽アプリで一度再生する。通知へのアクセスが外れていないか確かめ、外れていなくても OFF → ON でつなぎ直す。
-- **分割が全部全画面で開く**: 分割の失敗が続くと全画面に切り替わる。設定 →「許可のチェック」の分割の方式が「全画面」なら、「メーカー方式に戻す」で戻す。
-- **起動直後に設定画面が黒い**: HOME に戻って設定を開き直す(原因は未特定)。
-- **adb がつながらない**: ワイヤレスデバッグを有効にし直し、IP・ポートを確かめる。WSL の adb ではなく `adb.exe` を使う。
-- **分割の失敗を調べたい**: 分割に失敗したときの記録(ログ・タスクの一覧・分割の状態・画面)が、端末の `/data/system/yl_diag/<日時>-<理由>/` に最大10件残る。`adb.exe pull /data/system/yl_diag` で取り出す。
+| 症状 | 確認すること |
+| --- | --- |
+| 更新後も従来の表示が出る | 本体と中継を両方更新し、[新しいパネル](#新しいパネル)をオンにします。 |
+| 下段が見えない、鉛筆がない | 再生情報が残っている間は下段が隠れます。横広のホームで編集する場合は先にパネルを含むセットを開きます。[配置の違い](board.md#日付と天気の下に雨量グラフを置く)を参照してください。 |
+| ミニプレイヤーに曲が出ない | 音楽アプリで一度再生し、「通知へのアクセス」を確認します。必要に応じて許可をオフからオンに切り替えて再接続します。アプリによっては操作用の情報が届きません。 |
+| 「雨予報不明」や「—」が出る | 位置情報と通信状態を確認します。降雨予報にはYahoo! JAPANのClient IDも必要です。「雨の予報なし」は、この先60分に降雨を見込まない場合の表示です。 |
+| 分割できず全画面で開く | 設定 → 許可のチェック → 分割の方式を確認します。分割に対応するアプリを選び、必要に応じて「メーカー方式に戻す」を押します。 |
+| 起動直後に設定画面が黒い | 一度ホームに戻って設定を開き直します。原因は未特定です。 |
+| ADBがつながらない | GT8Dのワイヤレスデバッグを有効にし、接続ポートを再確認します。ペア設定用ポートとは異なります。 |
+| 上書き時に署名エラーが出る | 元の版と同じ鍵で署名したAPKを用意します。アンインストールやアプリデータの消去で端末内の設定とバックアップが消えるため、先に署名を確認してください。 |
+
+分割に失敗したときの記録は、端末の `/data/system/yl_diag/<日時>-<理由>/` に最大10件残ります。必要に応じて `adb.exe pull /data/system/yl_diag` で取得できます。診断記録にはログやタスク一覧、画面の画像が含まれるため、共有前に個人情報を確認してください。
 
 ## 8. 場面テスト(開発用)
 
 debug 版の本体・中継が必要(release 版には場面テスト用の受け口 `DebugPanelReceiver` が無い)。セット1を「左 YouTube | 右 パネル」にし、Chrome・YouTube・Apple Music・Google マップを入れておく。
 
+[場面テストスクリプト](../scripts/device-scenarios.sh)は端末の設定と表示を一時的に変更し、ログや画面を保存します。対象のGT8Dのシリアルを指定し、必要な場面を選んで実行してください。
+
 ```sh
-bash scripts/device-scenarios.sh                        # 全場面
-bash scripts/device-scenarios.sh --with-ylauncher-home  # YLuncher を既定のホームにした場面も
-bash scripts/device-scenarios.sh --only <場面名>         # 1場面(前提場面は先に流れる)
-ADB='adb.exe -s <IP>:<ポート>' bash scripts/device-scenarios.sh   # 接続先の指定
+export ADB="adb.exe -s 対象端末のシリアル"
+bash scripts/device-scenarios.sh --only set_cancel_cold
+bash scripts/device-scenarios.sh --only set_cancel_thenOpen
 ```
 
+`--only` で絞った場合も前提場面は実行されます。全場面を通す場合は引数を省き、YLuncherを既定のホームにした場面も含めるときは `--with-ylauncher-home` を指定します。
+
 - 実行前に設定を退避し、終了時(途中失敗を含む)に戻す。結果は `build/device-scenarios/<日時>-<PID>/summary.md`。`cleanup FAIL` があれば設定の復元に失敗しているので、報告に出る退避ファイルを確かめる。
-- 場面の一覧と確認内容は `scripts/device-scenarios.sh` を参照。
+- 分割を呼び出すときは、GT8Dのメーカー機能（carsyso）やメーカーの分割入口を使用します。実測条件は[分割の検証記録](performance/2026-12-12-speed-stability.md)と[新パネルの比較](performance/2026-12-12-v4-panel.md)を参照してください。
 
 ## 9. 元に戻す・削除する
 
-- **純正のホームに戻す**: 設定 →「純正ランチャーに戻す」。adb なら次のとおり。
+- **純正のホームに戻す**には、「設定 → 純正ランチャーに戻す」を開き、純正のホームを選びます。ADBを使う場合は次のコマンドを実行します。
 
   ```sh
   adb.exe shell cmd role add-role-holder android.app.role.HOME com.android.launcher3 0
   ```
 
-- **従来のパネルに戻す**には、設定 →「パネルとホーム」→「新しいパネル」をオフにする。v4 のまま配置を保持できる。
+- **従来のパネルに戻す**には、設定 →「パネルとホーム」→「新しいパネル」をオフにします。v4のまま配置を保持できます。
 - **前の版に戻す**場合は、端末がダウングレードを許可しているときに限り、同じ署名の旧版 APK を本体 → 中継の順に `install -r -d` で上書きする。v2.x〜v4.0.0 は設定の形式が同じ版3。旧版で再保存すると、新パネルの選択・タブ・配置が失われる場合がある。v1.0 まで戻す場合は [archive/install-v1.0.md §9](archive/install-v1.0.md#9-v15-から-v10-に戻す) に従う。
-- **削除する**: **中継 → 本体**の順にアンインストールする。アプリ内の設定も消える。
+- **削除する**場合は純正のホームに戻し、既定のブラウザも確認してから、**中継 → 本体**の順にアンインストールします。アプリ内の設定も消える。
 
   ```sh
-  adb.exe uninstall com.gt8d.launcher.panel
+  adb.exe uninstall com.gt8d.launcher.panel &&
   adb.exe uninstall com.gt8d.launcher
   ```

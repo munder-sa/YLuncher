@@ -1,125 +1,597 @@
 <!doctype html>
 <html lang="ja">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>YLuncher 4.0　ウィジェット操作案</title>
+<meta name="color-scheme" content="dark">
+<title>ウィジェット編集デモ | YLuncher v4.0.0</title>
 <style>
+:root{
+  --bg:#101014;--panel:#09090e;--tile:#20202c;--line:#383842;
+  --muted:#c4c3cd;--accent:#ff846b;--rain:#92caee;--active:#362421;
+  font:16px/1.7 system-ui,"Noto Sans JP","Yu Gothic",sans-serif;
+  background:var(--bg);color:#fafafa;color-scheme:dark
+}
 *{box-sizing:border-box}
-:root{color-scheme:dark;--ink:#faf9ff;--soft:#c4c3cd;--accent:#ff846b;--tile:#20202b}
-body{margin:0;min-height:100svh;background:#121218;color:var(--ink);font:16px/1.65 system-ui,"Yu Gothic UI",sans-serif;display:grid;place-items:center}
-main{display:grid;grid-template-columns:minmax(300px,390px) minmax(360px,452px);align-items:center;gap:clamp(32px,7vw,110px);padding:36px 24px}
-aside{max-width:410px}small{color:var(--accent);font:bold 13px system-ui;letter-spacing:.13em}
-h1{font-size:clamp(27px,3.3vw,38px);letter-spacing:-.04em;margin:10px 0 26px;line-height:1.4}
-ol{list-style:none;counter-reset:step;padding:0;margin:0 0 30px}li{position:relative;padding-left:40px;margin:0 0 19px;color:var(--soft)}
-li:before{counter-increment:step;content:counter(step,decimal-leading-zero);position:absolute;left:0;color:var(--accent);font-weight:700}
-strong{display:block;font-size:18px;color:var(--ink)}
-footer{border-top:1px solid #373740;padding-top:18px;color:var(--soft);font-size:14px}
-footer button{font-size:14px;min-height:44px;padding:8px 14px;margin:12px 6px 0 0;background:#292932}
-button{font:inherit;font-size:20px;font-weight:650;cursor:pointer;background:var(--tile);color:var(--ink);border:0;border-radius:16px;min-height:72px;padding:6px;touch-action:manipulation}
-button:enabled:hover{filter:brightness(1.18)}button:enabled:active{transform:scale(.98)}button:disabled{opacity:.42;cursor:default}
-button:focus-visible{outline:3px solid #fff;outline-offset:2px}
-svg{width:30px;height:30px;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
-#panel{width:100%;height:585px;background:#09090e;border:1px solid #383840;box-shadow:0 22px 52px #0005;border-radius:28px;padding:20px;display:flex;flex-direction:column;gap:12px;text-align:center;font-variant-numeric:tabular-nums}
-.row,.pair,.slots,.choices{display:grid;gap:8px;align-items:stretch}
-.row{grid-template-columns:1fr 72px;align-items:center;text-align:left}
-.pair,.choices{grid-template-columns:1fr 1fr}
-.slots{grid-template-columns:1fr 72px 1fr;min-height:106px}
-.slots span{display:block;font-size:15px;color:var(--soft)}
-.pair.grow{flex:1}.grow{flex:1;display:grid;align-content:center}
-.pair.grow{align-content:stretch}
-.tile{background:var(--tile);border-radius:16px;font-size:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:500}
-.tile b{font-size:clamp(34px,5vw,53px);line-height:1.2;font-weight:650;letter-spacing:-.04em}
-.tile .day{font-size:76px}.tile svg{color:#ffdf96;width:50px;height:50px}
-.tile .hint,.muted{font-size:16px;color:var(--soft)}
-
-.empty{border:2px dashed #565661;color:var(--soft);background:#14141c}
-.clock{font:bold clamp(65px,8vw,100px)/1.5 system-ui;letter-spacing:-.06em;text-align:center}
-.selected{box-shadow:inset 0 0 0 3px var(--accent);background:#352523}.selected span,.accent,.chosen{color:var(--accent)}
-.primary{color:#210f0d;background:var(--accent)}
-h2{margin:0;font-size:22px}.space{margin-top:auto}
-.chosen:disabled{opacity:1;background:#352523}
-.slots button{font-size:17px}.slots{grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr);min-height:88px}
-.wide{grid-template-columns:1fr}.wide .tile{flex-direction:row;gap:5%;padding:12px}
-.now{display:grid;justify-items:center;gap:8px}.wide .now{font-size:17px}
-.week{display:grid;grid-template-columns:repeat(7,1fr);width:64%;font-size:16px;row-gap:6px;align-items:center}
-.week span:nth-child(7n+1){color:var(--accent)}.week span:nth-child(7n){color:#90d6ff}
-.week .today{background:var(--accent);border-radius:30px;color:black!important}
-.forecast{display:flex;gap:12px;font-size:16px}.forecast em{display:block;font:600 21px system-ui}
-.rain{width:80%}.wide .rain{width:54%}.bars{display:flex;gap:5px;align-items:end;height:86px;border-bottom:1px solid #849ab6;background:repeating-linear-gradient(to top,#ffffff14 0 1px,transparent 1px 33%)}
-.bars i{flex:1;background:#8acbff;border-radius:5px 5px 0 0}.ticks{display:flex;font-size:13px;justify-content:space-between;color:#c4c3cd}
-.source{font-size:10px;color:#c4c3cd}
-@media(max-width:780px){main{grid-template-columns:minmax(0,452px);padding:18px 12px;gap:22px}aside{max-width:none}h1{font-size:26px;margin:4px 0 10px}li{margin:0 0 6px;padding-left:30px;font-size:14px}strong{display:inline;font-size:15px;margin-right:8px}ol{margin-bottom:12px}footer{padding-top:8px}footer button{margin-top:6px}.tile b{font-size:min(10vw,53px)}.clock{font-size:min(19vw,100px)}}
-@media(max-width:430px){#panel{padding:12px;gap:10px}button,.slots button{font-size:16px}.tile .hint,.muted,.week,.forecast{font-size:14px}.tile b,.wide .tile b.day{font-size:10vw}.wide .tile{flex-direction:column}.week,.wide .rain{width:92%}.tile{font-size:17px}.wide .now{gap:2px}.tile svg{width:32px;height:32px}}
+body,h1,h2,p,ol{margin:0}
+button,a{font:inherit;color:inherit;touch-action:manipulation}
+a{text-underline-offset:5px;text-decoration-color:#858591}
+a:hover{color:var(--accent)}
+button{
+  background:var(--tile);border:0;border-radius:13px;cursor:pointer;font-weight:650;
+  line-height:1.35;min-height:48px;min-width:0;padding:9px 8px
+}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid #94dbff;outline-offset:3px}
+button:not(:disabled):hover{filter:brightness(1.24)}
+button[aria-pressed="true"]{background:var(--active);box-shadow:inset 0 0 0 2px var(--accent)}
+button[aria-pressed="true"] small{color:var(--accent)}
+button svg{width:25px;height:25px;vertical-align:middle}
+svg{fill:currentColor;flex:none}
+body{max-width:1100px;padding:0 42px;margin:auto}
+header,footer,.line,.clock,.switches,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{font-size:.92rem;min-height:78px}
+header{border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:1.24rem;letter-spacing:-.025em;text-decoration:none}
+.logo span{color:var(--muted);font-size:.82rem;font-weight:500;margin-left:8px;letter-spacing:0}
+main{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(355px,440px);
+  gap:clamp(40px,7vw,104px);align-items:center;min-height:calc(100svh - 158px);padding:36px 0
+}
+aside,.device{min-width:0}
+.tag{font-size:.95rem;color:var(--accent);font-weight:700}
+h1{font-size:clamp(2rem,4.25vw,3.38rem);line-height:1.36;letter-spacing:-.035em;margin:12px 0 22px}
+.intro,li,footer,.helper,small,.note{color:var(--muted)}
+.intro{font-size:1.05rem;text-wrap:pretty}
+ol{padding-left:1.4em;margin:24px 0 28px}
+li{margin:14px 0;padding-left:8px}
+li::marker{font-weight:700;color:var(--accent)}
+li b{color:white}
+.actions{justify-content:flex-start;flex-wrap:wrap}
+.actions button{background:transparent;border:1px solid #555561;padding:10px 17px;font-size:.9rem}
+.switches{gap:6px;margin:0 0 14px;background:#191920;padding:5px;border-radius:15px}
+.switches button{flex:1;background:transparent;font-size:1rem;color:var(--muted)}
+.switches button[aria-pressed="true"]{background:#353541;color:white;box-shadow:none}
+.switches button:disabled,.actions button:disabled{opacity:.58}
+#panel{
+  border-radius:26px;border:1px solid var(--line);padding:14px;
+  background:var(--panel);display:flex;flex-direction:column;gap:8px;
+  min-height:524px;font-variant-numeric:tabular-nums
+}
+.clock{padding:0 6px 0 14px;min-height:63px}
+.clock b{font-size:2.52rem;line-height:1.2;letter-spacing:-.035em}
+.clock button{background:transparent;min-width:52px}
+.clock button:hover{background:var(--tile)}
+.stack{display:grid;gap:8px;margin:auto 0;grid-auto-rows:1fr}
+.pair,.slots,.modes,.choices{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.wide{grid-template-columns:1fr}
+.tile,.media{
+  background:var(--tile);border-radius:16px;min-height:164px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  line-height:1.28;gap:7px;padding:10px 7px;min-width:0
+}
+.tile small{font-size:.65625rem;text-align:center}
+.tile .value{display:flex;align-items:center;gap:10px;font-size:1.8rem}
+.tile svg{width:1em;height:1em}
+.sun{color:#ffcd62}
+.water{color:var(--rain)}
+.date{text-align:center;display:grid;gap:4px;font-size:1.08rem}
+.date b{font-size:3rem;line-height:1.14}
+.date strong,.calendar span:nth-child(7n+1){color:var(--accent)}
+.wide .calendarTile{display:grid;align-items:center;grid-template-columns:1fr 2.25fr;gap:3px}
+.calendar{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;gap:1px;font-size:.82rem}
+.calendar span{min-height:20px;line-height:20px}
+.calendar span:nth-child(7n){color:var(--rain)}
+.calendar .today{background:var(--accent);border-radius:20px;color:black!important}
+.report{display:flex;justify-content:center;align-items:baseline;gap:6px;font-size:1.12rem}
+.report small{font-weight:500}
+.chart{width:100%;display:grid;grid-template-columns:repeat(6,1fr);font-size:.75rem;color:var(--muted);text-align:center}
+.point{display:grid;align-items:end;grid-template-rows:auto 50px auto;min-width:0}
+.point i{display:flex;align-items:flex-end;justify-content:center;border-bottom:1px solid #686876;height:100%}
+.point i span{display:block;background:var(--rain);width:62%}
+.point em{font-style:normal;padding-top:3px}
+.forecast{gap:4px}
+.forecast>.sun{width:100%;text-align:center;border-bottom:1px solid #50505a;padding-bottom:2px;font-size:2.1rem;line-height:1}
+.forecast .point{grid-template-rows:auto 34px auto}
+.pair:not(.wide) .point em{font-size:.68rem}
+.pair:not(.wide) .report{font-size:1rem}
+.media{min-height:205px;flex:1;align-items:flex-start;padding:20px;gap:6px}
+.media .line{font-size:.9rem;color:var(--muted);justify-content:flex-start}
+.media svg{width:1.45rem;height:1.45rem;color:var(--accent)}
+.media b{font-size:1.6rem;letter-spacing:-.025em}
+.media progress{accent-color:white;width:100%;height:8px;margin-top:14px}
+.media small{font-size:.875rem}
+#panel.editing{background:#050507;gap:9px}
+#panel h2{font-size:1.26rem;text-align:center}
+.slots{grid-template-columns:minmax(0,1fr) 54px minmax(0,1fr)}
+.slots small,.slot small{font-size:.81rem;display:block;font-weight:500;margin-bottom:3px}
+.slots button,.slot{min-height:62px}
+.modes{grid-template-columns:1fr 1.5fr 1fr}
+.choices button:last-child{grid-column:1/-1}
+.helper,.note{font-size:.85rem;text-align:center}
+.save{margin-top:auto}
+.save button:last-child{background:var(--accent);color:#200e08}
+.note{margin-top:12px;min-height:1.7em}
+footer{gap:16px;flex-wrap:wrap;border-top:1px solid var(--line);padding:18px 0;font-size:.83rem}
+footer span{display:flex;gap:12px;flex-wrap:wrap}
+@media(max-width:820px){
+  body{padding:0 22px;max-width:520px}
+  header{min-height:64px}
+  main{grid-template-columns:1fr;gap:22px;padding:22px 0}
+  aside{display:contents}
+  .device{grid-row:2}
+  h1{font-size:1.85rem;margin:5px 0 10px}
+  h1 br{display:none}
+  .intro{font-size:.94rem}
+  ol{margin:0}
+  li{margin:6px 0}
+  .actions{justify-content:center}
+}
+@media(max-width:440px){
+  body{padding:0 14px}
+  header a:not(.logo){font-size:.82rem}
+  .logo{font-size:1.08rem}
+  h1{font-size:1.52rem}
+  #panel{padding:10px;min-height:470px}
+  .tile{min-height:150px}
+  .media{min-height:186px}
+  .tile .value{font-size:1.45rem}
+  .pair:not(.wide) .chart{font-size:.68rem}
+  .pair:not(.wide) .report{font-size:.89rem;gap:2px}
+  .pair:not(.wide) .report small{display:none}
+  .slots{grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr)}
+  button{font-size:.91rem;padding:8px 4px}
+  .slots small,.slot small{font-size:.72rem}
+  .calendar{font-size:.75rem}
+  .date b{font-size:2.38rem}
+  .helper{font-size:.78rem}
+  .tile small{font-size:.625rem}
+}
 </style>
+</head>
+<body>
+<header>
+  <a class="logo" href="https://github.com/munder-sa/YLuncher">YLuncher <span>v4.0.0</span></a>
+  <a href="https://github.com/munder-sa/YLuncher/blob/main/docs/board.md">画面ガイドを見る</a>
+</header>
 <main>
   <aside>
-    <small>YLUNCHER　/　4.0 β2 操作デモ</small>
-    <h1>ひと目でわかる<br>これからの空模様</h1>
+    <div>
+      <p class="tag">ウィジェット編集デモ</p>
+      <h1>ボードの配置を<br>試してみよう。</h1>
+      <p class="intro">時計の横の鉛筆から編集できます。待機・音楽・動画を切り替えて、残したい情報が見えるか確かめてみましょう。</p>
+    </div>
     <ol>
-      <li><strong>右に降雨予報を置く</strong>鉛筆 → 右枠 → 降雨予報 → 完了。10分刻みで1時間先までの雨量を見られます。</li>
-      <li><strong>横長で天気を見る</strong>鉛筆 → 横長 → 天気 → 完了。3時間ごとの気温が並びます。</li>
-      <li><strong>カレンダーにも切り替え</strong>横長ならひと月を一覧できます。2枠に戻すと元の組み合わせが残ります。</li>
+      <li><b>2枠</b> なら、待機中は上下に2つずつ。枠を選んで置くものを決めます。</li>
+      <li><b>下段横長</b> で雨量グラフを大きく。下段は再生情報がある間だけ隠れます。</li>
+      <li><b>横長</b> なら1段だけ。「天気＋降雨」で今日の天気とこの先60分の雨をまとめて見られます。</li>
     </ol>
-    <footer>ボード部分の表示例です。時刻と予報はサンプルで、配置は再読み込みで初期化します。<br>
-      <button id="resetDemo">最初から試す</button>
-    </footer>
+    <div class="actions">
+      <button data-do="initial">初期配置に戻す</button>
+      <button data-do="example">配置例を表示</button>
+    </div>
   </aside>
-  <section id="panel" aria-label="ボードの操作デモ"></section>
+  <section class="device" aria-label="分割ボードのプレビュー">
+    <div class="switches" role="group" aria-label="再生情報の例">
+      <button data-do="idle" aria-pressed="true">待機</button>
+      <button data-do="music" aria-pressed="false">音楽</button>
+      <button data-do="video" aria-pressed="false">動画</button>
+    </div>
+    <div id="panel"><noscript>デモの操作にはJavaScriptを有効にしてください。</noscript></div>
+    <p class="note" role="status" id="message"></p>
+  </section>
 </main>
+<footer>
+  <p>時刻・天気・曲名はサンプルです。再生操作は省略しています。再読み込みで配置例に戻ります。</p>
+  <span><a href="https://open-meteo.com/">Open-Meteo</a><a href="https://developer.yahoo.co.jp/sitemap/">Web Services by Yahoo! JAPAN</a></span>
+</footer>
 <script>
-const panel=document.querySelector('#panel')
-const names={weather:'天気',date:'カレンダー',rain:'降雨予報',empty:'空き'}
-const paths={edit:'M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1z M14 6l4 4',swap:'M3 7h18l-5-5 M21 17H3l5 5',sun:'M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0M12 1v2 M12 21v2 M1 12h2 M21 12h2 M4 4l1 1 M19 19l1 1 M4 20l1-1 M19 5l1-1'}
-const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
-const button=(action,label,css='',attrs='')=>'<button class="'+css+'" data-do="'+action+'" '+attrs+'>'+label+'</button>'
+'use strict'
+const panel = document.getElementById('panel')
+const message = document.getElementById('message')
+const names = {weather:'天気', date:'カレンダー', rain:'降雨予報', forecast:'天気＋降雨', empty:'空き'}
+const paths = {
+  "edit": "M3 17.25V21h3.75L17.81 9.94l-3.75 -3.75L3 17.25ZM20.71 7.04c0.39 -0.39 0.39 -1.02 0 -1.41l-2.34 -2.34c-0.39 -0.39 -1.02 -0.39 -1.41 0l-1.83 1.83l3.75 3.75l1.83 -1.83Z",
+  "swap": "M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3ZM21 9l-3.99 -4v3H10v2h7.01v3L21 9Z",
+  "sun": "M6.76 4.84l-1.8 -1.79l-1.41 1.41l1.79 1.79l1.42 -1.41ZM4 10.5L1 10.5v2h3v-2ZM13 0.55h-2L11 3.5h2L13 0.55ZM20.45 4.46l-1.41 -1.41l-1.79 1.79l1.41 1.41l1.79 -1.79ZM17.24 18.16l1.79 1.8l1.41 -1.41l-1.8 -1.79l-1.4 1.4ZM20 10.5v2h3v-2h-3ZM12 5.5c-3.31 0 -6 2.69 -6 6s2.69 6 6 6s6 -2.69 6 -6s-2.69 -6 -6 -6ZM11 22.45h2L13 19.5h-2v2.95ZM3.55 18.54l1.41 1.41l1.79 -1.8l-1.41 -1.41l-1.79 1.8Z",
+  "water": "M12 2c-5.33 4.55 -8 8.48 -8 11.8c0 4.98 3.8 8.2 8 8.2s8 -3.22 8 -8.2C20 10.48 17.33 6.55 12 2ZM7.83 14c0.37 0 0.67 0.26 0.74 0.62c0.41 2.22 2.28 2.98 3.64 2.87c0.43 -0.02 0.79 0.32 0.79 0.75c0 0.4 -0.32 0.73 -0.72 0.75c-2.13 0.13 -4.62 -1.09 -5.19 -4.12C7.01 14.42 7.37 14 7.83 14Z",
+  "music": "M12 3v10.55c-0.59 -0.34 -1.27 -0.55 -2 -0.55c-2.21 0 -4 1.79 -4 4s1.79 4 4 4s4 -1.79 4 -4V7h4V3h-6Z",
+  "movie": "M18 4l2 4h-3l-2 -4h-2l2 4h-3l-2 -4H8l2 4H7L5 4H4c-1.1 0 -1.99 0.9 -1.99 2L2 18c0 1.1 0.9 2 2 2h16c1.1 0 2 -0.9 2 -2V4h-4Z"
+}
+const icon = key => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[key] + '"/></svg>'
+const press = selected => 'aria-pressed="' + selected + '"'
+function button(action, label, attrs = '', style = '') {
+  return '<button data-do="' + action + '" class="' + style + '" ' + attrs + '>' + label + '</button>'
+}
 
-let saved,draft,side
-function init(){saved={wide:false,items:['weather','date'],single:'weather'};draft=null;render()}
-const month=['日','月','火','水','木','金','土','','',...Array.from({length:31},(_,i)=>i+1)].map(v=>'<span class="'+(v===13?'today':'')+'">'+v+'</span>').join('')
-function tile(k,i){
-  const wide=saved.wide
-  if(k==='empty')return button('add'+i,'＋ 追加','tile empty','aria-label="'+(wide?'横長':i?'右':'左')+'に追加"')
-  let html=''
-  if(k==='weather'){
-    html='<div class="now">'+icon('sun')+'<b>18°C</b>晴れ<span class="hint">湿度 52%</span></div>'
-    if(wide)html+='<div><div class="forecast">'+[19,18,16,14].map((t,j)=>'<div>'+(12+j*3)+'時<em>'+t+'°</em></div>').join('')+'</div><div class="source">Open-Meteo</div></div>'
-  }
-  if(k==='date')html='<div class="now">12月<b class="day">13</b><span class="accent">日曜日</span></div>'+(wide?'<div class="week">'+month+'</div>':'')
-  if(k==='rain')html='<div class="now"><span class="hint">降雨予報</span><b>20分</b>後に雨</div><div class="rain"><div class="hint">最大 3 mm/h</div><div class="bars">'+[0,0.5,1,2,3,1.5].map(v=>'<i style="height:'+v*30+'%"></i>').join('')+'</div><div class="ticks"><span>10分</span><span>60分後</span></div><div class="source">Web Services by Yahoo! JAPAN</div></div>'
-  return '<div class="tile">'+html+'</div>'
+const initial = {
+  wide:false, lowerWide:false, left:'weather', right:'date', single:'weather',
+  lowerLeft:'empty', lowerRight:'empty', lowerSingle:'empty'
 }
-function render(){
-  if(!draft){
-    panel.innerHTML='<div class="row"><div class="clock">10:08</div>'+button('edit',icon('edit'),'','aria-label="ウィジェットを編集"')+'</div><div class="pair grow '+(saved.wide?'wide':'')+'">'+(saved.wide?[saved.single]:saved.items).map(tile).join('')+'</div>'
-    return
-  }
-  const active=draft.wide?draft.single:draft.items[side]
-  const choice=k=>button('pick-'+k,k==='empty'?'外す':names[k],active===k?'chosen':'',active===k?'disabled':'')
-  const slot=i=>button('slot'+i,'<span>'+(i?'右':'左')+'</span>'+names[draft.items[i]],side===i?'selected':'','aria-pressed="'+(i===side)+'"')
-  const mode=(label,wide)=>button(wide?'wide':'pair',label,wide===draft.wide?'selected':'','aria-pressed="'+(wide===draft.wide)+'"')
-  const slots=draft.wide?'<div class="tile" style="min-height:88px">横長　'+names[active]+'</div>':'<div class="slots">'+slot(0)+button('swap',icon('swap'),'','aria-label="左右を入れ替え"')+slot(1)+'</div>'
-  panel.innerHTML='<h2>ウィジェット編集</h2><div class="pair">'+mode('2枠',false)+mode('横長',true)+'</div>'+slots+'<div>'+(draft.wide?'横長':side?'右':'左')+'枠に置くもの</div><div class="choices">'+Object.keys(names).map(choice).join('')+'</div><div class="pair space">'+button('close','取消')+button('save','完了','primary')+'</div>'
+const example = {...initial, left:'date', right:'weather', lowerWide:true, lowerSingle:'rain'}
+const opposite = {left:'right', right:'left', lowerLeft:'lowerRight', lowerRight:'lowerLeft'}
+const isLower = key => key.startsWith('lower')
+let state = 'idle'
+let saved = {...example}
+let draft = null
+let target = 'left'
+
+// サンプル日は2026年12月13日（日曜日）。横長で高さが小さいときは週表示にする。
+function calendar(wide) {
+  const date = '<div class="date"><span>12月</span><b>13</b><strong>日曜日</strong></div>'
+  if (!wide) return date
+  const week = state === 'music'
+  const days = week ? [13,14,15,16,17,18,19] : ['', '', ...Array.from({length:31}, (_, i) => i + 1)]
+  const cells = [...'日月火水木金土', ...days].map(day =>
+    '<span' + (day === 13 ? ' class="today"' : '') + '>' + day + '</span>').join('')
+  return date + '<div class="calendar" aria-label="' + (week ? '今週' : '12月') + '">' + cells + '</div>'
 }
-panel.addEventListener('click',event=>{
-  const el=event.target.closest('button')
-  if(!el||el.disabled)return
-  const op=el.dataset.do
-  if(op==='edit'||op.startsWith('add')){draft={...saved,items:saved.items.slice()};side=op==='add1'?1:0}
-  if(op==='slot0'||op==='slot1')side=Number(op.at(-1))
-  if(op==='wide'||op==='pair')draft.wide=op==='wide'
-  if(op==='swap')draft.items.reverse()
-  if(op.startsWith('pick-')){
-    const k=op.slice(5)
-    if(draft.wide)draft.single=k
-    else if(k!=='empty'&&draft.items[1-side]===k)draft.items.reverse()
-    else draft.items[side]=k
+
+const rain = [0, 0.5, 1.5, 3, 2, 1]
+const rainLabel = rain.map((v,i) => ((i+1)*10) + '分後 ' + v + ' mm/h').join('、')
+function forecast(combined, wide) {
+  const bars = rain.map((v,i) => {
+    const time = (i+1)*10
+    return '<div class="point"><span>' + v.toFixed(1) + '</span><i><span style="height:' +
+      (v / 3 * 100) + '%"></span></i><em>' + (wide ? '+' + time + '分' : time) + '</em></div>'
+  }).join('')
+  return (combined ? '<span class="sun" role="img" aria-label="今日の天気は晴れ">' + icon('sun') + '</span>' : '') +
+    '<div class="report"><b>20分後に雨</b><small>mm/h</small></div>' +
+    '<div class="chart" role="img" aria-label="' + rainLabel + '">' + bars + '</div>' +
+    '<small>' + (combined ? 'Open-Meteo　' : '') + 'Web Services by Yahoo! JAPAN</small>'
+}
+
+function tile(key, wide, showSource) {
+  const kind = saved[key]
+  if (kind === 'empty') return button('add-' + key, '＋ 追加', 'aria-label="' + slotName(key) + 'に追加"', 'tile')
+  let inside = ''
+  if (kind === 'date') inside = calendar(wide)
+  if (kind === 'weather') {
+    inside = '<b class="value" aria-label="晴れ 22度"><span class="sun">' + icon('sun') +
+      '</span>22℃</b><b class="value" aria-label="湿度 55パーセント"><span class="water">' +
+      icon('water') + '</span>55%</b>' + (showSource ? '<small>Open-Meteo</small>' : '')
   }
-  if(op==='save'){saved=draft;draft=null}
-  if(op==='close')draft=null
-  render()
+  if (kind === 'forecast' || kind === 'rain') inside = forecast(kind === 'forecast', wide)
+  const style = kind === 'date' ? 'calendarTile' : kind
+  return '<div class="tile ' + style + '" data-slot="' + key + '" data-kind="' + kind + '">' + inside + '</div>'
+}
+
+function player() {
+  const music = state === 'music'
+  return '<div class="media"><div class="line">' + icon(music ? 'music' : 'movie') +
+    (music ? '音楽を再生中' : '動画を一時停止中') + '</div><b>' + (music ? 'Evening Drive' : '海辺を走る') +
+    '</b><span>' + (music ? 'YLuncher Sessions' : '動画') + '</span>' +
+    '<progress aria-label="再生位置の例" value="' + (music ? 86 : 192) + '" max="' + (music ? 228 : 480) +
+    '"></progress><small>' + (music ? '1:26 / 3:48' : '3:12 / 8:00') + '</small></div>'
+}
+
+function preview() {
+  const rows = [saved.wide ? ['single'] : ['left', 'right']]
+  const lower = saved.lowerWide ? ['lowerSingle'] : ['lowerLeft', 'lowerRight']
+  if (state === 'idle' && !saved.wide && lower.some(k => saved[k] !== 'empty')) rows.push(lower)
+  const showSource = !rows.flat().some(k => saved[k] === 'forecast')
+  const tiles = rows.map(row => '<div class="pair' + (row.length === 1 ? ' wide' : '') + '">' +
+    row.map(key => tile(key, row.length === 1, showSource)).join('') + '</div>').join('')
+  return '<div class="clock"><b>16:43</b>' + button('edit', icon('edit'), 'aria-label="ウィジェット編集" title="ウィジェット編集"') +
+    '</div>' + (state !== 'idle' ? player() : '') + '<div class="stack">' + tiles + '</div>'
+}
+
+function slotName(key) {
+  const prefix = state === 'idle' ? '上段' : ''
+  return {left:prefix+'左', right:prefix+'右', lowerLeft:'下段左', lowerRight:'下段右',
+    single:'横長枠', lowerSingle:'下段'}[key]
+}
+
+function slot(key) {
+  const label = '<small>' + slotName(key) + (target === key ? '・選択中' : '') + '</small>' + names[draft[key]]
+  return button('slot-' + key, label, press(target === key), 'slot')
+}
+
+function pair(left) {
+  const label = isLower(left) ? '下段の左右を入れ替え' : '左右を入れ替え'
+  return '<div class="slots">' + slot(left) +
+    button('swap-' + left, icon('swap'), 'aria-label="' + label + '" title="' + label + '"') +
+    slot(opposite[left]) + '</div>'
+}
+
+function editor() {
+  const lower = state === 'idle' && !draft.wide
+  const modes = button('pair', '2枠', press(!draft.wide && !(lower && draft.lowerWide))) +
+    (state === 'idle' ? button('lowerWide', '下段横長', press(lower && draft.lowerWide)) : '') +
+    button('wide', '横長', press(draft.wide))
+  const top = draft.wide ? slot('single') : pair('left')
+  const bottom = lower ? (draft.lowerWide ? slot('lowerSingle') : pair('lowerLeft')) : ''
+  const hint = lower ? (target === 'lowerSingle' ? '下段は待機時のみ表示。外すと下段は非表示' :
+    '下段は待機時のみ表示。同じ段で重複すると入れ替え') : (draft.wide ? '横長枠' : slotName(target) + '枠') + 'に置くもの'
+  const choices = Object.keys(names).map(kind =>
+    button('pick-' + kind, kind === 'empty' ? '外す' : names[kind], press(draft[target] === kind))).join('')
+  return '<h2 tabindex="-1">ウィジェット編集</h2><div class="' + (state === 'idle' ? 'modes' : 'pair') +
+    '">' + modes + '</div>' + top + bottom + '<p class="helper">' + hint + '</p>' +
+    '<div class="choices">' + choices + '</div><div class="pair save">' +
+    button('cancel', '取消') + button('save', '完了') + '</div>'
+}
+
+function render(focus, notice) {
+  document.querySelectorAll('.switches button').forEach(b => {
+    b.setAttribute('aria-pressed', String(state === b.dataset.do))
+    b.disabled = Boolean(draft)
+  })
+  document.querySelectorAll('.actions button').forEach(b => { b.disabled = Boolean(draft) })
+  panel.classList.toggle('editing', Boolean(draft))
+  panel.innerHTML = draft ? editor() : preview()
+  message.textContent = notice || (draft ? slotName(target) + 'を編集中。完了で反映します。' :
+    state === 'idle' ? '下段も編集できます。' : '下段の設定は待機に戻ると表示されます。')
+  if (focus) {
+    const element = focus === 'title' ? panel.querySelector('h2') : panel.querySelector('[data-do="' + focus + '"]')
+    if (element) element.focus({preventScroll:true})
+  }
+}
+
+function swap(key) {
+  const other = opposite[key]
+  ;[draft[key], draft[other]] = [draft[other], draft[key]]
+}
+
+function act(action) {
+  const [op, key] = action.split('-')
+  if (!draft) {
+    if (op === 'initial' || op === 'example') {
+      saved = {...(op === 'initial' ? initial : example)}
+      state = 'idle'
+      return render(null, op === 'initial' ? '初期配置に戻しました。' : '下段横長の配置例を表示しています。')
+    }
+    if (['idle','music','video'].includes(op)) {
+      state = op
+      return render()
+    }
+    if (op !== 'edit' && op !== 'add') return
+    draft = {...saved}
+    target = key || (saved.wide ? 'single' : 'left')
+    return render('title')
+  }
+  if (op === 'save' || op === 'cancel') {
+    if (op === 'save') saved = {...draft}
+    draft = null
+    return render('edit', op === 'save' ? 'デモに配置を反映しました。' : '変更を取り消しました。')
+  }
+  if (op === 'slot') target = key
+  if (op === 'swap') swap(key)
+  if (op === 'wide') {
+    draft.wide = true
+    target = 'single'
+  }
+  if (op === 'lowerWide' && state === 'idle') {
+    draft.wide = false
+    draft.lowerWide = true
+    target = 'lowerSingle'
+  }
+  if (op === 'pair') {
+    draft.wide = false
+    if (state === 'idle') draft.lowerWide = false
+    if (target === 'single') target = 'left'
+    if (target === 'lowerSingle') target = 'lowerLeft'
+  }
+  if (op === 'pick') {
+    if (key !== 'empty' && opposite[target] && draft[opposite[target]] === key) swap(target)
+    else draft[target] = key
+  }
+  render(action)
+}
+
+document.addEventListener('click', e => {
+  const control = e.target.closest('button[data-do]')
+  if (control && !control.disabled) act(control.dataset.do)
 })
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){draft=null;render()}})
-document.querySelector('#resetDemo').onclick=init
-init()
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && draft) act('cancel')
+})
+render(null, '下段横長の配置例を表示しています。')
 </script>
+<!--
+Material Design Icons, Google / AndroidX Compose, Apache License 2.0.
+Converted the Edit, SwapHoriz, WbSunny, WaterDrop, MusicNote and Movie vector paths to SVG.
+
+                                 Apache License
+                           Version 2.0, January 2004
+                        http://www.apache.org/licenses/
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+   1. Definitions.
+
+      "License" shall mean the terms and conditions for use, reproduction,
+      and distribution as defined by Sections 1 through 9 of this document.
+
+      "Licensor" shall mean the copyright owner or entity authorized by
+      the copyright owner that is granting the License.
+
+      "Legal Entity" shall mean the union of the acting entity and all
+      other entities that control, are controlled by, or are under common
+      control with that entity. For the purposes of this definition,
+      "control" means (i) the power, direct or indirect, to cause the
+      direction or management of such entity, whether by contract or
+      otherwise, or (ii) ownership of fifty percent (50%) or more of the
+      outstanding shares, or (iii) beneficial ownership of such entity.
+
+      "You" (or "Your") shall mean an individual or Legal Entity
+      exercising permissions granted by this License.
+
+      "Source" form shall mean the preferred form for making modifications,
+      including but not limited to software source code, documentation
+      source, and configuration files.
+
+      "Object" form shall mean any form resulting from mechanical
+      transformation or translation of a Source form, including but
+      not limited to compiled object code, generated documentation,
+      and conversions to other media types.
+
+      "Work" shall mean the work of authorship, whether in Source or
+      Object form, made available under the License, as indicated by a
+      copyright notice that is included in or attached to the work
+      (an example is provided in the Appendix below).
+
+      "Derivative Works" shall mean any work, whether in Source or Object
+      form, that is based on (or derived from) the Work and for which the
+      editorial revisions, annotations, elaborations, or other modifications
+      represent, as a whole, an original work of authorship. For the purposes
+      of this License, Derivative Works shall not include works that remain
+      separable from, or merely link (or bind by name) to the interfaces of,
+      the Work and Derivative Works thereof.
+
+      "Contribution" shall mean any work of authorship, including
+      the original version of the Work and any modifications or additions
+      to that Work or Derivative Works thereof, that is intentionally
+      submitted to Licensor for inclusion in the Work by the copyright owner
+      or by an individual or Legal Entity authorized to submit on behalf of
+      the copyright owner. For the purposes of this definition, "submitted"
+      means any form of electronic, verbal, or written communication sent
+      to the Licensor or its representatives, including but not limited to
+      communication on electronic mailing lists, source code control systems,
+      and issue tracking systems that are managed by, or on behalf of, the
+      Licensor for the purpose of discussing and improving the Work, but
+      excluding communication that is conspicuously marked or otherwise
+      designated in writing by the copyright owner as "Not a Contribution."
+
+      "Contributor" shall mean Licensor and any individual or Legal Entity
+      on behalf of whom a Contribution has been received by Licensor and
+      subsequently incorporated within the Work.
+
+   2. Grant of Copyright License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      copyright license to reproduce, prepare Derivative Works of,
+      publicly display, publicly perform, sublicense, and distribute the
+      Work and such Derivative Works in Source or Object form.
+
+   3. Grant of Patent License. Subject to the terms and conditions of
+      this License, each Contributor hereby grants to You a perpetual,
+      worldwide, non-exclusive, no-charge, royalty-free, irrevocable
+      (except as stated in this section) patent license to make, have made,
+      use, offer to sell, sell, import, and otherwise transfer the Work,
+      where such license applies only to those patent claims licensable
+      by such Contributor that are necessarily infringed by their
+      Contribution(s) alone or by combination of their Contribution(s)
+      with the Work to which such Contribution(s) was submitted. If You
+      institute patent litigation against any entity (including a
+      cross-claim or counterclaim in a lawsuit) alleging that the Work
+      or a Contribution incorporated within the Work constitutes direct
+      or contributory patent infringement, then any patent licenses
+      granted to You under this License for that Work shall terminate
+      as of the date such litigation is filed.
+
+   4. Redistribution. You may reproduce and distribute copies of the
+      Work or Derivative Works thereof in any medium, with or without
+      modifications, and in Source or Object form, provided that You
+      meet the following conditions:
+
+      (a) You must give any other recipients of the Work or
+          Derivative Works a copy of this License; and
+
+      (b) You must cause any modified files to carry prominent notices
+          stating that You changed the files; and
+
+      (c) You must retain, in the Source form of any Derivative Works
+          that You distribute, all copyright, patent, trademark, and
+          attribution notices from the Source form of the Work,
+          excluding those notices that do not pertain to any part of
+          the Derivative Works; and
+
+      (d) If the Work includes a "NOTICE" text file as part of its
+          distribution, then any Derivative Works that You distribute must
+          include a readable copy of the attribution notices contained
+          within such NOTICE file, excluding those notices that do not
+          pertain to any part of the Derivative Works, in at least one
+          of the following places: within a NOTICE text file distributed
+          as part of the Derivative Works; within the Source form or
+          documentation, if provided along with the Derivative Works; or,
+          within a display generated by the Derivative Works, if and
+          wherever such third-party notices normally appear. The contents
+          of the NOTICE file are for informational purposes only and
+          do not modify the License. You may add Your own attribution
+          notices within Derivative Works that You distribute, alongside
+          or as an addendum to the NOTICE text from the Work, provided
+          that such additional attribution notices cannot be construed
+          as modifying the License.
+
+      You may add Your own copyright statement to Your modifications and
+      may provide additional or different license terms and conditions
+      for use, reproduction, or distribution of Your modifications, or
+      for any such Derivative Works as a whole, provided Your use,
+      reproduction, and distribution of the Work otherwise complies with
+      the conditions stated in this License.
+
+   5. Submission of Contributions. Unless You explicitly state otherwise,
+      any Contribution intentionally submitted for inclusion in the Work
+      by You to the Licensor shall be under the terms and conditions of
+      this License, without any additional terms or conditions.
+      Notwithstanding the above, nothing herein shall supersede or modify
+      the terms of any separate license agreement you may have executed
+      with Licensor regarding such Contributions.
+
+   6. Trademarks. This License does not grant permission to use the trade
+      names, trademarks, service marks, or product names of the Licensor,
+      except as required for reasonable and customary use in describing the
+      origin of the Work and reproducing the content of the NOTICE file.
+
+   7. Disclaimer of Warranty. Unless required by applicable law or
+      agreed to in writing, Licensor provides the Work (and each
+      Contributor provides its Contributions) on an "AS IS" BASIS,
+      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+      implied, including, without limitation, any warranties or conditions
+      of TITLE, NON-INFRINGEMENT, MERCHANTABILITY, or FITNESS FOR A
+      PARTICULAR PURPOSE. You are solely responsible for determining the
+      appropriateness of using or redistributing the Work and assume any
+      risks associated with Your exercise of permissions under this License.
+
+   8. Limitation of Liability. In no event and under no legal theory,
+      whether in tort (including negligence), contract, or otherwise,
+      unless required by applicable law (such as deliberate and grossly
+      negligent acts) or agreed to in writing, shall any Contributor be
+      liable to You for damages, including any direct, indirect, special,
+      incidental, or consequential damages of any character arising as a
+      result of this License or out of the use or inability to use the
+      Work (including but not limited to damages for loss of goodwill,
+      work stoppage, computer failure or malfunction, or any and all
+      other commercial damages or losses), even if such Contributor
+      has been advised of the possibility of such damages.
+
+   9. Accepting Warranty or Additional Liability. While redistributing
+      the Work or Derivative Works thereof, You may choose to offer,
+      and charge a fee for, acceptance of support, warranty, indemnity,
+      or other liability obligations and/or rights consistent with this
+      License. However, in accepting such obligations, You may act only
+      on Your own behalf and on Your sole responsibility, not on behalf
+      of any other Contributor, and only if You agree to indemnify,
+      defend, and hold each Contributor harmless for any liability
+      incurred by, or claims asserted against, such Contributor by reason
+      of your accepting any such warranty or additional liability.
+
+   END OF TERMS AND CONDITIONS
+
+   APPENDIX: How to apply the Apache License to your work.
+
+      To apply the Apache License to your work, attach the following
+      boilerplate notice, with the fields enclosed by brackets "[]"
+      replaced with your own identifying information. (Don't include
+      the brackets!)  The text should be enclosed in the appropriate
+      comment syntax for the file format. We also recommend that a
+      file or class name and description of purpose be included on the
+      same "printed page" as the copyright notice for easier
+      identification within third-party archives.
+
+   Copyright [yyyy] [name of copyright owner]
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+-->
+</body>
 </html>
