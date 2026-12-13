@@ -108,7 +108,8 @@ internal fun MusicBoard(
         val exiting = exitingGrid(state, layout)
         val now = if (exiting == null) state.now else null
         val music = now != null && !video
-        var expanded by remember(itemKey, music) { mutableStateOf(false) }
+        // 同じアプリの音楽が続く間だけ拡大を保ち、スクロールとプレイヤーは曲ごとに作り直す。
+        var expanded by remember(now?.pkg, music) { mutableStateOf(false) }
         BackHandler(enabled = expanded) { expanded = false }
         val time by rememberMinuteTime()
         BoxWithConstraints(frame) {

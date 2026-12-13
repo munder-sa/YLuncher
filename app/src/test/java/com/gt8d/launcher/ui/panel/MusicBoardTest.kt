@@ -29,6 +29,7 @@ import com.gt8d.launcher.media.BoardKind
 import com.gt8d.launcher.media.BoardPlaybackState
 import com.gt8d.launcher.media.NowPlaying
 import com.gt8d.launcher.media.lyrics.LyricLine
+import com.gt8d.launcher.media.lyrics.LyricsIdentity
 import com.gt8d.launcher.media.lyrics.LyricsState
 import com.gt8d.launcher.ui.home.LocalLyricsDetailSemantics
 import com.gt8d.launcher.ui.layout.ClockLayoutObserver
@@ -926,7 +927,64 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_seek").assertDoesNotExist()
     }
 
-    @Test fun expansionEndsOnRetapBackItemChangeAndVideo() {
+    private fun changeTrack(now: NowPlaying, lyrics: LyricsState = LyricsState.Off) = update {
+        itemKey = Any()
+        state = state.copy(now = now, lyrics = lyrics)
+    }
+
+    private fun checkNormalMusic() {
+        node("board_expand").assertContentDescriptionEquals("音楽を拡大")
+        node("board_weather").assertIsDisplayed()
+        node("board_date").assertIsDisplayed()
+        node("player_lyrics_toggle").assertDoesNotExist()
+        node("player_lyrics").assertDoesNotExist()
+    }
+
+    private fun checkExpandedMusic() {
+        node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+        node("board_weather").assertDoesNotExist()
+        node("board_date").assertDoesNotExist()
+    }
+
+    private fun checkExpandedArtwork() {
+        checkExpandedMusic()
+        node("board_art").assertIsDisplayed()
+        node("player_lyrics_toggle").assertIsOff()
+        node("player_lyrics").assertDoesNotExist()
+    }
+
+    private fun checkNextPreviousAndAutoAdvance(checkMode: () -> Unit) {
+        val first = requireNotNull(state.now)
+        val second = first.copy(title = "次の曲", metaTitle = "次の曲")
+        fun show(track: NowPlaying) {
+            changeTrack(track)
+            node("board_title").assertTextEquals(track.title)
+            checkMode()
+        }
+        checkMode()
+        touch("board_next").performClick()
+        show(second)
+        touch("board_prev").performClick()
+        show(first)
+        // 自動送りでは操作を挟まず、再生中の曲だけが変わる。
+        show(second)
+        assertEquals(listOf(MediaAction.Next, MediaAction.Prev), media)
+    }
+
+    @Test fun normalMusicKeepsWidgetsAcrossNextPreviousAndAutoAdvance() {
+        state = state.copy(lyricsEnabled = true)
+        board()
+        checkNextPreviousAndAutoAdvance { checkNormalMusic() }
+    }
+
+    @Test fun expandedArtworkStaysExpandedAcrossNextPreviousAndAutoAdvance() {
+        state = state.copy(now = song.copy(artwork = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)))
+        board()
+        touch("board_expand").performClick()
+        checkNextPreviousAndAutoAdvance { checkExpandedArtwork() }
+    }
+
+    @Test fun expansionSurvivesItemChangeAndEndsOnRetapBackAndVideo() {
         board()
         node("board_expand").performClick()
         node("board_weather").assertDoesNotExist()
@@ -941,13 +999,31 @@ class MusicBoardTest : BoardComposeTest() {
         update { state = state.copy(now = song.copy(playing = false)) }
         node("board_date").assertDoesNotExist()
         update { itemKey = Any() }
-        node("board_date").assertIsDisplayed()
-        node("board_expand").performClick()
+        checkExpandedMusic()
         update { video = true }
         node("board_video").assertIsDisplayed()
         node("board_date").assertIsDisplayed()
         update { video = false }
         node("board_date").assertIsDisplayed()
+    }
+
+    @Test fun switchingMusicAppsOrGoingIdleClearsExpansionEvenOnReturn() {
+        board()
+        touch("board_expand").performClick()
+        checkExpandedMusic()
+        changeTrack(song.copy(pkg = "other.music"))
+        checkNormalMusic()
+        changeTrack(song)
+        checkNormalMusic()
+
+        touch("board_expand").performClick()
+        checkExpandedMusic()
+        update { state = state.copy(now = null) }
+        node("board_music").assertDoesNotExist()
+        node("board_expand").assertDoesNotExist()
+        node("board_date").assertIsDisplayed()
+        update { state = state.copy(now = song) }
+        checkNormalMusic()
     }
 
     @Test fun seekUpdatesTimesWithoutMeasuringClockAndCommitsOnlyOnRelease() {
@@ -1041,6 +1117,84 @@ class MusicBoardTest : BoardComposeTest() {
         node("player_lyrics_toggle").assertIsOff()
         update { state = state.copy(now = song.copy(metaTitle = null)) }
         node("player_lyrics_toggle").assertDoesNotExist()
+    }
+
+    private fun checkExpandedLyrics(text: String) {
+        checkExpandedMusic()
+        node("player_lyrics_toggle").assertIsOn().assertContentDescriptionEquals("ジャケットを表示")
+        node("player_lyrics").assertIsDisplayed()
+        rule.onNode(hasAnyAncestor(hasTestTag("player_lyrics")) and hasText(text)).assertIsDisplayed()
+    }
+
+    @Test fun expandedLyricsShowLoadingDuringSameTitleTrackMatchAndRespectReturnToArtwork() {
+        val first = song.copy(lyricsIdentity = LyricsIdentity("123"),
+            artwork = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))
+        val second = first.copy(lyricsIdentity = LyricsIdentity("456"))
+        val firstLyrics = LyricsState.Plain("前の歌詞")
+        val secondLyrics = LyricsState.Plain("次の歌詞")
+        state = state.copy(now = first, lyrics = firstLyrics)
+        board()
+        touch("board_expand").performClick()
+        touch("player_lyrics_toggle").performClick()
+        checkExpandedLyrics("前の歌詞")
+
+        touch("board_next").performClick()
+        // 取得元が一致する前の Off と、照合後の Loading を別々に描画する。
+        changeTrack(second, LyricsState.Off)
+        checkExpandedLyrics("歌詞を探しています…")
+        rule.onNodeWithText("前の歌詞").assertDoesNotExist()
+        update { state = state.copy(lyrics = LyricsState.Loading) }
+        checkExpandedLyrics("歌詞を探しています…")
+        rule.onNodeWithText("前の歌詞").assertDoesNotExist()
+        update { state = state.copy(lyrics = secondLyrics) }
+        checkExpandedLyrics("次の歌詞")
+        rule.onNodeWithText("歌詞を探しています…").assertDoesNotExist()
+        rule.onNodeWithText("前の歌詞").assertDoesNotExist()
+
+        touch("board_prev").performClick()
+        changeTrack(first, firstLyrics)
+        checkExpandedLyrics("前の歌詞")
+        rule.onNodeWithText("次の歌詞").assertDoesNotExist()
+        // 自動送りでも歌詞を維持し、手動でジャケットに戻した後は次曲で再表示しない。
+        changeTrack(second, secondLyrics)
+        checkExpandedLyrics("次の歌詞")
+        touch("player_lyrics_toggle").performClick()
+        checkExpandedArtwork()
+        changeTrack(first)
+        checkExpandedArtwork()
+        assertEquals(listOf(MediaAction.Next, MediaAction.Prev), media)
+    }
+
+    @Test fun unavailableAndIneligibleTracksKeepLyricsEnabledForNextSong() {
+        val artwork = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+        val other = song.copy(title = "別の曲", metaTitle = "別の曲", artwork = artwork)
+        val lyrics = LyricsState.Plain("歌詞のある曲")
+        state = state.copy(lyricsEnabled = true, lyrics = lyrics)
+        board()
+        touch("board_expand").performClick()
+        checkExpandedLyrics("歌詞のある曲")
+        fun checkFallback() {
+            checkExpandedMusic()
+            node("board_art").assertIsDisplayed()
+            node("player_lyrics").assertDoesNotExist()
+            rule.onNodeWithText("歌詞のある曲").assertDoesNotExist()
+        }
+        for ((result, description) in listOf(
+            LyricsState.Missing to "歌詞なし。押すと歌詞表示をオフ",
+            LyricsState.Offline to "オフライン。押すと歌詞表示をオフ",
+            LyricsState.Failed to "取得できません。押すと歌詞表示をオフ",
+        )) {
+            changeTrack(other, result)
+            checkFallback()
+            node("player_lyrics_toggle").assertIsOn().assertContentDescriptionEquals(description)
+            changeTrack(song, lyrics)
+            checkExpandedLyrics("歌詞のある曲")
+        }
+        changeTrack(other.copy(metaTitle = null), LyricsState.Off)
+        checkFallback()
+        node("player_lyrics_toggle").assertDoesNotExist()
+        changeTrack(song, lyrics)
+        checkExpandedLyrics("歌詞のある曲")
     }
 
     @Test fun shortBoardScrollsToTilesWithoutShrinkingTheControls() {

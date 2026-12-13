@@ -380,7 +380,7 @@ class BoardPanelBindingTest : BoardComposeTest() {
         rule.runOnIdle { assertEquals(listOf("seek:120000", "seek:120000"), sent) }
     }
 
-    @Test fun bufferingCancelsDragButOnlyAnotherSongResetsExpansionOnRecovery() {
+    @Test fun bufferingCancelsDragAndKeepsExpansionOnSameOrDifferentSongRecovery() {
         prepare()
         val remote = startSong()
         val sent = Shadow.extract<TransportShadow>(remote.controls).actions
@@ -404,11 +404,12 @@ class BoardPanelBindingTest : BoardComposeTest() {
             remote.callbacks.single().onMetadataChanged(metadata("456"))
             remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_PLAYING))
         }
-        node("board_date").assertIsDisplayed()
-        node("board_expand").assertContentDescriptionEquals("音楽を拡大")
+        node("board_date").assertDoesNotExist()
+        node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+        node("board_seek").assertIsDisplayed()
     }
 
-    @Test fun expansionUsesItemButDragRequiresOriginalSendKey() {
+    @Test fun expansionSurvivesSameTitleItemChangeButGesturesRequireOriginalSendKey() {
         prepare()
         val remote = startSong()
         val sent = Shadow.extract<TransportShadow>(remote.controls).actions
@@ -439,12 +440,22 @@ class BoardPanelBindingTest : BoardComposeTest() {
         rule.runOnIdle { remote.callbacks.single().onPlaybackStateChanged(playback(PlaybackState.STATE_PLAYING)) }
         dragToEnd()
         rule.runOnIdle { remote.callbacks.single().onMetadataChanged(metadata("456")) }
-        node("board_date").assertIsDisplayed()
+        node("board_date").assertDoesNotExist()
+        node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+        node("board_art").assertDoesNotExist()
         node("board_seek").performTouchInput { up() }
         assertEquals(listOf("next", "pause", "play"), sent)
         dragToEnd()
         node("board_seek").performTouchInput { up() }
         assertEquals(listOf("next", "pause", "play", "seek:120000"), sent)
+
+        node("board_next").performTouchInput { down(center) }
+        rule.runOnIdle { remote.callbacks.single().onMetadataChanged(metadata("789")) }
+        node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+        node("board_next").performTouchInput { up() }
+        assertEquals(listOf("next", "pause", "play", "seek:120000"), sent)
+        node("board_next").performTouchInput { click(center) }
+        assertEquals(listOf("next", "pause", "play", "seek:120000", "next"), sent)
     }
 
     @Test fun unsupportedActionsHoldAndReRegistrationNeverUseAnotherKey() {

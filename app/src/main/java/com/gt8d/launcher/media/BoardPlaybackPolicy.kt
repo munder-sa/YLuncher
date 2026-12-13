@@ -107,6 +107,10 @@ internal fun resolveBoardPlayback(
         current.state == null || current.item.title.isNullOrBlank() -> BoardHold.Missing
         current.advertised || current.state == PlaybackState.STATE_BUFFERING ||
             current.state == PlaybackState.STATE_CONNECTING -> BoardHold.BufferingOrAd
+        (current.state == PlaybackState.STATE_SKIPPING_TO_NEXT ||
+            current.state == PlaybackState.STATE_SKIPPING_TO_PREVIOUS ||
+            current.state == PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM) &&
+            previous?.target?.kind() == BoardKind.Music && current.kind() == BoardKind.Music -> BoardHold.Missing
         current.snapshot.playing || current.snapshot.paused -> null
         else -> return null
     }

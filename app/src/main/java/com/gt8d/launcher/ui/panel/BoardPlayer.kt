@@ -53,8 +53,13 @@ internal fun BoardPlayer(
     homeApp: AppInfo? = null,
 ) {
     val canToggle = expanded && now.lyricsQuery != null
-    val showLyrics = canToggle && lyricsEnabled &&
-        (lyrics is LyricsState.Synced || lyrics is LyricsState.Plain || lyrics is LyricsState.Loading)
+    val paneLyrics = if (!canToggle || !lyricsEnabled) null else when (lyrics) {
+        // 曲替わりで取得元の照合を待つ間も、歌詞欄を開いたままにする。
+        LyricsState.Off -> LyricsState.Loading
+        LyricsState.Loading, is LyricsState.Synced, is LyricsState.Plain -> lyrics
+        LyricsState.Missing, LyricsState.Offline, LyricsState.Failed -> null
+    }
+    val showLyrics = paneLyrics != null
     val duration = now.durationMs?.takeIf { controls.seek && it > 0L }
     Box(
         Modifier.fillMaxWidth().clip(BoardShape).background(BoardTile)
@@ -110,11 +115,11 @@ internal fun BoardPlayer(
                         }
                     }
                 }
-                if (showLyrics) {
+                if (paneLyrics != null) {
                     // ホームでは曲名・歌手・経過時間の文字が大きくなる分を歌詞欄から引く。
                     val extra = if (homeApp != null) (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) else 0f
                     val reserved = if (duration != null) 360.dp + 96.dp * extra else 264.dp + 72.dp * extra
-                    LyricsPane(lyrics, now, Modifier.fillMaxWidth().height(maxOf(120.dp, height - reserved)))
+                    LyricsPane(paneLyrics, now, Modifier.fillMaxWidth().height(maxOf(120.dp, height - reserved)))
                 }
             }
             Column {
@@ -126,7 +131,7 @@ internal fun BoardPlayer(
                 BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
                 if (duration != null) {
                     // 同じ曲のままでも再登録などで表示時のキーを持つ送信先が変わる。
-                    // 拡大状態は親の itemKey で維持し、進行中のドラッグだけを破棄する。
+                    // 親が持つ拡大状態はそのままに、進行中のドラッグだけを破棄する。
                     key(duration, actions.onSeek) {
                         var active by remember { mutableStateOf(true) }
                         DisposableEffect(Unit) { onDispose { active = false } }

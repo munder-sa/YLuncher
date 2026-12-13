@@ -392,6 +392,88 @@ class BoardPlaybackTest {
         assertTrue(song.sent.isEmpty())
     }
 
+    @Test fun musicSkipsKeepDisplayUntilNewTrackPlaysAndCancelExpiry() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        for ((status, id) in listOf(
+            PlaybackState.STATE_SKIPPING_TO_NEXT to "456",
+            PlaybackState.STATE_SKIPPING_TO_PREVIOUS to "123",
+            PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM to "789",
+        )) {
+            val before = board.state.value
+            val old = before.key!!
+            val held = before.copy(key = null, actions = emptySet())
+            song.callback.onPlaybackStateChanged(playback(status))
+            assertEquals(held, board.state.value)
+            assertFalse(board.send(old, BoardAction.Seek, 100))
+            advanceTimeBy(400)
+            song.callback.onMetadataChanged(metadata(id))
+            assertEquals(held, board.state.value)
+            assertFalse(board.send(old, BoardAction.Next))
+
+            song.callback.onPlaybackStateChanged(playback())
+            val recovered = board.state.value
+            val fresh = recovered.key!!
+            assertEquals(BoardKind.Music, recovered.kind)
+            assertEquals(id, recovered.nowPlaying!!.lyricsRequest!!.identity.appleMusicId)
+            assertNotSame(before.displayItemKey!!, recovered.displayItemKey!!)
+            assertNotSame(old, fresh)
+            assertFalse(board.send(old, BoardAction.Seek, 100))
+            advanceTimeBy(101)
+            assertSame(fresh, board.state.value.key)
+            assertTrue(board.send(fresh, BoardAction.Seek, 200))
+        }
+        assertEquals(listOf("seek:200", "seek:200", "seek:200"), song.sent)
+    }
+
+    @Test fun repeatedMusicSkipNotificationsDoNotExtendThe500msDeadline() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        val before = board.state.value
+        val skipping = PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM
+        song.callback.onPlaybackStateChanged(playback(skipping))
+        advanceTimeBy(499)
+        song.callback.onPlaybackStateChanged(playback(skipping, position = 123))
+        assertEquals(before.copy(key = null, actions = emptySet()), board.state.value)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(BoardPlaybackState(), board.state.value)
+        assertFalse(board.send(before.key!!, BoardAction.Next))
+        assertTrue(song.sent.isEmpty())
+    }
+
+    @Test fun skipsRequirePriorMusicAndEndOnVideoStopOrError() = runTest {
+        val skipping = playback(PlaybackState.STATE_SKIPPING_TO_NEXT)
+        val song = add(apple, skipping)
+        MediaWatcher.start(app)
+        val board = MediaWatcher.boardPlayback(backgroundScope, apple)
+        assertEquals(BoardPlaybackState(), board.state.value)
+
+        song.callback.onMetadataChanged(metadata(type = 2))
+        song.callback.onPlaybackStateChanged(playback())
+        assertEquals(BoardKind.Video, board.state.value.kind)
+        song.callback.onPlaybackStateChanged(skipping)
+        assertEquals(BoardPlaybackState(), board.state.value)
+
+        song.callback.onMetadataChanged(metadata())
+        song.callback.onPlaybackStateChanged(playback())
+        song.callback.onPlaybackStateChanged(skipping)
+        assertEquals(BoardKind.Music, board.state.value.kind)
+        song.callback.onMetadataChanged(metadata(type = 2))
+        assertEquals(BoardPlaybackState(), board.state.value)
+
+        song.callback.onMetadataChanged(metadata())
+        for (status in listOf(PlaybackState.STATE_STOPPED, PlaybackState.STATE_ERROR)) {
+            song.callback.onPlaybackStateChanged(playback())
+            song.callback.onPlaybackStateChanged(skipping)
+            assertEquals(BoardKind.Music, board.state.value.kind)
+            song.callback.onPlaybackStateChanged(playback(status))
+            assertEquals(BoardPlaybackState(), board.state.value)
+        }
+    }
+
     @Test fun bufferingAndAdvertisementKeepLayoutButNeverAcceptGestures() = runTest {
         val song = add(apple)
         MediaWatcher.start(app)
