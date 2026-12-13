@@ -12,7 +12,7 @@
 ## 今の状態(2026-12-13 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **4.0.0（版118、2026-12-13）公開準備**。Task 369。ユーザーが4.0.0のPush・Releaseを依頼。実装はβ11と同じで、全5,422件成功。GT8D本体・中継とも配布用の正式版に更新し、設定・セット2・一時停止位置を維持。次はmainへの取り込み、タグ `v4.0.0-release` のPushとGitHub Releaseの公開・添付照合。
+- **正式版 v4.0.0（版118、2026-12-13）**。Task 369、`c90d904`。mainに取り込み、タグ `v4.0.0-release` とともにPushし、[最新のGitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.0-release) を公開済み。全5,422件成功。GT8Dの本体・中継は再ダウンロードした両APKと一致。設定を保持し、セット2で左にApple MusicのPVを一時停止、右にボードを復元。今回の公開依頼に残作業なし。新規導入とv3からの更新では「設定 → パネルとホーム → 新しいパネル」から有効にする。
 - **4.0.0-beta11（版117、2026-12-13）**。Task 366〜368、`feat/v4-panel-redesign` の `ffd5d01`。分割ボードの動画は通常音楽と同じ上段の再生カードと下段のウィジェットに統一。GT8Dで縦横とも12pxを実測。関連127件成功。両APKを更新し、セット2の左にApple MusicのPVを全画面で一時停止、右にボードを復元。設定変更なし。次はユーザーの使用感確認。正式化・公開は別途。
 - **4.0.0-beta10（版116、2026-12-13）**。Task 362〜365、`feat/v4-panel-redesign` の `4191bea`。同じ音楽アプリの曲替わりで通常・拡大ジャケット・歌詞の選択を維持。β9で再現した4件を含む関連165件成功。GT8Dは両APKともβ10。セット2の左はApple Music、右は拡大歌詞のまま1曲送り後に一時停止。設定変更なし。次は普段使いでの確認。正式化・公開は別途。
 - **4.0.0-beta9（版115、2026-12-13）**。Task 357〜361、`feat/v4-panel-redesign` の `59d8814`。分割ボードの「天気」を天気アイコン＋気温と水滴＋湿度の2行に統一。関連119件成功。GT8Dは両APKともβ9。セット2の上段カレンダーと天気、下段横長の降雨専用を維持。次はユーザーの見やすさ確認。正式化・公開は別途。
@@ -26,7 +26,7 @@
 - **4.0.0-beta1（版107、2026-12-13）**。ローカル `feat/v4-panel-redesign`（起点 main `1c36e64`）で[計画](superpowers/plans/2026-12-12-v4-panel-redesign.md)①〜③をユーザーが一括承認。実装 `a08577a` までの全5,146件成功。本体・中継ともGT8Dへ導入し新ボードをオンにした。最後はセット5、右パネル6対4。再生中の実測とユーザーの見た目・操作感の確認が残る。main・リモート・公開版の変更なし。
 - **動画・音楽判定の[実機調査](reviews/2026-12-12-panel-playback.md)（2026-12-12）**。Apple Music の通常曲と PV は独自キーで 1 と 2、Netflix と U-NEXT は本編の再生セッションあり、TVer は本編でも該当セッションなし。分割時は操作先を照合し、古いボタンを出さない。
 - **パネルのデザイン検討（2026-12-12）**。純正ナビ前提の6対4の横長デモ（`docs/design/yluncher-split-board.html`）が基準。音量は左の YouTube 側に集約し、右は時計とウィジェットを拡大。右パネル単体（`docs/design/yluncher-music-board.html`）は旧案として保持。デモはローカルの未追跡ファイル。
-- **正式版 v3.1.3（版106、2026-12-12）**。Task 317、`569de91`。GT8D に導入し、設定とセット7の保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.3-release) を最新の正式版として公開済み。今回の依頼に残作業なし。
+- **前の正式版 v3.1.3（版106、2026-12-12）**。Task 317、`569de91`。GT8D に導入し、設定とセット7の保持を確認。main とタグを push し、[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v3.1.3-release) を公開。
 - Task 310〜316 で[リファクタリング候補](superpowers/plans/2026-12-12-refactoring-candidates.md)の A・B 全9件と中継の再起動制限修正を実施。統合 `0023bea` で全5,028件成功。3.1.3-beta1 の使用感についてユーザーから「特に問題なさそうです」と報告あり。C1・C2 は次段階。
 - 前の正式版は v3.1.2（版104、2026-12-12）。Task 309、`d5795d8`、タグ `v3.1.2-release`。
 - **高速化・安定化の当初9項目を実装済み**。Task 299〜300 で優先度 A、Task 302〜305 で B、Task 306〜307 で C。Task 301 は再生中の PiP、Task 308 は未確定時の通知を追加修正。[計画](superpowers/plans/2026-12-12-speed-stability.md)と[実測・場面試験](performance/2026-12-12-speed-stability.md)を参照。
@@ -63,6 +63,12 @@
 - 再インストール後は通知アクセスを確かめる。ユーザー補助の既存サービス(carsyso と YLuncher)を失わないよう、変更前の状態を見る。
 
 # 記録(新しい順)
+
+## Task 369　v4.0.0の公開・配布物の照合（2026-12-13）
+
+- `git merge --ff-only feat/v4-panel-redesign` でmainに取り込み、`git push --atomic origin refs/heads/main refs/tags/v4.0.0-release` 成功。`git ls-remote` で公開時のmainとタグがともに `c90d904` を指すことを確認。以後の公開記録は文書だけの追加コミットで、タグは固定。
+- Windows版 `gh.exe release create v4.0.0-release --verify-tag --draft` で下書きを作成。本文と添付3点を照合後、`gh.exe release edit v4.0.0-release --draft=false --latest` で16:15 JSTに正式公開。`gh.exe release view` と `gh.exe api repos/munder-sa/YLuncher/releases/latest` により公開版のタグ・本文・SHA-256を確認。Release ID 480177248。下書き・プレリリースともfalse。
+- `gh.exe release download v4.0.0-release` で `build/verification/v4.0.0-public/` に再取得。`sha256sum -c SHA256SUMS.txt`、`apksigner verify --print-certs`、配布元との `cmp` がすべて成功。両APKのハッシュはGT8D上のものと一致。Task 369の一時worktreeは照合とログ保存後に削除済み。全テストの内訳、GT8Dの状態、未検証の場面は次節に記録。
 
 ## Task 369　4.0.0 正式版の検証とGT8Dへの導入（2026-12-13）
 
