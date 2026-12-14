@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.config.BoardTab
@@ -62,8 +64,18 @@ class BoardPanelContentTest : BoardComposeTest() {
         val buttonWidth = tabs.width / 3f
         fun checkTab(name: String, label: String) {
             val tag = "board_tab_$name"
-            node(tag).assertIsDisplayed().assertTextEquals(label).assertHeightIsAtLeast(72.dp)
+            node(tag).assertIsDisplayed().assertContentDescriptionEquals(label).assertHeightIsAtLeast(72.dp)
                 .assertWidthIsAtLeast(72.dp).assertIsSelected()
+            val insideTabs = hasAnyAncestor(hasTestTag("board_tabs"))
+            rule.onAllNodes(insideTabs and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+                useUnmergedTree = true).assertCountEquals(0)
+            for ((key, title) in listOf("board" to "ボード", "apps" to "アプリ", "sets" to "セット")) {
+                val button = node("board_tab_$key").assertIsDisplayed()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(title)))
+                    .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused))
+                if (key != name) button.assertIsNotSelected()
+            }
             assertEquals(buttonWidth, bounds(tag).width, 1f)
             assertEquals(dock, bounds("dock"))
             assertEquals(tabs, bounds("board_tabs"))

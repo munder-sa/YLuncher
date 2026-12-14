@@ -38,6 +38,7 @@ internal val PanelSetFallbackBackground = SemanticsPropertyKey<Color>("PanelSetF
 fun PanelSetCards(
     sets: List<ScreenSet>, appInfo: (String) -> AppInfo, currentIndex: Int,
     onOpen: (Int) -> Unit, onAdd: () -> Unit, modifier: Modifier = Modifier,
+    selectedBackground: Color = Palette.Background1,
     beforeCards: @Composable () -> Unit = {},
 ) {
     val shape = RoundedCornerShape(22.dp)
@@ -48,7 +49,8 @@ fun PanelSetCards(
         beforeCards()
         sets.forEachIndexed { index, set ->
             val highlight = currentIndex == index + 1
-            Row(Modifier.fillMaxWidth().height(cardHeight).clip(shape).background(Palette.Background1)
+            Row(Modifier.fillMaxWidth().height(cardHeight).clip(shape)
+                .background(if (highlight) selectedBackground else Palette.Background1)
                 .then(if (highlight) Modifier.border(3.dp, Color.White, shape) else Modifier)
                 .clickable { onOpen(index + 1) }.semantics { selected = highlight }
                 .testTag("panel_set_${set.id}").padding(horizontal = 14.dp),

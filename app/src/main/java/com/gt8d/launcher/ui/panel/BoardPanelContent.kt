@@ -5,11 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Window
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
@@ -19,22 +14,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.split.PanelPlacement
-import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.theme.Dims
 
 private val PanelGap = 7.dp
+internal val BoardSelectionBackground = Color(0xFF353535)
 internal val LocalEditLowerSlot = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 @Composable
@@ -114,6 +108,7 @@ internal fun BoardPanelContent(
                             BoardTab.Sets -> PanelSetCards(
                                 state.sets, state.setAppInfo, state.currentSetIndex,
                                 actions.onOpenSet, actions.onNewSet, Modifier.fillMaxSize(),
+                                selectedBackground = BoardSelectionBackground,
                             )
                         }
                     }
@@ -134,30 +129,27 @@ private fun BoardTabs(tab: BoardTab, onSelect: (BoardTab) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().testTag("board_tabs")) {
         for (entry in BoardTab.entries) {
             val selected = tab == entry
-            val color = if (selected) Color.White else Color(0xFFBFBEC9)
-            val (icon, label) = when (entry) {
-                BoardTab.Board -> Icons.Default.Window to "ボード"
-                BoardTab.Apps -> Icons.Default.GridView to "アプリ"
-                BoardTab.Sets -> Icons.Default.Tune to "セット"
+            // 両端の図柄と背景だけを内側に寄せ、押せる範囲は全幅の3等分を保つ。
+            val inset = when (entry) {
+                BoardTab.Board -> 6.5.dp
+                BoardTab.Apps -> 0.dp
+                BoardTab.Sets -> (-6.5).dp
             }
             Box(
-                Modifier.weight(1f).heightIn(min = Dims.MinTouch).clip(BoardShape)
+                Modifier.weight(1f).height(Dims.MinTouch)
                     .selectable(selected, role = Role.Tab) { if (!selected) onSelect(entry) }
-                    .testTag("board_tab_${entry.name.lowercase()}"),
+                    .semantics { contentDescription = entry.label }
+                    .testTag("board_tab_${entry.name.lowercase()}")
+                    .padding(start = 10.5.dp + inset, end = 10.5.dp - inset),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    Modifier.padding(vertical = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(PanelGap),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.fillMaxWidth().height(56.dp)
+                        .then(if (selected) Modifier.background(BoardSelectionBackground, RoundedCornerShape(50))
+                            else Modifier),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(icon, null, Modifier.size(24.dp), tint = color)
-                    OneLineText(label, color = color, fontSize = 18.sp,
-                        fontWeight = if (selected) FontWeight.Bold else null)
-                }
-                if (selected) {
-                    Spacer(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
-                        .width(90.dp).height(4.dp).background(Color(0xFFFF846B), RoundedCornerShape(50)))
+                    BoardTabIcon(entry, tint = if (selected) Color.White else Color(0xFFD6D5DD))
                 }
             }
         }

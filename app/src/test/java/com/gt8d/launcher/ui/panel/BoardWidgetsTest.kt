@@ -1,5 +1,8 @@
 package com.gt8d.launcher.ui.panel
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,7 +13,9 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.config.BoardLayout
@@ -86,13 +91,60 @@ class BoardWidgetsTest : BoardComposeTest() {
         rule.onNodeWithText("2月").assertIsDisplayed()
         rule.onNodeWithText("29").assertIsDisplayed()
         val weekday = rule.onNodeWithText("木曜日").assertIsDisplayed()
-        assertEquals(Color(0xFFFF846B), weekday.textLayout().layoutInput.style.color)
+        assertEquals(Color.White, weekday.textLayout().layoutInput.style.color)
         rule.runOnIdle { time = time.plusMinutes(1) }
         node("clock").assertTextEquals("00:00")
         rule.onNodeWithText("3月").assertIsDisplayed()
         rule.onNodeWithText("1").assertIsDisplayed()
         rule.onNodeWithText("金曜日").assertIsDisplayed()
         rule.onNodeWithText("木曜日").assertDoesNotExist()
+    }
+
+    @Test fun weekAndMonthMarkTodayOnWhiteAndDistinguishSundaysByWeight() {
+        var height by mutableStateOf(166.dp)
+        var today by mutableStateOf(date)
+        lateinit var view: View
+        host {
+            view = LocalView.current
+            Column(Modifier.width(405.dp)) {
+                BoardWidgets(today, WeatherState(), idle = true, height = height,
+                    layout = BoardLayout(wide = true, single = BoardWidget.Calendar))
+            }
+        }
+        fun checkToday() {
+            val cell = node("board_day_$today").assertIsDisplayed().assertIsSelected()
+            val style = cell.textLayout().layoutInput.style
+            assertEquals(Color(0xFF09090E), style.color)
+            assertEquals(FontWeight.Bold, style.fontWeight)
+            // 数字と丸い端を避け、セル左側の中央で白地を確かめる。
+            val rect = cell.fetchSemanticsNode().boundsInRoot
+            rule.runOnIdle {
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                try {
+                    view.draw(Canvas(bitmap))
+                    assertEquals(android.graphics.Color.WHITE,
+                        bitmap.getPixel((rect.left + rect.width / 8).toInt(), rect.center.y.toInt()))
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+        val sunday = LocalDate.of(2024, 2, 25)
+        for ((grid, size) in listOf("board_week" to 166.dp, "board_month" to 272.dp)) {
+            update { height = size; today = date }
+            node(grid).assertIsDisplayed()
+            checkToday()
+            val header = rule.onNodeWithText("日").textLayout().layoutInput.style
+            assertEquals(Color.White, header.color)
+            assertEquals(FontWeight.Bold, header.fontWeight)
+            val otherSunday = node("board_day_$sunday").assertIsNotSelected().textLayout().layoutInput.style
+            assertEquals(Color.White, otherSunday.color)
+            assertEquals(FontWeight.Bold, otherSunday.fontWeight)
+            assertEquals(FontWeight.Normal, node("board_day_2024-02-26").textLayout().layoutInput.style.fontWeight)
+            update { today = sunday }
+            checkToday()
+            node("board_day_$date").assertIsNotSelected()
+        }
     }
 
     @Test fun unknownAndPartialReadingsKeepBothTilesVisible() {

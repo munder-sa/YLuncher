@@ -1,0 +1,12 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelContent.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelSetCards.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardCalendar.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardEditor.kt
+write app/src/main/java/com/gt8d/launcher/settings/ListsScreen.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardPanelContentTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardWidgetsTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/DailyScreensTest.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardTabIcon.kt
+create app/src/main/res/drawable/ic_board_apps.xml
+create app/src/main/res/drawable/ic_board_layers.xml
+create app/src/main/assets/third_party/ionicons-LICENSE.txt

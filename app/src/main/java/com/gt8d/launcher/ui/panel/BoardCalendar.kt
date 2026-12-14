@@ -24,7 +24,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val WeekdayFormat = DateTimeFormatter.ofPattern("EEEE", Locale.JAPAN)
-private val WeekdayColor = Color(0xFFFF846B)
 
 // BoardTileSize の idle は動画・音楽ともに false。音楽枠の日付サイズは維持する。
 internal val LocalVideoBoard = staticCompositionLocalOf { false }
@@ -46,7 +45,7 @@ internal fun BoardCalendar(date: LocalDate, tile: BoardTileSize, modifier: Modif
                 tile.idle || LocalVideoBoard.current -> 52
                 else -> 56
             })
-            Text(date.format(WeekdayFormat), Modifier.fillMaxWidth(), color = WeekdayColor, fontSize = caption,
+            Text(date.format(WeekdayFormat), Modifier.fillMaxWidth(), color = Color.White, fontSize = caption,
                 lineHeight = caption, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
         if (tile.wide) CalendarGrid(date, tile.room, tile.width, Modifier.weight(.68f))
@@ -74,7 +73,8 @@ private fun CalendarGrid(date: LocalDate, room: Dp, width: Dp, modifier: Modifie
     ) {
         Row {
             "日月火水木金土".forEachIndexed { index, label ->
-                Text(label.toString(), Modifier.weight(1f), color = if (index == 0) WeekdayColor else BoardCaption,
+                Text(label.toString(), Modifier.weight(1f), color = Color.White,
+                    fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
                     fontSize = size, lineHeight = size, textAlign = TextAlign.Center)
             }
         }
@@ -93,14 +93,13 @@ private fun CalendarGrid(date: LocalDate, room: Dp, width: Dp, modifier: Modifie
                         }
                         Text(
                             day.dayOfMonth.toString(),
-                            if (today) cell.background(WeekdayColor, RoundedCornerShape(50)) else cell,
+                            if (today) cell.background(Color.White, RoundedCornerShape(50)) else cell,
                             color = when {
                                 today -> BoardBackground
                                 day.month != date.month -> BoardCaption
-                                column == 0 -> WeekdayColor
                                 else -> Color.White
                             },
-                            fontWeight = if (today) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (today || column == 0) FontWeight.Bold else FontWeight.Normal,
                             fontSize = size, lineHeight = size * 1.2f, textAlign = TextAlign.Center,
                         )
                     }

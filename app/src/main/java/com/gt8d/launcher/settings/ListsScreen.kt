@@ -9,18 +9,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.apps.HiddenApps
 import com.gt8d.launcher.apps.FrequentApp
 import com.gt8d.launcher.apps.dockAppsFor
+import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.DockMode
-import com.gt8d.launcher.ui.panel.AppInfo
 import com.gt8d.launcher.config.LauncherConfig
 import com.gt8d.launcher.config.MAX_DOCK_APPS
 import com.gt8d.launcher.config.MAX_PANEL_APPS
+import com.gt8d.launcher.ui.panel.AppInfo
+import com.gt8d.launcher.ui.panel.BoardTabIcon
+import com.gt8d.launcher.ui.panel.label
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.Palette
 
@@ -93,6 +98,7 @@ fun ListsScreen(
             }
             Switch(config.boardEnabled, onCheckedChange = null)
         }
+        if (config.boardEnabled) BoardTabLegend()
     }
     val autoDock = config.dockMode == DockMode.Auto
     val dock = if (autoDock) dockAppsFor(config.dockMode, config.dockApps, frequent, catalog.installed(), excluded)
@@ -150,4 +156,22 @@ fun ListsScreen(
     Text("停止中に表示するアプリ", Modifier.padding(vertical = 8.dp), color = Palette.Muted, fontSize = Dims.BodyText)
     OneLineText(catalog.label(config.idleApp), Modifier.testTag("lists_idle_row_${config.idleApp}"), fontSize = Dims.BodyText)
     SettingsButton("変更", "lists_idle_change", Modifier.fillMaxWidth(), enabled = catalog.editable) { picking = "idle" }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BoardTabLegend() {
+    FlowRow(
+        Modifier.fillMaxWidth().background(Palette.Panel).testTag("lists_board_legend")
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (tab in BoardTab.entries) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BoardTabIcon(tab, Color.White, Modifier.testTag("lists_board_icon_${tab.name.lowercase()}"), compact = true)
+                Text(tab.label, Modifier.width(IntrinsicSize.Max), color = Color.White, fontSize = 16.sp)
+            }
+        }
+    }
 }

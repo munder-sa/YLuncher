@@ -7,12 +7,16 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -24,6 +28,7 @@ import com.gt8d.launcher.apps.FrequentApp
 import com.gt8d.launcher.apps.OwnPackages
 import com.gt8d.launcher.config.*
 import com.gt8d.launcher.ui.apps.AppListEntry
+import com.gt8d.launcher.ui.layout.textLayout
 import com.gt8d.launcher.ui.theme.Dims
 import com.gt8d.launcher.ui.theme.LauncherTheme
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +40,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.TextLayoutMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w516dp-h1000dp")
@@ -235,6 +242,56 @@ class DailyScreensTest {
         toggle.performScrollTo().assertIsOn().performClick().assertIsOff()
         assertEquals(edited, config)
         assertEquals(3, writes)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
+    fun lists_boardLegendOnlyWhenEnabledFitsNarrowWidthAndLargeText() {
+        var narrow by mutableStateOf(false)
+        rule.setContent {
+            val density = Density(LocalDensity.current.density, if (narrow) 1.3f else 1f)
+            CompositionLocalProvider(LocalDensity provides density) {
+                LauncherTheme {
+                    Column(Modifier.width(if (narrow) 289.dp else 516.dp).verticalScroll(rememberScrollState())) {
+                        ListsScreen(config, update, { it }, { listOf("a") })
+                    }
+                }
+            }
+        }
+        val legend = rule.onNodeWithTag("lists_board_legend")
+        legend.assertDoesNotExist()
+        click("lists_board_enabled")
+        for (compact in listOf(false, true)) {
+            rule.runOnIdle { narrow = compact }
+            val frame = legend.performScrollTo().assertIsDisplayed().assertHasNoClickAction()
+                .getUnclippedBoundsInRoot()
+            val inside = hasAnyAncestor(hasTestTag("lists_board_legend"))
+            rule.onAllNodes(inside and hasClickAction(), useUnmergedTree = true).assertCountEquals(0)
+            for ((key, name) in listOf("board" to "ボード", "apps" to "アプリ", "sets" to "セット")) {
+                val icon = rule.onNode(inside and hasTestTag("lists_board_icon_$key"))
+                    .assertIsDisplayed().getUnclippedBoundsInRoot()
+                val label = rule.onNode(inside and hasText(name)).assertIsDisplayed()
+                val layout = label.textLayout()
+                assertFalse(
+                    "$name compact=$compact size=${layout.size} lines=${layout.lineCount} " +
+                        "paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height} " +
+                        "constraints=${layout.layoutInput.constraints} legend=$frame",
+                    layout.hasVisualOverflow,
+                )
+                val text = label.getUnclippedBoundsInRoot()
+                assertTrue(name, icon.right <= text.left && icon.top < text.bottom && text.top < icon.bottom)
+                for (item in listOf(icon, text)) {
+                    assertTrue(name, item.left >= frame.left && item.right <= frame.right)
+                    assertTrue(name, item.top >= frame.top && item.bottom <= frame.bottom)
+                }
+            }
+        }
+        click("lists_panel_add")
+        legend.assertDoesNotExist()
+        click("lists_panel_pick_back")
+        legend.assertExists()
+        click("lists_board_enabled")
+        legend.assertDoesNotExist()
+        assertEquals(2, writes)
     }
 
     @Test fun lists_dockSegmentsSaveAndManualReordersRemoves() {

@@ -80,7 +80,7 @@ internal fun rememberBoardDraft(index: Int, setId: String?): MutableState<BoardD
     return rememberSaveable(index, setId, stateSaver = saver) { mutableStateOf<BoardDraft?>(null) }
 }
 
-private val EditorAccent = Color(0xFFFF846B)
+private val EditorError = Color(0xFFFF846B)
 private val EditorCaption = Color(0xFFC4C3CD)
 
 private val BoardWidget.title: String get() = when (this) {
@@ -250,7 +250,7 @@ internal fun BoardEditor(
             }
             if (failed) {
                 // エラーが折り返しても操作行の高さを保ち、末尾のメッセージを表示する。
-                Text("配置を保存できませんでした", color = EditorAccent,
+                Text("配置を保存できませんでした", color = EditorError,
                     fontSize = Dims.BodyText, textAlign = TextAlign.Center)
                 LaunchedEffect(scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
             }
@@ -318,8 +318,8 @@ private fun RowScope.EditorButton(
     onClick: () -> Unit,
 ) {
     val background = when {
-        primary -> EditorAccent
-        selected == true -> Color(0xFF352523)
+        primary -> Color.White
+        selected == true -> BoardSelectionBackground
         else -> BoardTile
     }
     val action = if (selected == null) Modifier.clickable(enabled, role = Role.Button, onClick = onClick)
@@ -327,7 +327,7 @@ private fun RowScope.EditorButton(
     Column(
         Modifier.weight(weight).fillMaxHeight()
             .clip(BoardShape).background(background)
-            .then(if (selected == true) Modifier.border(3.dp, EditorAccent, BoardShape) else Modifier)
+            .then(if (selected == true) Modifier.border(3.dp, Color.White, BoardShape) else Modifier)
             .then(action).then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .padding(horizontal = BoardGap, vertical = if (slot == null) BoardGap else 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -335,7 +335,7 @@ private fun RowScope.EditorButton(
     ) {
         if (slot != null) {
             Text(if (selected == true) "$slot・選択中" else slot,
-                color = if (selected == true) EditorAccent else EditorCaption,
+                color = if (selected == true) Color.White else EditorCaption,
                 fontSize = 16.sp, textAlign = TextAlign.Center)
         }
         Text(label, color = if (primary) Color.Black else Color.White,
