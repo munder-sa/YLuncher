@@ -101,6 +101,33 @@ class HomeBoardLayoutTest : BoardComposeTest() {
         assertEquals(board, node(tag).assertIsDisplayed().getUnclippedBoundsInRoot())
     }
 
+    @Test fun homeStaysFullHeightThroughoutTrackArtworkAndLyricsChanges() {
+        board()
+        val play = bounds("board_play")
+        val seek = bounds("board_seek")
+        rule.mainClock.autoAdvance = false
+        try {
+            update {
+                itemKey = Any()
+                state = state.copy(now = song.copy(title = "次の曲", metaTitle = "次の曲",
+                    artwork = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)),
+                    lyrics = LyricsState.Plain("歌詞"))
+            }
+            for (time in listOf(16L, 64L, 96L)) {
+                rule.mainClock.advanceTimeBy(time)
+                fillsBoard("board_music")
+                fillsBoard("board_art")
+                assertEquals(play, bounds("board_play"))
+                assertEquals(seek, bounds("board_seek"))
+                node("board_expand").assertDoesNotExist()
+                if (time == 16L) node("player_lyrics_toggle").performClick()
+            }
+            node("player_lyrics").assertIsDisplayed()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun homeMusicAcceptsBothEndsOfTheWideButtonWithoutMovingOtherControls() {
         board(width = 430)
         playerOnly()

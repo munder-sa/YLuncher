@@ -14,17 +14,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gt8d.launcher.config.Defaults
@@ -39,6 +42,28 @@ import com.gt8d.launcher.ui.panel.MediaAction.*
 import com.gt8d.launcher.ui.theme.Dims
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
+
+// 伸縮中もヘッダーと操作列は実測高を確保し、余白と歌詞欄だけを伸縮させる。
+private fun Modifier.playerHeight(height: Dp, resize: BoardResize?): Modifier {
+    if (resize == null) return heightIn(min = height)
+    return layout { measurable, constraints ->
+        val min = constraints.constrainHeight(resize.height.roundToPx())
+        val content = measurable.measure(constraints.copy(minHeight = min))
+        layout(content.width, content.height) { content.placeRelative(0, 0) }
+    }
+}
+
+private fun Modifier.lyricsHeight(target: Dp, resize: BoardResize?, plain: Boolean): Modifier {
+    if (resize == null) return height(target)
+    // 同期歌詞は高さが変わると表示行を計算し直す。最終寸法のまま中央の現在行から見せる。
+    return clipToBounds().layout { measurable, constraints ->
+        val content = measurable.measure(constraints)
+        val visible = (content.height * resize.progress.value).roundToInt()
+        layout(content.width, visible) {
+            content.placeRelative(0, if (plain) 0 else (visible - content.height) / 2)
+        }
+    }.height(target)
+}
 
 @Composable
 internal fun BoardPlayer(
@@ -56,6 +81,8 @@ internal fun BoardPlayer(
     lyricsDeferred: Boolean = false,
     onEdit: () -> Unit = {},
     homeApp: AppInfo? = null,
+    resize: BoardResize? = null,
+    artwork: BoardArtwork? = null,
 ) {
     val homeVideo = video && homeApp != null
     val splitVideo = video && homeApp == null
@@ -73,9 +100,11 @@ internal fun BoardPlayer(
             .testTag(if (video) "board_video" else "board_music"),
     ) {
         if (!video) {
-            now.artwork?.takeUnless { it.isRecycled }?.let { bitmap ->
-                Image(remember(bitmap) { bitmap.asImageBitmap() }, null,
-                    Modifier.matchParentSize().testTag("board_art"), contentScale = ContentScale.Crop)
+            if (artwork != null) {
+                val fade = artwork.alpha
+                val layer = if (fade == null) Modifier else Modifier.graphicsLayer { alpha = fade.value }
+                Image(artwork.image, null, Modifier.matchParentSize().then(layer).testTag("board_art"),
+                    contentScale = ContentScale.Crop)
             }
             val shade = remember(showLyrics, expanded) {
                 // 通常表示の曲名は高さの約1/3から始まる。白いジャケットでも文字の下を暗くする。
@@ -91,7 +120,7 @@ internal fun BoardPlayer(
             Spacer(Modifier.matchParentSize().background(shade))
         }
         Column(
-            Modifier.fillMaxWidth().heightIn(min = height)
+            Modifier.fillMaxWidth().playerHeight(height, resize)
                 .padding(horizontal = 16.dp, vertical = if (homeVideo) 4.dp else 8.dp),
             verticalArrangement = if (homeVideo) Arrangement.Center else Arrangement.SpaceBetween,
         ) {
@@ -115,6 +144,9 @@ internal fun BoardPlayer(
                             else -> "取得できません。押すと歌詞表示をオフ"
                         }
                         LyricsToggle(lyricsEnabled, !lyricsEnabled || showLyrics, description, actions.onToggleLyrics)
+                    } else if (expanded && homeApp == null) {
+                        // 歌詞のない曲でも編集ボタンの幅を空け、時計の文字サイズを固定する。
+                        Spacer(Modifier.width(Dims.MinTouch))
                     }
                     if (video) {
                         Spacer(Modifier.width(Dims.MinTouch))
@@ -129,7 +161,9 @@ internal fun BoardPlayer(
                     // ホームでは曲名・歌手・経過時間の文字が大きくなる分を歌詞欄から引く。
                     val extra = if (homeApp != null) (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) else 0f
                     val reserved = if (duration != null) 360.dp + 96.dp * extra else 264.dp + 72.dp * extra
-                    LyricsPane(paneLyrics, now, Modifier.fillMaxWidth().height(maxOf(120.dp, height - reserved)))
+                    LyricsPane(paneLyrics, now,
+                        Modifier.fillMaxWidth().lyricsHeight(maxOf(120.dp, height - reserved), resize,
+                            plain = paneLyrics is LyricsState.Plain))
                 }
             }
             if (splitVideo) {

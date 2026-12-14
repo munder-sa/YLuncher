@@ -1197,6 +1197,173 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_date").assertDoesNotExist()
     }
 
+    private fun frame(change: () -> Unit = {}) {
+        update(change)
+        rule.mainClock.advanceTimeByFrame()
+    }
+
+    @Test fun onlyBottomMovesAndTrackAndLyricsChangesDoNotRestartExpansion() {
+        board()
+        val normal = bounds("board_music")
+        val full = bounds("music_board")
+        val clock = bounds("board_clock")
+        fun checkMoving(): Float {
+            checkExpandedMusic()
+            val card = bounds("board_music")
+            assertEquals(normal.top, card.top, 0f)
+            assertEquals(clock, bounds("board_clock"))
+            assertTrue(card.bottom > normal.bottom && card.bottom < full.bottom)
+            assertEquals(card.bottom - with(rule.density) { 8.dp.toPx() }, bounds("board_play").bottom, 1f)
+            assertTrue(touch("board_seek").fetchSemanticsNode().boundsInRoot.bottom <= bounds("board_play").top)
+            return card.bottom
+        }
+        rule.mainClock.autoAdvance = false
+        try {
+            node("board_expand").performClick()
+            frame()
+            checkExpandedMusic()
+            assertEquals(normal, bounds("board_music"))
+            rule.mainClock.advanceTimeBy(64)
+            val first = checkMoving()
+            frame {
+                itemKey = Any()
+                state = state.copy(now = song.copy(title = "次の曲", metaTitle = "次の曲"),
+                    lyricsEnabled = true, lyrics = LyricsState.Plain("歌詞"))
+            }
+            node("player_lyrics").assertExists()
+            assertTrue(checkMoving() > first)
+            node("player_lyrics_toggle").performClick()
+            frame()
+            node("player_lyrics").assertDoesNotExist()
+            checkMoving()
+            rule.mainClock.advanceTimeBy(112)
+            assertEquals(full, bounds("board_music"))
+            frame { state = state.copy(now = song.copy(metaTitle = null)) }
+            node("player_lyrics_toggle").assertDoesNotExist()
+            assertEquals(clock, bounds("board_clock"))
+            node("board_expand").performClick()
+            frame()
+            node("board_expand").assertContentDescriptionEquals("音楽を拡大")
+            rule.mainClock.advanceTimeBy(64)
+            val returning = bounds("board_music")
+            assertTrue(returning.bottom > normal.bottom && returning.bottom < full.bottom)
+            assertEquals(clock, bounds("board_clock"))
+            rule.mainClock.advanceTimeBy(96)
+            assertEquals(normal, bounds("board_music"))
+            checkNormalMusic()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun backAndRetapRedirectTheMovingEdgeAndReductionFinishesImmediately() {
+        board()
+        val normal = bounds("board_music")
+        val full = bounds("music_board")
+        rule.mainClock.autoAdvance = false
+        try {
+            node("board_expand").performClick()
+            rule.mainClock.advanceTimeBy(96)
+            val rising = bounds("board_music").bottom
+            assertTrue(rising > normal.bottom && rising < full.bottom)
+            frame { controller.get().onBackPressedDispatcher.onBackPressed() }
+            node("board_expand").assertContentDescriptionEquals("音楽を拡大")
+            val turning = bounds("board_music").bottom
+            assertTrue(turning >= rising && turning < full.bottom)
+            rule.mainClock.advanceTimeBy(64)
+            val falling = bounds("board_music").bottom
+            assertTrue(falling < turning && falling > normal.bottom)
+            node("board_expand").performClick()
+            frame()
+            checkExpandedMusic()
+            val again = bounds("board_music").bottom
+            assertTrue(again <= falling && again > normal.bottom)
+            rule.mainClock.advanceTimeBy(48)
+            assertTrue(bounds("board_music").bottom > again)
+            frame { state = state.copy(boardReduceMotion = true) }
+            assertEquals(full, bounds("board_music"))
+            node("board_expand").performClick()
+            frame()
+            assertEquals(normal, bounds("board_music"))
+            frame { state = state.copy(boardReduceMotion = false) }
+            rule.mainClock.advanceTimeBy(208)
+            assertEquals(normal, bounds("board_music"))
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun resizingRestoringAndChangingFontScaleSettleOnSelectedHeight() {
+        var height by mutableStateOf(550.dp)
+        var scale by mutableStateOf(1f)
+        var visible by mutableStateOf(true)
+        val mode = BoardDisplayMode()
+        host {
+            if (visible) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                    MusicBoard(state, actions, video, controls, itemKey, Modifier.size(320.dp, height),
+                        displayMode = mode)
+                }
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        try {
+            node("board_expand").performClick()
+            rule.mainClock.advanceTimeBy(80)
+            frame { height = 600.dp }
+            node("board_music").assertHeightIsEqualTo(600.dp)
+            node("board_expand").performClick()
+            rule.mainClock.advanceTimeBy(80)
+            frame { scale = 1.3f }
+            node("board_music").assertHeightIsEqualTo(408.dp)
+            val clock = bounds("board_clock")
+            node("board_expand").performClick()
+            rule.mainClock.advanceTimeBy(80)
+            frame { visible = false }
+            node("music_board").assertDoesNotExist()
+            frame { visible = true }
+            node("board_music").assertHeightIsEqualTo(600.dp)
+            assertEquals(clock, bounds("board_clock"))
+            frame { height = 240.dp }
+            assertEquals(clock, bounds("board_clock"))
+            // performScrollTo がスクロール完了を待つ間だけフレームを進める。
+            rule.mainClock.autoAdvance = true
+            node("board_play").performScrollTo()
+            touch("board_play").assertHeightIsEqualTo(92.dp)
+            node("board_expand").performScrollTo().assertIsDisplayed()
+            rule.mainClock.autoAdvance = false
+            node("board_expand").performClick()
+            frame()
+            assertEquals(clock, bounds("board_clock"))
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        node("board_date").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun reducedMotionSkipsOrInterruptsLowerRowExitWithoutAnInputDelay() {
+        state = state.copy(now = null)
+        layout = BoardLayout(lowerLeft = BoardWidget.Forecast)
+        gridBoard()
+        rule.mainClock.autoAdvance = false
+        try {
+            frame { state = state.copy(now = song) }
+            rule.mainClock.advanceTimeBy(48)
+            node("board_lower_row").assertExists()
+            frame { state = state.copy(boardReduceMotion = true) }
+            node("board_lower_row").assertDoesNotExist()
+            touch("board_play").performClick()
+            frame { state = state.copy(now = null) }
+            node("board_lower_row").assertIsDisplayed()
+            frame { state = state.copy(now = song) }
+            node("board_lower_row").assertDoesNotExist()
+            touch("board_play").performClick()
+            assertEquals(listOf(MediaAction.Pause, MediaAction.Pause), media)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
     private fun checkExpandedArtwork() {
         checkExpandedMusic()
         node("board_art").assertIsDisplayed()

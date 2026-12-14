@@ -217,6 +217,7 @@ internal fun BoundMusicBoard(
         video = binding.playback.kind == BoardKind.Video,
         capabilities = binding.controls,
         itemKey = binding.playback.displayItemKey,
+        confirmedMusic = binding.playback.confirmedMusic,
         layout = layout,
         onEdit = onEdit,
         homeAppInfo = homeAppInfo,
