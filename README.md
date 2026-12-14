@@ -4,7 +4,8 @@
 
 ホームで「夕凪」をかける。20分後に雨の予報。道案内は純正ナビに任せて、GT8Dにはプレイリストと歌詞を並べてみよう。
 
-**[v4.1.0 を入手](https://github.com/munder-sa/YLuncher/releases/tag/v4.1.0-release)**　·　[音を出さずに試す](https://munder-sa.github.io/YLuncher/)　·　[導入と更新](docs/install.md)　·　[画面ガイド](docs/board.md)　·　[変更履歴](docs/CHANGELOG.md)
+**[v4.1.0 を入手](https://github.com/munder-sa/YLuncher/releases/tag/v4.1.0-release)** · [無音で試す](https://munder-sa.github.io/YLuncher/)<br>
+[導入と更新](docs/install.md) · [画面ガイド](docs/board.md) · [変更履歴](docs/CHANGELOG.md)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/site/img/v41/dusk-normal.png">
@@ -15,7 +16,7 @@
 
 分割ボードの通信表示を押して、**歌詞** を選びます。気になる一節を追いながら、次の曲へ。途中で「アプリ」タブを開いても、同じ音楽アプリの再生が続いていれば、ボードに戻ったときにその時点の歌詞が読めます。
 
-| 通信表示から歌詞へ | 「夕凪」の一節 | 次の曲「雨あがり」へ |
+| 歌詞へ | 夕凪 | 次の曲 |
 | --- | --- | --- |
 | ![通信表示を押して開いた歌詞・曲の色・設定](docs/site/img/v41/dusk-quick.png) | ![拡大したボードで同期歌詞の一行が白くなる](docs/site/img/v41/dusk-lyrics.png) | ![曲が替わっても拡大した歌詞を表示](docs/site/img/v41/rain-lyrics.png) |
 
@@ -98,10 +99,8 @@ adb install -r YLuncher-panel-4.1.0.apk
 
 ## 開発者向け
 
-| モジュール | パッケージ | 役割 |
-| --- | --- | --- |
-| `:app` | `com.gt8d.launcher` | ホーム、設定、分割の制御 |
-| `:panelhost` | `com.gt8d.launcher.panel` | パネルの中継 |
+- `:app` はホーム、設定、分割を制御する本体です（`com.gt8d.launcher`）。
+- `:panelhost` は分割の片側にパネルを開く中継アプリです（`com.gt8d.launcher.panel`）。
 
 JDK 17・Android SDK 35を使用します。Kotlin、Jetpack Compose（Material 3）、DataStore、kotlinx.serialization、Robolectricのバージョンは[依存関係の一覧](gradle/libs.versions.toml)を参照してください。本体と中継の版は[gradle.properties](gradle.properties)でそろえます。
 

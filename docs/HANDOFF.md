@@ -12,10 +12,9 @@
 ## 今の状態(2026-12-14 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **GT8D実機確認済み　4.1.0-beta3（126、2026-12-14、Task 410〜438）**　`feat/v4-1-home-board` の `bf2d68c`。横広ホームと分割のタブ③、歌詞の復元、動き、クイック設定を実装。[仮想端末と全5,766件の検証](performance/2026-12-14-v4-1-home-board.md)に続き、[実機で公開版から直接上書き](performance/2026-12-14-v4-1-gt8d.md)。GT8Dは本体・中継ともβ3。セット2のホーム、一時停止、設定の一致を確認。連続操作時の遅延にばらつきあり。利用者による見やすさ・押しやすさの確認と正式化の判断が残る。公開版はv4.0.2のまま。
-- **正式版 v4.0.2（版123、2026-12-14、Task 401〜409）**。アプリが通知した広告と、動画と判別できた作品を歌詞検索から外し、分割ボードが別の曲を優先している間はホームの曲名とジャケットを維持。全5,604件成功。GT8Dの本体とパネル中継を更新し、セット2を選んだホームで歌詞と一時停止位置を維持。`d570367` をmainに取り込み、タグ `v4.0.2-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release)を公開。再取得した3点を照合し、実機の両APKとも一致。公開作業は完了。
-- **v4の画面と公開資料（2026-12-13）**。ボードは「設定 → パネルとホーム → 新しいパネル」で有効にする。v4の表示・配置は上書きで引き継ぐ。画面例はTask 371のサンプルデータ。v4.0.0の記録はTask 369〜371を参照。[帰り道の5場面](board.md#帰り道に一曲)と[曲を続けて送ったとき](board.md#曲を続けて送ったとき)を案内。
-- **次回の資料更新**ではREADME、ガイド、HTML、リリース本文の対象版を照合する。GitHub Pagesは操作モック専用の `gh-pages` ルートから配信。既存の紹介HTMLは[ブラウザで開く手順](README.md#ブラウザで試す)を参照。
+- **v4.1.0（版127）の正式版を検証（2026-12-14、Task 439）**。実機で確認済みのβ3に対して版だけを変更。GT8Dは本体とパネル中継ともに4.1.0。セット2のホームに戻して一時停止を維持。正式版の全5,766件と資料用の3件が成功。利用者が正式公開を依頼。次はmainへの取り込み、タグとGitHub Releaseの公開、配布3点の再照合。
+- **ホームと分割の使い方（2026-12-14）**。新しいパネルの通信表示から[歌詞や曲の色](board.md#通信表示から選ぶ)を選ぶ。アプリ・セットタブ、待機や動画では「動きを減らす」。既定は白で追加設定2件ともオフ。v4の設定は上書きで引き継ぐ。[仮想端末の検証](performance/2026-12-14-v4-1-home-board.md)と[GT8Dの実測](performance/2026-12-14-v4-1-gt8d.md)で、連続操作時の描画にはばらつきあり。
+- **画面の資料（2026-12-14）**。[5つの場面](board.md#帰り道に一曲)と[編集デモの使い方](README.md#ブラウザで試す)を案内。説明用の画像はβ3と架空のデータ。GitHub Pagesは操作モック専用の `gh-pages` ルートから配信し、Android用の公開とは分ける。
 
 <details>
 <summary>正式公開前の進捗と当時の保留メモ（2026-11-04〜2026-12-13）</summary>
@@ -73,6 +72,14 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 439〜440　v4.1.0の準備と検証（2026-12-14）
+
+- ユーザーがGT8Dでのβ3確認後に正式公開を依頼。実装 `bf2d68c`、実機検証 `a90c8ea` を起点に、`codex-run tasks/439-release-410.md` で共通の版を4.1.0（127）に変更。allowと照合し、差分は `gradle.properties` の2行のみ。実装、テスト、依存、署名設定、検査設定に変更なし。
+- `env GRADLE_OPTS=-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process codex-verify tasks/439-release-410.md`。初回はクライアント切断でReleaseのテスト中に中断（143）。再開時は完了した137タスクを再利用し1タスクを実行、全検査を通過。両構成で本体2,874件と中継9件ずつ、合計5,766件成功。失敗・エラー・スキップ0。各構成のXMLでクラス・テスト名・重複数がβ3と一致。
+- `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:assembleRelease :panelhost:assembleRelease` 成功。`aapt dump badging` と `xmltree`、`apksigner verify --print-certs`、`zipalign -c 4`、`sha256sum -c SHA256SUMS.txt` で検証。両方ともReleaseビルドでデバッグ不可。v4.0.2からの署名（Android Debug）と権限を維持し、β3のAPKとはマニフェストの版以外の内容が一致。本体のIoniconsライセンスも原本と一致。配布元は `build/releases/v4.1.0/` の本体 edbdf236…、中継 e7b78482…、照合用ファイル。
+- 案内8点とサンプル24画面を更新（`11258e7`、追加でスマホ表示とモックの案内を調整）。Task 440は分離した検証場所で `codex-run tasks/440-docs-41-extra.md` と `/home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests 'com.gt8d.launcher.ui.panel.DocsBoardCaptureTest'` を実行。編集・予報・設定の3件成功、失敗0。検証用コードは公開対象外。全画像は架空のデータ。資料リンク190件、Chromiumで320〜1920pxの9幅、デモの両端54タップ、画面例108選択、編集342操作を確認。モック用の `gh-pages` は変更なし。
+- GT8Dの本体と中継を `adb install -r` で順に上書きし、`am start -W -n com.gt8d.launcher/.ui.home.HomeActivity` が成功。両方の版127とインストール済みAPKのSHA-256が一致。セット2、設定と1世代バックアップ、通知・ユーザー補助、既定ホーム、音量、Apple Musicの一時停止位置1,743ms、起動回数、SystemUIとlauncher3のPIDを維持。プレイヤー583,310画素とセット・アプリ部分の色を更新前後でハッシュ照合し一致。中央ボタンは220×137px。確認区間の `logcat` でクラッシュ・ANRなし。追加の音出し・端末の再起動はしていない。記録は `build/verification/v4.1.0/`。次は承認済みの公開と再ダウンロード後の照合。
 
 ## Task 410〜438　GT8Dでホームと分割をまとめて確認（2026-12-14）
 
