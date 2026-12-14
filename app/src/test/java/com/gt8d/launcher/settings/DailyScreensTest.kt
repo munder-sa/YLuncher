@@ -360,6 +360,79 @@ class DailyScreensTest {
         assertEquals(saved, config)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
+    fun lists_artworkColorFollowsMotionAndSurvivesDisablingBoard() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                LauncherTheme {
+                    Column(Modifier.width(289.dp).verticalScroll(rememberScrollState())) {
+                        ListsScreen(config, update, { it }, { listOf("a") })
+                    }
+                }
+            }
+        }
+        val toggle = rule.onNodeWithTag("lists_board_artwork_color")
+        toggle.assertDoesNotExist()
+        click("lists_board_enabled")
+        val row = toggle.performScrollTo().assertIsDisplayed().assertIsOff().assertTextEquals("曲の色")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertHeightIsAtLeast(Dims.MinTouch).getUnclippedBoundsInRoot()
+        val motion = rule.onNodeWithTag("lists_board_reduce_motion").getUnclippedBoundsInRoot()
+        assertTrue(motion.bottom <= row.top)
+        assertEquals(motion.left, row.left)
+        assertEquals(motion.right, row.right)
+        val label = rule.onNodeWithText("曲の色", useUnmergedTree = true).assertIsDisplayed()
+        assertFalse(label.textLayout().hasVisualOverflow)
+        val text = label.getUnclippedBoundsInRoot()
+        assertTrue(text.left >= row.left && text.right <= row.right && text.top >= row.top && text.bottom <= row.bottom)
+        toggle.performClick().assertIsOn()
+        click("lists_board_reduce_motion")
+        assertTrue(config.boardArtworkColor)
+        click("lists_panel_add")
+        toggle.assertDoesNotExist()
+        click("lists_panel_pick_back")
+        click("lists_board_enabled")
+        toggle.assertDoesNotExist()
+        assertTrue(config.boardArtworkColor)
+        click("lists_board_enabled")
+        toggle.performScrollTo().assertIsOn().performClick().assertIsOff()
+        assertFalse(config.boardArtworkColor)
+        assertTrue(config.boardReduceMotion)
+        assertEquals(6, writes)
+    }
+
+    @Test fun lists_artworkColorUsesLatestConfigAndKeepsSavedStateOnFailure() {
+        config = config.copy(boardEnabled = true)
+        val pending = mutableListOf<(LauncherConfig) -> LauncherConfig>()
+        rule.setContent {
+            LauncherTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ListsScreen(config, { pending += it }, { it }, { listOf("a", "b") })
+                }
+            }
+        }
+        val toggle = rule.onNodeWithTag("lists_board_artwork_color")
+        toggle.performScrollTo().assertIsOff().performClick()
+        val change = pending.single()
+        val latest = config.copy(screenSets = listOf(ScreenSet("s", Slot.App("a"), Slot.Panel)),
+            homeApps = listOf("b", "a"), panelApps = listOf("a"), dockApps = listOf("b"),
+            panelView = PanelView.Sets, boardTab = BoardTab.Apps, boardLayout = BoardLayout(wide = true),
+            lyricsEnabled = true, boardReduceMotion = true)
+        val saved = latest.copy(boardArtworkColor = true)
+        assertEquals(saved, change(latest))
+        assertSame(saved, change(saved))
+        val disabled = latest.copy(boardEnabled = false)
+        assertSame(disabled, change(disabled))
+        // 最初の保存は失敗し、再試行が成功したときだけ設定が届く。
+        toggle.assertIsOff().performClick()
+        assertEquals(2, pending.size)
+        rule.runOnIdle { config = pending.last()(latest) }
+        toggle.assertIsOn().performClick().assertIsOn()
+        assertEquals(saved, config)
+        assertEquals(3, pending.size)
+        assertEquals(latest, pending.last()(saved))
+    }
+
     @Test fun lists_dockSegmentsSaveAndManualReordersRemoves() {
         config = config.copy(dockApps = listOf("a", "b"))
         hostDock(emptyList(), true)

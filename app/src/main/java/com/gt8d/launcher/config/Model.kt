@@ -72,6 +72,8 @@ data class LauncherConfig(
     val boardLayout: BoardLayout = BoardLayout(),
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val boardReduceMotion: Boolean = false,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val boardArtworkColor: Boolean = false,
 )
 
 @Serializable

@@ -1,0 +1,6 @@
+write app/src/main/java/com/gt8d/launcher/config/Model.kt
+write app/src/main/java/com/gt8d/launcher/config/ConfigCodec.kt
+write app/src/main/java/com/gt8d/launcher/settings/ListsScreen.kt
+write app/src/test/java/com/gt8d/launcher/config/BoardConfigTest.kt
+write app/src/test/java/com/gt8d/launcher/config/ConfigRepositoryTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/DailyScreensTest.kt

@@ -45,7 +45,7 @@ object ConfigCodec {
     // 不正な項目だけを欠損扱いにし、配置は枠ごとに復旧する。
     private fun JsonObject.withValidBoardFields(): JsonObject {
         var result = this
-        for (key in listOf("boardEnabled", "boardReduceMotion")) {
+        for (key in listOf("boardEnabled", "boardReduceMotion", "boardArtworkColor")) {
             val value = this[key] ?: continue
             if (value !is JsonPrimitive || value.isString || value.booleanOrNull == null) {
                 result = JsonObject(result - key)

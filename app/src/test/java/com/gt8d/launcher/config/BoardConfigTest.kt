@@ -13,6 +13,39 @@ class BoardConfigTest {
 
     private fun withFields(fields: String) = currentConfigFixture.dropLast(1) + ",$fields}"
 
+    @Test fun artworkColor_isOptionalInV3AndRoundTripsWithEitherPanel() {
+        assertFalse(original.boardArtworkColor)
+        assertEquals(original, ConfigCodec.decode(withFields(""""boardArtworkColor":false""")))
+        for (enabled in listOf(false, true)) {
+            val config = original.copy(boardEnabled = enabled, boardTab = BoardTab.Apps,
+                boardLayout = BoardLayout(lowerLeft = BoardWidget.Rain), boardReduceMotion = true)
+            val defaults = Json.parseToJsonElement(ConfigCodec.encode(config)).jsonObject
+            assertEquals(JsonPrimitive(3), defaults["version"])
+            assertFalse("boardArtworkColor" in defaults)
+            val colored = config.copy(boardArtworkColor = true)
+            val encoded = ConfigCodec.encode(colored)
+            assertEquals(JsonPrimitive(true), Json.parseToJsonElement(encoded).jsonObject["boardArtworkColor"])
+            assertEquals(colored, ConfigCodec.decode(encoded))
+        }
+    }
+
+    @Test fun invalidArtworkColor_recoversIndependentlyWithoutRelaxingValidation() {
+        val fields = """"boardEnabled":true,"boardTab":"Sets","boardLayout":{"lowerLeft":"Rain"}"""
+        val config = original.copy(boardEnabled = true, boardTab = BoardTab.Sets,
+            boardLayout = BoardLayout(lowerLeft = BoardWidget.Rain))
+        assertEquals(config, ConfigCodec.decode(withFields(fields)))
+        val beta2 = config.copy(boardReduceMotion = true)
+        for (bad in listOf("null", "1", "0", "{}", "[]", "\"true\"", "\"false\"")) {
+            assertEquals(bad, beta2, ConfigCodec.decode(withFields(
+                """$fields,"boardReduceMotion":true,"boardArtworkColor":$bad""")))
+        }
+        assertEquals(config.copy(boardArtworkColor = true), ConfigCodec.decode(withFields(
+            """$fields,"boardReduceMotion":"true","boardArtworkColor":true""")))
+        val invalid = withFields(""""boardArtworkColor":{}""")
+        assertNull(ConfigCodec.decode(invalid.replace("\"version\":3", "\"version\":4")))
+        assertNull(ConfigCodec.decode(invalid.replace("\"panelView\":\"Sets\"", "\"panelView\":\"Board\"")))
+    }
+
     @Test fun reduceMotion_isOptionalInV3AndRoundTripsWithEitherPanel() {
         assertFalse(original.boardReduceMotion)
         assertEquals(original, ConfigCodec.decode(withFields(""""boardReduceMotion":false""")))

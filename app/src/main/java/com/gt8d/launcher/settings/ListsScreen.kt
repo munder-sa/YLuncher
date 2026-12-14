@@ -100,18 +100,17 @@ fun ListsScreen(
         }
         if (config.boardEnabled) {
             BoardTabLegend()
-            Row(Modifier.fillMaxWidth().heightIn(min = Dims.MinTouch).background(Palette.Panel)
-                .testTag("lists_board_reduce_motion")
-                .toggleable(config.boardReduceMotion, role = Role.Switch) { reduce ->
-                    onUpdate { latest ->
-                        if (!latest.boardEnabled || latest.boardReduceMotion == reduce) latest
-                        else latest.copy(boardReduceMotion = reduce)
-                    }
+            BoardSwitchRow("動きを減らす", "lists_board_reduce_motion", config.boardReduceMotion) { reduce ->
+                onUpdate { latest ->
+                    if (!latest.boardEnabled || latest.boardReduceMotion == reduce) latest
+                    else latest.copy(boardReduceMotion = reduce)
                 }
-                .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("動きを減らす", Modifier.weight(1f).padding(end = 8.dp),
-                    color = Color.White, fontSize = Dims.BodyText)
-                Switch(config.boardReduceMotion, onCheckedChange = null)
+            }
+            BoardSwitchRow("曲の色", "lists_board_artwork_color", config.boardArtworkColor) { enabled ->
+                onUpdate { latest ->
+                    if (!latest.boardEnabled || latest.boardArtworkColor == enabled) latest
+                    else latest.copy(boardArtworkColor = enabled)
+                }
             }
         }
     }
@@ -171,6 +170,17 @@ fun ListsScreen(
     Text("停止中に表示するアプリ", Modifier.padding(vertical = 8.dp), color = Palette.Muted, fontSize = Dims.BodyText)
     OneLineText(catalog.label(config.idleApp), Modifier.testTag("lists_idle_row_${config.idleApp}"), fontSize = Dims.BodyText)
     SettingsButton("変更", "lists_idle_change", Modifier.fillMaxWidth(), enabled = catalog.editable) { picking = "idle" }
+}
+
+@Composable
+private fun BoardSwitchRow(label: String, tag: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = Dims.MinTouch).background(Palette.Panel)
+        .testTag(tag)
+        .toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange)
+        .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).padding(end = 8.dp), color = Color.White, fontSize = Dims.BodyText)
+        Switch(checked, onCheckedChange = null)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

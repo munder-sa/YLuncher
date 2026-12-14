@@ -20,6 +20,64 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class ConfigRepositoryTest {
+    @Test fun artworkColor_preservesV4SettingsAndRestoresOneGenerationWithoutRedundantWrites() = runTest {
+        val original = ConfigCodec.decode(currentConfigFixture)!!.copy(boardEnabled = true,
+            boardTab = BoardTab.Apps, boardLayout = BoardLayout(lowerWide = true, lowerSingle = BoardWidget.Rain))
+        val fields = """"boardEnabled":true,"boardTab":"Apps","boardLayout":{"lowerWide":true,"lowerSingle":"Rain"}"""
+        for (reduceMotion in listOf(false, true)) {
+            val dir = tempFolder.newFolder()
+            val motion = if (reduceMotion) ""","boardReduceMotion":true""" else ""
+            val json = currentConfigFixture.dropLast(1) + ",$fields$motion}"
+            val file = File(dir, "config.json").apply { writeText(json) }
+            val backup = File(dir, "config.last-good.json")
+            val previous = original.copy(boardReduceMotion = reduceMotion)
+            val repo = ConfigRepository(file) { setOf("a") }
+            repo.lastSetIndex = 2
+            assertEquals(previous.resolve(setOf("a")), repo.config.first())
+            assertEquals(json, file.readText())
+            repo.update { it.copy(boardArtworkColor = true) }
+            val colored = previous.copy(boardArtworkColor = true)
+            assertEquals(colored, ConfigCodec.decode(file.readText()))
+            assertEquals(previous, ConfigCodec.decode(backup.readText()))
+
+            val timestamp = 1_600_000_000_000L
+            assertTrue(file.setLastModified(timestamp))
+            assertTrue(backup.setLastModified(timestamp))
+            val reopened = ConfigRepository(file) { setOf("a", "b") }
+            assertEquals(colored, reopened.config.first())
+            reopened.update { it.copy(boardArtworkColor = true) }
+            assertEquals(timestamp, file.lastModified())
+            assertEquals(timestamp, backup.lastModified())
+            assertEquals(previous, ConfigCodec.decode(backup.readText()))
+
+            reopened.update { it.copy(boardArtworkColor = false) }
+            assertEquals(previous, ConfigCodec.decode(file.readText()))
+            assertEquals(colored, ConfigCodec.decode(backup.readText()))
+            file.writeText("{ broken")
+            val recovered = ConfigRepository(file) { setOf("a", "b") }
+            assertEquals(colored, recovered.config.first())
+            assertEquals(colored, ConfigCodec.decode(file.readText()))
+            assertEquals(2, recovered.lastSetIndex)
+            assertEquals("{ broken", File(dir, "config.bak.json").readText())
+            assertFalse(File(dir, "config-v2-backup.json").exists())
+        }
+    }
+
+    @Test fun invalidArtworkColor_doesNotReplaceMainSettingsWithBackupOrRewriteFiles() = runTest {
+        val dir = tempFolder.newFolder()
+        val json = currentConfigFixture.dropLast(1) +
+            ""","boardEnabled":true,"boardReduceMotion":true,"boardArtworkColor":"true"}"""
+        val file = File(dir, "config.json").apply { writeText(json) }
+        val backup = File(dir, "config.last-good.json").apply { writeText(currentConfigFixture) }
+        val expected = ConfigCodec.decode(currentConfigFixture)!!.copy(boardEnabled = true, boardReduceMotion = true)
+        val repo = ConfigRepository(file) { setOf("a", "b") }
+        assertEquals(expected, repo.config.first())
+        repo.update { it.copy(boardArtworkColor = false) }
+        assertEquals(json, file.readText())
+        assertEquals(currentConfigFixture, backup.readText())
+        assertFalse(File(dir, "config.bak.json").exists())
+    }
+
     @Test fun fixedCurrentJson_loadSaveReload_preservesWholeWireFormat() = runTest {
         val dir = tempFolder.newFolder()
         val file = File(dir, "config.json").apply { writeText(currentConfigFixture) }
