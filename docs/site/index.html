@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="帰り道の雨を確かめて、「夕凪」をひと曲。歌詞を開いたまま、次の曲へ。GT8D用の車載ランチャー YLuncher v4.0.2 のボードをブラウザで試せます。">
-<title>帰り道、何を聴こう。 | YLuncher v4.0.2 for GT8D</title>
+<meta name="description" content="帰り道の雨を確かめて、「夕凪」をひと曲。歌詞を開いたまま、次の曲へ。GT8D用の車載ランチャー YLuncher v4.1.0 のボードをブラウザで試せます。">
+<title>帰り道、何を聴こう。 | YLuncher v4.1.0 for GT8D</title>
 <link rel="icon" href="../../design/assets/icon_full.svg">
 <style>
 :root{
   color-scheme:dark;--ink:#f9f9fb;--paper:#0e0e13;--muted:#c4c3cd;
-  --subtle:#a8a7b5;--rule:#33333d;--tile:#1e1e28;--accent:#ff917b;
+  --subtle:#a8a7b5;--rule:#33333d;--tile:#1e1e28;--accent:#fff;
   font:16px/1.85 system-ui,"Noto Sans JP","Yu Gothic UI",sans-serif;
   background:var(--paper);color:var(--ink);scroll-padding-top:12px
 }
@@ -36,8 +36,9 @@ nav a,.logo,.button,.selector a{text-decoration:none}
 nav a{display:flex;align-items:center;min-height:44px}
 nav a:last-child{color:var(--accent);font-weight:700}
 section{padding-block:clamp(54px,6.6vw,94px)}
-h1,h2,h3{font-weight:740;line-height:1.36;letter-spacing:-.035em}
+h1,h2,h3{text-wrap:balance;font-weight:740;line-height:1.36;letter-spacing:-.035em}
 h2{font-size:clamp(1.85rem,3.1vw,2.7rem);margin-bottom:19px}
+h2 span{display:inline-block}
 h3{font-size:1.28rem;margin-bottom:10px}
 p{color:var(--muted);text-wrap:pretty}
 strong{color:white}
@@ -49,8 +50,8 @@ strong{color:white}
   font-weight:700;white-space:nowrap
 }
 .button:hover{background:#292933;color:var(--ink)}
-.primary{background:var(--accent);color:#24100b;border-color:transparent}
-.primary:hover{background:#ffab97;color:#24100b}
+.primary{background:var(--accent);color:#111113;border-color:transparent}
+.primary:hover{background:#e3e3e5;color:#111113}
 .home{position:relative;isolation:isolate}
 .home::before{position:absolute;content:"";inset:4% 0 18%;box-shadow:0 24px 110px 4px #6a4c643b;z-index:-1}
 .home>a,.shot a{display:block;border:1px solid #444451;border-radius:18px;padding:8px;background:#070709}
@@ -65,7 +66,7 @@ figcaption{margin-top:14px;color:var(--subtle);font-size:.84rem;gap:12px;line-he
   display:flex;align-items:center;justify-content:center;padding:10px 2px;text-align:center;border-radius:10px;
   background:var(--tile);border:1px solid transparent
 }
-.selector a[aria-current="true"]{background:#392622;color:#ffab9b;border-color:var(--accent)}
+.selector a[aria-current="true"]{background:#353535;color:#fff;border-color:var(--accent)}
 .selector a:hover{border-color:var(--accent)}
 .shot{grid-column:2;grid-row:1/3;justify-self:center;width:min(100%,398px);align-self:center}
 .shot a{border-radius:20px;padding:9px}
@@ -132,17 +133,17 @@ footer p{color:var(--subtle);font-size:.82rem}
   background:linear-gradient(0deg,rgba(9,7,16,.97),rgba(9,7,16,.7) 33%,rgba(9,7,16,.05) 73%),
              linear-gradient(90deg,rgba(19,10,17,.36),transparent 85%)}
 .story{padding:clamp(24px,4.1vw,62px);padding-right:4%;width:100%}
-#moment{color:#fff0df;font-size:.9rem;letter-spacing:.06em;font-weight:650}
+#moment{color:#fff;font-size:.9rem;letter-spacing:.06em;font-weight:650}
 #journey-title{font-size:clamp(1.94rem,4vw,3.65rem);margin:9px 0 14px;color:#fff;letter-spacing:-.05em;line-height:1.28}
 #cue{color:#f4eef2;line-height:1.8;font-size:clamp(.94rem,1.29vw,1.125rem)}
 button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;touch-action:manipulation;padding:0}
 [hidden]{display:none!important}
 .transport{display:flex;align-items:center;gap:20px;margin-top:28px}
-#advance{min-height:56px;background:#fff6ed;color:#171119;border-color:transparent;
+#advance{min-height:56px;background:#fff;color:#101014;border-color:transparent;
   font-size:1rem;gap:8px;padding:12px 24px 12px 18px}
 #advance svg{flex:none}
-#advance:hover{background:#ffdabc}
-#advance:active{background:#ffbdab}
+#advance:hover{background:#e3e3e5}
+#advance:active{background:#cacace}
 #silent,#restart{color:#e7dce1;font-size:.875rem}
 #restart{min-height:44px;padding:0 5px;text-decoration:underline;text-underline-offset:4px}
 .device{align-self:center;position:relative;border-left:5px solid #14131b;user-select:none;background:#09090e}
@@ -151,14 +152,15 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
   position:absolute;width:13%;min-width:44px;aspect-ratio:1;transform:translate(-50%,-50%);
   border-radius:16px;left:var(--x);top:var(--y);background:transparent
 }
-.device .pen{--x:56.4%;--y:7.9%}
+.device .pen{--x:min(57.05%, 64.16% - 22px);--y:7.9%}
 .device :is(button,.pen):is(:hover,:focus-visible){background:#ffffff14;box-shadow:inset 0 0 0 2px #ffffff9e}
-[data-key=expand]{--x:71.7%;--y:7.9%}
-[data-key=lyrics]{--x:56.4%;--y:7.9%}
+[data-key=expand]{--x:max(71.28%, 64.16% + 22px);--y:7.9%}
+[data-key=lyrics]{--x:min(57.05%, 64.16% - 22px);--y:7.9%}
 .hits{--y:52.5%}
 .hits.large{--y:78.3%}
 [data-key=back]{--x:19.5%}
-[data-key=play]{--x:41.45%;width:17%!important;border-radius:50%!important}
+.device [data-key=play]{--x:41.45%;width:26.07%;aspect-ratio:196/107;min-height:44px;border-radius:999px}
+.device .large [data-key=play]{width:28.72%;aspect-ratio:216/137}
 [data-key=next]{--x:63.4%}
 .large [data-key=back]{--x:18.4%}
 .large [data-key=next]{--x:64.4%}
@@ -236,7 +238,7 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
       <a href="#usage">使い方</a>
       <a href="#install">導入</a>
       <a href="#faq">よくある質問</a>
-      <a href="https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release">v4.0.2 を入手</a>
+      <a href="https://github.com/munder-sa/YLuncher/releases/tag/v4.1.0-release">v4.1.0 を入手</a>
     </nav>
   </div>
 </header>
@@ -262,7 +264,7 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
         </div>
       </div>
       <figure class="device" id="device" aria-label="分割ボードの画面例">
-        <img id="board" width="752" height="954" src="img/journey/idle.webp" alt="待機時。日付と天気の下に20分後からの雨量グラフ" fetchpriority="high">
+        <img id="board" width="752" height="954" src="img/v41/idle.png" alt="待機時。日付と天気の下に20分後からの雨量グラフ" fetchpriority="high">
         <a class="pen" href="../design/yluncher-widget-editor.html" aria-label="この配置を編集デモで試す"></a>
         <div class="hits" hidden>
           <button data-key="expand" aria-label="音楽を拡大"></button>
@@ -281,7 +283,7 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
         <button type="button" data-step="3" aria-pressed="false">歌詞</button>
         <button type="button" data-step="4" aria-pressed="false">次の曲</button>
       </div>
-      <p>v4.0.0 の画面を使った無音のデモです。</p>
+      <p>v4.1.0 の画面を使った無音のデモです。</p>
     </div>
     <noscript><p>場面を切り替えるにはJavaScriptを有効にしてください。<a href="#screens">画面例を見る</a></p></noscript>
   </section>
@@ -295,17 +297,17 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
       <a href="#usage">画面セットをつくる</a>
     </div>
     <figure class="home">
-      <a href="img/journey/home.webp" aria-label="横広のホームを原寸で開く">
-        <img width="1920" height="954" src="img/journey/home.webp" alt="ホーム左側で画面セットを選び、右側で「夕凪」を再生している例">
+      <a href="img/v41/home.png" aria-label="横広のホームを原寸で開く">
+        <img width="1920" height="954" src="img/v41/home.png" alt="ホーム左側で画面セットを選び、右側で「夕凪」を再生している例">
       </a>
-      <figcaption><span>曲を聴きながら、次のセットを選べます。</span><a href="img/v4/home.png">別の表示例</a></figcaption>
+      <figcaption><span>曲を聴きながら、次のセットを選べます。</span><a href="img/v41/home-quick.png">通信表示を押すと</a></figcaption>
     </figure>
   </section>
 
   <section class="rainChoice" aria-labelledby="rain-title">
     <div>
       <p class="eyebrow">ウィジェット編集</p>
-      <h2 id="rain-title">曲を聴く間も、雨が気になる。</h2>
+      <h2 id="rain-title"><span>曲を聴く間も、</span><wbr><span>雨が気になる。</span></h2>
       <p>そんな日は、上段に「降雨予報」を。音楽が始まっても、雨のグラフがプレイヤーの下に残ります。</p>
     </div>
     <a class="button primary" href="../design/yluncher-widget-editor.html#rain">雨を残す配置を試す</a>
@@ -313,24 +315,27 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
 
   <section id="screens" aria-labelledby="screens-title">
     <div class="heading" id="features">
-      <p class="eyebrow">v4 の新しいパネル</p>
-      <h2 id="screens-title">こんなとき、どう見える？</h2>
+      <p class="eyebrow">v4.1 の新しいパネル</p>
+      <h2 id="screens-title"><span>こんなとき、</span><wbr><span>どう見える？</span></h2>
       <p>片側はいつものアプリのまま。もう片側のパネルで、音楽や動画の操作、アプリ一覧、画面セットを切り替えられます。</p>
       <div class="selector" role="group" aria-label="パネルの表示例">
-        <a href="img/v4/idle.png" data-title="必要な情報を、最大4枠に" data-detail="上段は日付と気温・湿度、下段は横長の降雨予報。この先60分の雨を10分ごとに確認できます。" data-alt="カレンダーと天気の下に横長の雨量グラフ" aria-current="true">待機</a>
-        <a href="img/v4/music.png" data-title="曲を送りながら天気を確認" data-detail="再生情報が届くと上部にプレイヤーが現れ、上段のウィジェットがその下に移ります。待機に戻ると下段も再び表示されます。" data-alt="曲名、再生位置、操作ボタンの下に日付と天気">音楽</a>
-        <a href="img/v4/video.png" data-title="映像はアプリの画面で" data-detail="音楽と同じ位置に時計と再生操作を表示します。Apple Musicのミュージックビデオも動画用の表示に切り替わります。" data-alt="動画の一時停止中に上部に作品名と再生操作、下部にウィジェット">動画</a>
-        <a href="img/v4/expanded.png" data-title="歌詞を開いたまま次の曲へ" data-detail="音楽を拡大すると、ジャケットと歌詞を切り替えられます。同じアプリで曲を送っても、選んだ表示を保ちます。" data-alt="音楽の拡大画面。時計の横に歌詞と縮小のボタン">拡大</a>
-        <a href="img/v4/forecast.png" data-title="今日の天気と、直近の雨" data-detail="アイコンは今日の天気を1つ。下の予報はこの先60分の雨です。気温と湿度を見たいときは「天気」を選びます。" data-alt="今日の天気アイコンと20分後からの雨量グラフ">天気＋降雨</a>
-        <a href="img/v4/editor.png" data-title="下段だけ横長にも" data-detail="時計の横の鉛筆を押し、枠と置きたいものを選んで「完了」。下段を編集するには再生情報がないときに開きます。" data-alt="ウィジェット編集で下段横長と降雨予報を選択">編集</a>
-        <a href="img/v4/apps.png" data-title="よく使うアプリを先頭に" data-detail="「パネルのアイコン」に登録したアプリに続けて、起動できるアプリをすべて並べます。列数はパネルの幅に合わせて変わります。" data-alt="パネル幅に合わせて5列に並ぶアプリの例">アプリ</a>
-        <a href="img/v4/sets.png" data-title="保存した組み合わせを呼び出す" data-detail="左右のアプリと分割比率をセット単位で保存します。パネルは左右どちらにも置けます。" data-alt="マップとパネルなど4組の画面セット">セット</a>
-        <a href="img/v4/settings.png" data-title="従来の表示にも戻せる" data-detail="「設定 → パネルとホーム → 新しいパネル」で切り替えます。オフにしてもv4のウィジェット配置は残ります。" data-alt="パネルとホームで「新しいパネル」がオンの状態">設定</a>
+        <a href="img/v41/idle.png" data-title="必要な情報を、最大4枠に" data-detail="上段は日付と気温・湿度、下段は横長の降雨予報。この先60分の雨を10分ごとに確認できます。" data-alt="カレンダーと天気の下に横長の雨量グラフ" aria-current="true">待機</a>
+        <a href="img/v41/dusk-normal.png" data-title="曲を送りながら天気を確認" data-detail="再生情報が届くと上部にプレイヤーが現れ、上段のウィジェットがその下に移ります。待機に戻ると下段も再び表示されます。" data-alt="曲名、再生位置、操作ボタンの下に日付と天気">音楽</a>
+        <a href="img/v41/video.png" data-title="映像はアプリの画面で" data-detail="音楽と同じ位置に時計と再生操作を表示します。Apple Musicのミュージックビデオも動画用の表示に切り替わります。" data-alt="動画の再生中。上に作品名と再生操作、下にウィジェット">動画</a>
+        <a href="img/v41/dusk-expanded.png" data-title="ひと押しでジャケットを大きく" data-detail="音楽カードの右上を押すと、曲名とジャケットがボードいっぱいに広がります。もう一度押すと、下にウィジェットが戻ります。" data-alt="音楽の拡大画面。時計の横に歌詞と縮小のボタン">拡大</a>
+        <a href="img/v41/dusk-lyrics.png" data-title="歌詞を開いたまま次の曲へ" data-detail="気になる一節があったら吹き出しを押してみてください。同じ音楽アプリなら、曲を送っても、アプリ一覧を見て戻っても、歌詞の続きを読めます。" data-alt="夕凪の歌詞で、歌っている一行が白く浮かぶ">歌詞</a>
+        <a href="img/v41/dusk-quick.png" data-title="通信表示から、すぐ歌詞へ" data-detail="電波やWi-Fiのマークを押し「歌詞」を選ぶと、分割の通常表示からも直接開けます。待機中や動画、アプリやセットのタブでは「動きを減らす」を選べます。" data-alt="ドック上の通信表示から開いた歌詞、曲の色、設定">操作</a>
+        <a href="img/v41/rain-color.png" data-title="「雨あがり」は淡い青に" data-detail="「曲の色」をオンにすると、ジャケットから取った色が再生ボタンと聴き終えた部分につきます。初期設定は白です。" data-alt="夜の街のジャケットに合わせて再生ボタンとシークバーが水色に">曲の色</a>
+        <a href="img/v41/forecast.png" data-title="今日の天気と、直近の雨" data-detail="アイコンは今日の天気を1つ。下の予報はこの先60分の雨です。気温と湿度を見たいときは「天気」を選びます。" data-alt="今日の天気アイコンと20分後からの雨量グラフ">天気＋降雨</a>
+        <a href="img/v41/editor.png" data-title="下段だけ横長にも" data-detail="時計の横の鉛筆を押し、枠と置きたいものを選んで「完了」。下段を編集するには再生情報がないときに開きます。" data-alt="ウィジェット編集で下段横長と降雨予報を選択">編集</a>
+        <a href="img/v41/apps.png" data-title="よく使うアプリを先頭に" data-detail="「パネルのアイコン」に登録したアプリに続けて、起動できるアプリをすべて並べます。列数はパネルの幅に合わせて変わります。" data-alt="パネル幅に合わせて5列に並ぶアプリの例">アプリ</a>
+        <a href="img/v41/sets.png" data-title="保存した組み合わせを呼び出す" data-detail="左右のアプリと分割比率をセット単位で保存します。パネルは左右どちらにも置けます。" data-alt="地図とパネルなど4組の画面セット">セット</a>
+        <a href="img/v41/settings.png" data-title="従来の表示にも戻せる" data-detail="「設定 → パネルとホーム → 新しいパネル」で切り替えます。オフにしてもv4のウィジェット配置は残ります。" data-alt="パネルとホームで「新しいパネル」がオンの状態">設定</a>
       </div>
     </div>
     <figure class="shot">
-      <a href="img/v4/idle.png" aria-label="待機の画面を原寸で開く" id="source">
-        <img width="752" height="954" src="img/v4/idle.png" id="screen" alt="カレンダーと天気の下に横長の雨量グラフ">
+      <a href="img/v41/idle.png" aria-label="待機の画面を原寸で開く" id="source">
+        <img width="752" height="954" src="img/v41/idle.png" id="screen" alt="カレンダーと天気の下に横長の雨量グラフ">
       </a>
       <figcaption><span id="caption">待機</span><span>752 × 954</span></figcaption>
     </figure>
@@ -360,13 +365,13 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
   </section>
 
   <section id="install" aria-labelledby="install-title">
-    <div><p class="eyebrow">v4.0.2　/　版123</p><h2 id="install-title">導入と更新</h2></div>
+    <div><p class="eyebrow">v4.1.0　/　版127</p><h2 id="install-title">導入と更新</h2></div>
     <div>
       <p>GT8DのAndroid 15向けです。配布ページから<strong>本体・中継の両APK</strong>と<strong> SHA256SUMS.txt</strong> を保存してください。ファイルを照合し、ADBで本体、中継の順に入れます。</p>
       <p>初めての方はYLuncherを既定のホームに設定し、設定の「許可のチェック」を開きます。v3から更新した方は、新しいパネルをオンにするとボードを使えます。</p>
       <div class="actions">
         <a class="button primary" href="https://github.com/munder-sa/YLuncher/blob/main/docs/install.md">導入手順を読む</a>
-        <a class="button" href="https://github.com/munder-sa/YLuncher/releases/tag/v4.0.2-release">配布ファイルを開く</a>
+        <a class="button" href="https://github.com/munder-sa/YLuncher/releases/tag/v4.1.0-release">配布ファイルを開く</a>
       </div>
     </div>
   </section>
@@ -392,18 +397,18 @@ button{cursor:pointer;font:inherit;background:none;border:none;color:inherit;tou
 <footer>
   <div class="wrap">
     <div class="footlinks">
-      <strong>YLuncher v4.0.2</strong>
+      <strong>YLuncher v4.1.0</strong>
       <a href="https://github.com/munder-sa/YLuncher">GitHub</a>
       <a href="https://github.com/munder-sa/YLuncher/blob/main/docs/README.md">資料一覧</a>
       <a href="https://github.com/munder-sa/YLuncher/blob/main/docs/CHANGELOG.md">更新履歴</a>
       <a href="https://open-meteo.com/">Open-Meteo</a>
       <a href="https://developer.yahoo.co.jp/sitemap/">Web Services by Yahoo! JAPAN</a>
     </div>
-    <p>ボードとホームの画面はv4.0.0にサンプルデータを入れた表示例です。風景は紹介用のイメージで、曲・歌詞・天気はデモ用です。</p>
+    <p>ボードとホームはv4.1.0の確認版に架空の曲・歌詞・天気を入れた表示例です。風景は紹介用のイメージです。</p>
   </div>
 </footer>
 <script>
-// Each still is an unmodified render of the v4.0.0 Android panel with sample media.
+// Each still is an unmodified render of the v4.1.0-beta3 Android panel with sample media.
 // The controls switch frames locally. No media, location or account access is requested.
 const sceneArt = document.getElementById('backdrop')
 const panelFrame = document.getElementById('board')
@@ -465,7 +470,7 @@ let currentMode = 'idle'
 let paused = false
 const hot = key => controls.querySelector('[data-key="' + key + '"]')
 function setFrame(img, file) {
-  const src = imageBase + file + '.webp'
+  const src = img === panelFrame ? 'img/v41/' + file + '.png' : imageBase + file + '.webp'
   if (img.getAttribute('src') === src) return
   img.classList.remove('changed')
   img.src = src
