@@ -13,6 +13,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -292,6 +294,70 @@ class DailyScreensTest {
         click("lists_board_enabled")
         legend.assertDoesNotExist()
         assertEquals(2, writes)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @TextLayoutMode(TextLayoutMode.Mode.REALISTIC)
+    fun lists_reduceMotionFollowsLegendAndSurvivesDisablingBoard() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1.3f)) {
+                LauncherTheme {
+                    Column(Modifier.width(289.dp).verticalScroll(rememberScrollState())) {
+                        ListsScreen(config, update, { it }, { listOf("a") })
+                    }
+                }
+            }
+        }
+        val toggle = rule.onNodeWithTag("lists_board_reduce_motion")
+        toggle.assertDoesNotExist()
+        click("lists_board_enabled")
+        val row = toggle.performScrollTo().assertIsDisplayed().assertIsOff().assertTextEquals("動きを減らす")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .assertWidthIsAtLeast(Dims.MinTouch).assertHeightIsAtLeast(Dims.MinTouch).getUnclippedBoundsInRoot()
+        assertTrue(rule.onNodeWithTag("lists_board_legend").getUnclippedBoundsInRoot().bottom <= row.top)
+        val label = rule.onNodeWithText("動きを減らす", useUnmergedTree = true).assertIsDisplayed()
+        assertFalse(label.textLayout().hasVisualOverflow)
+        val text = label.getUnclippedBoundsInRoot()
+        assertTrue(text.left >= row.left && text.right <= row.right && text.top >= row.top && text.bottom <= row.bottom)
+        toggle.performClick().assertIsOn()
+        assertTrue(config.boardReduceMotion)
+        click("lists_panel_add")
+        toggle.assertDoesNotExist()
+        click("lists_panel_pick_back")
+        click("lists_board_enabled")
+        toggle.assertDoesNotExist()
+        assertTrue(config.boardReduceMotion)
+        click("lists_board_enabled")
+        toggle.performScrollTo().assertIsOn().performClick().assertIsOff()
+        assertFalse(config.boardReduceMotion)
+        assertEquals(5, writes)
+    }
+
+    @Test fun lists_reduceMotionUsesLatestConfigAndWaitsForSuccessfulSave() {
+        config = config.copy(boardEnabled = true)
+        val pending = mutableListOf<(LauncherConfig) -> LauncherConfig>()
+        rule.setContent {
+            LauncherTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ListsScreen(config, { pending += it }, { it }, { listOf("a") })
+                }
+            }
+        }
+        val toggle = rule.onNodeWithTag("lists_board_reduce_motion")
+        toggle.performScrollTo().assertIsOff().performClick()
+        val change = pending.single()
+        val latest = config.copy(panelApps = listOf("a"), boardTab = BoardTab.Sets,
+            boardLayout = BoardLayout(wide = true), lyricsEnabled = true)
+        val saved = latest.copy(boardReduceMotion = true)
+        assertEquals(saved, change(latest))
+        assertEquals(saved, change(saved))
+        val disabled = latest.copy(boardEnabled = false)
+        assertEquals(disabled, change(disabled))
+        // 保存失敗時は新しい設定が届かない。再試行が成功して初めて切り替わる。
+        toggle.assertIsOff().performClick()
+        assertEquals(2, pending.size)
+        rule.runOnIdle { config = pending.last()(latest) }
+        toggle.assertIsOn()
+        assertEquals(saved, config)
     }
 
     @Test fun lists_dockSegmentsSaveAndManualReordersRemoves() {

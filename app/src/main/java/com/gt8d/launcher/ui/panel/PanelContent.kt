@@ -78,6 +78,7 @@ data class PanelState(
     val lyrics: com.gt8d.launcher.media.lyrics.LyricsState = com.gt8d.launcher.media.lyrics.LyricsState.Off,
     val lyricsEnabled: Boolean = false,
     val weather: WeatherState = WeatherState(),
+    val boardReduceMotion: Boolean = false,
 )
 
 data class PanelActions(

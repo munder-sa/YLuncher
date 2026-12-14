@@ -1,5 +1,8 @@
 package com.gt8d.launcher.ui.panel
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -10,22 +13,28 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.split.PanelPlacement
 import com.gt8d.launcher.ui.theme.Dims
+import kotlin.math.roundToInt
 
 private val PanelGap = 7.dp
 internal val BoardSelectionBackground = Color(0xFF353535)
@@ -112,7 +121,7 @@ internal fun BoardPanelContent(
                             )
                         }
                     }
-                    BoardTabs(tab, onSelect)
+                    BoardTabs(tab, state.boardReduceMotion, onSelect)
                 }
                 Dock(
                     state.dockStatus, state.dockApps, state.showCar, showHome = true,
@@ -125,28 +134,62 @@ internal fun BoardPanelContent(
 }
 
 @Composable
-private fun BoardTabs(tab: BoardTab, onSelect: (BoardTab) -> Unit) {
+internal fun boardMotionReduced(reduceMotion: Boolean): Boolean {
+    val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    return reduceMotion || scale?.scaleFactor == 0f
+}
+
+private val TabPadding = 10.5.dp
+private val TabBackgroundHeight = 56.dp
+private val TabSlide = tween<Float>(140, easing = CubicBezierEasing(.2f, 0f, .1f, 1f))
+private val BoardTab.inset get() = when (this) {
+    BoardTab.Board -> 6.5.dp
+    BoardTab.Apps -> 0.dp
+    BoardTab.Sets -> (-6.5).dp
+}
+
+@Composable
+private fun BoardTabs(tab: BoardTab, reduceMotion: Boolean, onSelect: (BoardTab) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        val width = constraints.maxWidth
+        val density = LocalDensity.current
+        // Row の等分で生じる ±1px は先頭のタブに入る。余白も図柄と同じく左右別に丸める。
+        val third = (width / 3f).roundToInt()
+        val start = when (tab) {
+            BoardTab.Board -> 0
+            BoardTab.Apps -> width - 2 * third
+            BoardTab.Sets -> width - third
+        }
+        val slot = if (tab == BoardTab.Board) width - 2 * third else third
+        val left = with(density) { (TabPadding + tab.inset).roundToPx() }
+        val right = with(density) { (TabPadding - tab.inset).roundToPx() }
+        val target = start + left
+        val position = if (boardMotionReduced(reduceMotion)) null else key(width, density.density) {
+            animateFloatAsState(target.toFloat(), TabSlide, label = "boardTab")
+        }
+        Box(Modifier.offset { IntOffset(position?.value?.roundToInt() ?: target, 0) }
+            .width(with(density) { (slot - left - right).coerceAtLeast(0).toDp() })
+            .height(TabBackgroundHeight).background(BoardSelectionBackground, RoundedCornerShape(50)))
+        BoardTabButtons(tab, onSelect)
+    }
+}
+
+@Composable
+private fun BoardTabButtons(tab: BoardTab, onSelect: (BoardTab) -> Unit) {
     Row(Modifier.fillMaxWidth().selectableGroup().testTag("board_tabs")) {
         for (entry in BoardTab.entries) {
             val selected = tab == entry
             // 両端の図柄と背景だけを内側に寄せ、押せる範囲は全幅の3等分を保つ。
-            val inset = when (entry) {
-                BoardTab.Board -> 6.5.dp
-                BoardTab.Apps -> 0.dp
-                BoardTab.Sets -> (-6.5).dp
-            }
             Box(
                 Modifier.weight(1f).height(Dims.MinTouch)
                     .selectable(selected, role = Role.Tab) { if (!selected) onSelect(entry) }
                     .semantics { contentDescription = entry.label }
                     .testTag("board_tab_${entry.name.lowercase()}")
-                    .padding(start = 10.5.dp + inset, end = 10.5.dp - inset),
+                    .padding(start = TabPadding + entry.inset, end = TabPadding - entry.inset),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
-                    Modifier.fillMaxWidth().height(56.dp)
-                        .then(if (selected) Modifier.background(BoardSelectionBackground, RoundedCornerShape(50))
-                            else Modifier),
+                    Modifier.fillMaxWidth().height(TabBackgroundHeight),
                     contentAlignment = Alignment.Center,
                 ) {
                     BoardTabIcon(entry, tint = if (selected) Color.White else Color(0xFFD6D5DD))

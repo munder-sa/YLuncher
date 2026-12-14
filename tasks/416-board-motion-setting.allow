@@ -1,0 +1,9 @@
+write app/src/main/java/com/gt8d/launcher/config/Model.kt
+write app/src/main/java/com/gt8d/launcher/config/ConfigCodec.kt
+write app/src/main/java/com/gt8d/launcher/settings/ListsScreen.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelContent.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelContent.kt
+write app/src/test/java/com/gt8d/launcher/config/BoardConfigTest.kt
+write app/src/test/java/com/gt8d/launcher/settings/DailyScreensTest.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardPanelContentTest.kt
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests com.gt8d.launcher.config.BoardConfigTest --tests com.gt8d.launcher.config.ConfigRepositoryTest --tests com.gt8d.launcher.settings.DailyScreensTest --tests com.gt8d.launcher.ui.panel.BoardPanelContentTest

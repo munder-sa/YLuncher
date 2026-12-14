@@ -1,13 +1,20 @@
 package com.gt8d.launcher.ui.panel
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.ScreenSet
@@ -20,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w900dp-h1000dp")
@@ -52,6 +60,138 @@ class BoardPanelContentTest : BoardComposeTest() {
                 }) {
                 MusicBoard(state, actions, false, BoardControls(false, false, false, false, false), null)
             }
+        }
+    }
+
+    // 図柄より上の走査線で灰色の両端を拾う。複数の背景が離れて残っていれば幅も合わない。
+    private fun grayCenter(density: Density = rule.density): Float {
+        val tabs = bounds("board_tabs")
+        val y = tabs.top.toInt() + with(density) { 10.dp.roundToPx() }
+        return rule.runOnIdle {
+            val view = controller.get().findViewById<View>(android.R.id.content)
+            val line = Bitmap.createBitmap(tabs.width.toInt(), 1, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(line).apply { translate(-tabs.left, -y.toFloat()) })
+                val gray = (0 until line.width).filter { line.getPixel(it, 0) == 0xFF353535.toInt() }
+                assertTrue("灰色の選択背景がない", gray.isNotEmpty())
+                assertEquals(gray.last() - gray.first() + 1, gray.size)
+                tabs.left + (gray.first() + gray.last() + 1) / 2f
+            } finally {
+                line.recycle()
+            }
+        }
+    }
+
+    private fun nextFrame(change: () -> Unit) {
+        rule.runOnIdle {
+            change()
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+    }
+
+    private fun selectTab(entry: BoardTab) {
+        val button = node("board_tab_${entry.name.lowercase()}")
+        button.performSemanticsAction(SemanticsActions.OnClick)
+        nextFrame { assertEquals(entry, tab) }
+        button.assertIsSelected()
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyGrayBackgroundTravelsWhileRetappingAndRevertingSelection() {
+        state = state.copy(placement = PanelPlacement.Left)
+        panel()
+        val dock = bounds("dock")
+        val tabs = bounds("board_tabs")
+        val body = bounds("music_board")
+        val inset = with(rule.density) { 6.5.dp.toPx() }
+        val board = bounds("board_tab_board").center.x + inset
+        val apps = bounds("board_tab_apps").center.x
+        val sets = bounds("board_tab_sets").center.x - inset
+        assertEquals(board, grayCenter(), 1f)
+        rule.mainClock.autoAdvance = false
+        try {
+            selectTab(BoardTab.Apps)
+            node("music_board").assertDoesNotExist()
+            assertEquals(body, bounds("board_apps_grid"))
+            rule.mainClock.advanceTimeBy(48)
+            val moving = grayCenter()
+            assertTrue("$board < $moving < $apps", moving > board && moving < apps)
+            node("board_app_p1/Main").performSemanticsAction(SemanticsActions.OnClick)
+            selectTab(BoardTab.Sets)
+            node("board_apps_grid").assertDoesNotExist()
+            assertEquals(body, bounds("panel_sets"))
+            node("panel_set_pair").performSemanticsAction(SemanticsActions.OnClick)
+            val interrupted = grayCenter()
+            assertTrue("$moving <= $interrupted < $apps", interrupted >= moving && interrupted < apps)
+            rule.mainClock.advanceTimeBy(80)
+            val onward = grayCenter()
+            assertTrue("$apps < $onward < $sets", onward > apps && onward < sets)
+            assertEquals(tabs, bounds("board_tabs"))
+            assertEquals(dock, bounds("dock"))
+            assertEquals(listOf("Apps", "p1", "Sets", "set1"), events)
+            rule.mainClock.advanceTimeBy(80)
+            assertEquals(sets, grayCenter(), 1f)
+            // 保存できず親が選択を戻した場合もその値を追う。
+            nextFrame { tab = BoardTab.Board }
+            assertEquals(body, bounds("music_board"))
+            rule.mainClock.advanceTimeBy(160)
+            assertEquals(board, grayCenter(), 1f)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun restoredTabResizeAndReducedMotionPlaceBackgroundImmediately() {
+        tab = BoardTab.Sets
+        rule.mainClock.autoAdvance = false
+        try {
+            panel()
+            val inset = with(rule.density) { 6.5.dp.toPx() }
+            assertEquals(bounds("board_tab_sets").center.x - inset, grayCenter(), 1f)
+            nextFrame { tab = BoardTab.Apps }
+            rule.mainClock.advanceTimeBy(48)
+            assertTrue(grayCenter() > bounds("board_tab_apps").center.x)
+            nextFrame { width = 390.dp }
+            node("board_tabs").assertWidthIsEqualTo(289.dp)
+            assertEquals(bounds("board_tab_apps").center.x, grayCenter(), 1f)
+            nextFrame { tab = BoardTab.Board }
+            rule.mainClock.advanceTimeBy(48)
+            val board = bounds("board_tab_board").center.x + inset
+            assertTrue(grayCenter() > board)
+            nextFrame { state = state.copy(boardReduceMotion = true) }
+            assertEquals(board, grayCenter(), 1f)
+            selectTab(BoardTab.Sets)
+            assertEquals(bounds("board_tab_sets").center.x - inset, grayCenter(), 1f)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun densityChangeSnapsEvenWhenTabWidthInPixelsStaysTheSame() {
+        var density by mutableStateOf(Density(1f))
+        state = state.copy(needsPermission = false)
+        host {
+            CompositionLocalProvider(LocalDensity provides density) {
+                // ドックと余白の101dpを除いた幅を405pxに固定する。
+                Box(Modifier.size(101.dp + 405.dp / density.density, 480.dp)) {
+                    BoardPanelContent(state, actions, tab, { tab = it }, apps = {}) {}
+                }
+            }
+        }
+        val widthPx = bounds("board_tabs").width
+        rule.mainClock.autoAdvance = false
+        try {
+            nextFrame { tab = BoardTab.Sets }
+            rule.mainClock.advanceTimeBy(48)
+            assertTrue(grayCenter(density) < bounds("board_tab_sets").center.x - 6.5f)
+            nextFrame { density = Density(2f) }
+            assertEquals(widthPx, bounds("board_tabs").width, 0f)
+            assertEquals(bounds("board_tab_sets").center.x - 13f, grayCenter(density), 1f)
+        } finally {
+            rule.mainClock.autoAdvance = true
         }
     }
 

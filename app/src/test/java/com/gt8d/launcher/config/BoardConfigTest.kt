@@ -13,6 +13,33 @@ class BoardConfigTest {
 
     private fun withFields(fields: String) = currentConfigFixture.dropLast(1) + ",$fields}"
 
+    @Test fun reduceMotion_isOptionalInV3AndRoundTripsWithEitherPanel() {
+        assertFalse(original.boardReduceMotion)
+        assertEquals(original, ConfigCodec.decode(withFields(""""boardReduceMotion":false""")))
+        for (enabled in listOf(false, true)) {
+            val config = original.copy(boardEnabled = enabled, boardTab = BoardTab.Sets,
+                boardLayout = BoardLayout(lowerWide = true, lowerSingle = BoardWidget.Rain), lyricsEnabled = true)
+            val defaults = Json.parseToJsonElement(ConfigCodec.encode(config)).jsonObject
+            assertEquals(JsonPrimitive(3), defaults["version"])
+            assertFalse("boardReduceMotion" in defaults)
+            val reduced = config.copy(boardReduceMotion = true)
+            val encoded = ConfigCodec.encode(reduced)
+            assertEquals(JsonPrimitive(true), Json.parseToJsonElement(encoded).jsonObject["boardReduceMotion"])
+            assertEquals(reduced, ConfigCodec.decode(encoded))
+        }
+    }
+
+    @Test fun invalidReduceMotion_preservesOtherFieldsAndRecoversIndependently() {
+        val config = original.copy(boardEnabled = true, boardTab = BoardTab.Apps,
+            boardLayout = BoardLayout(wide = true, single = BoardWidget.Forecast), lyricsEnabled = true)
+        val prefix = ConfigCodec.encode(config).dropLast(1)
+        for (bad in listOf("null", "1", "0", "{}", "[]", "\"true\"", "\"false\"")) {
+            assertEquals(bad, config, ConfigCodec.decode("""$prefix,"boardReduceMotion":$bad}"""))
+        }
+        assertEquals(original.copy(boardReduceMotion = true),
+            ConfigCodec.decode(withFields(""""boardEnabled":"true","boardReduceMotion":true""")))
+    }
+
     @Test fun oldV3_keepsLegacyTabAndDefaultsToDisabledBoard() {
         assertEquals(3, original.version)
         assertEquals(PanelView.Sets, original.panelView)

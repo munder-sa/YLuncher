@@ -70,6 +70,8 @@ data class LauncherConfig(
     val boardTab: BoardTab = BoardTab.Board,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val boardLayout: BoardLayout = BoardLayout(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val boardReduceMotion: Boolean = false,
 )
 
 @Serializable

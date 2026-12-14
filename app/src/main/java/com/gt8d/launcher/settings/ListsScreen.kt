@@ -98,7 +98,22 @@ fun ListsScreen(
             }
             Switch(config.boardEnabled, onCheckedChange = null)
         }
-        if (config.boardEnabled) BoardTabLegend()
+        if (config.boardEnabled) {
+            BoardTabLegend()
+            Row(Modifier.fillMaxWidth().heightIn(min = Dims.MinTouch).background(Palette.Panel)
+                .testTag("lists_board_reduce_motion")
+                .toggleable(config.boardReduceMotion, role = Role.Switch) { reduce ->
+                    onUpdate { latest ->
+                        if (!latest.boardEnabled || latest.boardReduceMotion == reduce) latest
+                        else latest.copy(boardReduceMotion = reduce)
+                    }
+                }
+                .padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("動きを減らす", Modifier.weight(1f).padding(end = 8.dp),
+                    color = Color.White, fontSize = Dims.BodyText)
+                Switch(config.boardReduceMotion, onCheckedChange = null)
+            }
+        }
     }
     val autoDock = config.dockMode == DockMode.Auto
     val dock = if (autoDock) dockAppsFor(config.dockMode, config.dockApps, frequent, catalog.installed(), excluded)
