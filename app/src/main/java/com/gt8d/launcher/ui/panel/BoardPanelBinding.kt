@@ -177,7 +177,10 @@ internal fun BoundMusicBoard(
     onEdit: (Boolean) -> Unit = {},
     playback: State<BoardPanelBinding?>,
     homeAppInfo: ((String) -> AppInfo)? = null,
+    displayMode: BoardDisplayMode? = null,
 ) {
+    // 直接呼び出す場合も、購読開始前・解除後の null は待機の確定ではない。
+    val mode = if (homeAppInfo == null) displayMode ?: remember { BoardDisplayMode() } else null
     val binding = playback.value ?: return
     val now = binding.now
     val position = rememberPanelPlaybackPosition(now, elapsedRealtime)
@@ -217,6 +220,7 @@ internal fun BoundMusicBoard(
         layout = layout,
         onEdit = onEdit,
         homeAppInfo = homeAppInfo,
+        displayMode = mode,
         lyricsDeferred = lyricsDeferred,
         widgetWeather = {
             val weather = AppGraph.weather

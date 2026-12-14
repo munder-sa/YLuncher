@@ -25,6 +25,7 @@ import com.gt8d.launcher.ui.theme.Palette
 import com.gt8d.launcher.ui.layout.PanelLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gt8d.launcher.ui.lifecycle.VisibleUiEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +73,7 @@ internal fun PanelScreen(
     elapsedRealtime: () -> Long = SystemClock::elapsedRealtime,
     fromPanelActivity: Boolean = false,
     splitPlaybackMemory: BoardPlaybackMemory? = null,
+    splitDisplayMode: BoardDisplayMode? = null,
     onLaunchApp: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -82,6 +84,13 @@ internal fun PanelScreen(
     val config = homeConfig ?: latestConfig ?: return
     val board = if (fromPanelActivity && inSplit && config.boardEnabled) {
         rememberBoardTabSelection(config.boardTab)
+    } else null
+    // 設定で旧パネルに戻した場合は、アプリ一覧やアイコン待ちでも選択を解除する。
+    if (!config.boardEnabled && splitDisplayMode?.expandedPackage != null) {
+        SideEffect { splitDisplayMode.collapse() }
+    }
+    val displayMode = if (board != null) {
+        splitDisplayMode ?: remember(splitPlaybackMemory) { BoardDisplayMode() }
     } else null
     var pending by rememberSaveable { mutableStateOf<PanelView?>(null) }
     val scope = rememberCoroutineScope()
@@ -296,7 +305,8 @@ internal fun PanelScreen(
                 canEditLower = { playback?.value?.let { it.now == null } == true },
             ) { onEdit ->
                 if (playback != null) {
-                    BoundMusicBoard(panelState, panelActions, elapsedRealtime, config.boardLayout, onEdit, playback)
+                    BoundMusicBoard(panelState, panelActions, elapsedRealtime, config.boardLayout, onEdit, playback,
+                        displayMode = displayMode)
                 }
             }
             return

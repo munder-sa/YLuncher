@@ -347,6 +347,33 @@ class BoardPanelBindingTest : BoardComposeTest() {
         assertObservers(1)
     }
 
+    @Test fun bindingWaitKeepsExpansionUntilVideoIsActuallyDisplayed() {
+        prepare()
+        val remote = startSong()
+        val owner = PanelTestLifecycle().apply { resume() }
+        host {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                PanelScreen(true, homeConfig = config, fromPanelActivity = true, onLaunchApp = {})
+            }
+        }
+        node("board_expand").performClick()
+        rule.runOnIdle { owner.stop() }
+        assertObservers(0)
+        node("music_board").assertDoesNotExist()
+        rule.runOnIdle { owner.resume() }
+        node("board_expand").assertContentDescriptionEquals("ボードに戻る")
+        node("dock_applist").performScrollTo().performClick()
+        assertObservers(0)
+        rule.runOnIdle { remote.callbacks.single().onMetadataChanged(metadata("456", 2)) }
+        node("applist_close").performClick()
+        node("board_video").assertIsDisplayed()
+        node("board_expand").assertDoesNotExist()
+        rule.runOnIdle { remote.callbacks.single().onMetadataChanged(metadata("123")) }
+        node("board_expand").assertContentDescriptionEquals("音楽を拡大")
+        node("board_date").assertIsDisplayed()
+        assertObservers(1)
+    }
+
     private fun dragToEnd() = node("board_seek").performTouchInput {
         down(center)
         moveTo(Offset(width - 1f, centerY))

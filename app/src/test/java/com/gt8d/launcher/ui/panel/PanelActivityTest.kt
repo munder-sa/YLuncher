@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ApplicationProvider
 import com.gt8d.launcher.AppGraph
 import com.gt8d.launcher.config.BoardLayout
+import com.gt8d.launcher.config.BoardTab
 import com.gt8d.launcher.config.BoardWidget
 import com.gt8d.launcher.config.Defaults
 import com.gt8d.launcher.config.LastSetIndexFixture
@@ -29,6 +30,8 @@ import com.gt8d.launcher.foreground.UsageStatsForegroundEvents
 import com.gt8d.launcher.media.MediaWatcher
 import com.gt8d.launcher.media.MediaWatcherTest.ControllerShadow
 import com.gt8d.launcher.media.MediaWatcherTest.TransportShadow
+import com.gt8d.launcher.media.lyrics.*
+import com.gt8d.launcher.media.lyricsRequest
 import com.gt8d.launcher.sets.SetRunnerDeps
 import com.gt8d.launcher.curtain.CurtainController
 import com.gt8d.launcher.curtain.CurtainView
@@ -482,14 +485,15 @@ class PanelActivityTest {
         }
     }
 
+    private fun assertObservers(expected: Int) = rule.runOnIdle {
+        val cache = checkNotNull(MediaWatcher.javaClass.getDeclaredField("cache")
+            .apply { isAccessible = true }.get(MediaWatcher))
+        val observers = cache.javaClass.getDeclaredField("boardObservers")
+            .apply { isAccessible = true }.get(cache) as Set<*>
+        assertEquals(expected, observers.size)
+    }
+
     private fun returnFromBoardSettings(whileOpen: () -> Unit = {}) {
-        fun assertObservers(expected: Int) = rule.runOnIdle {
-            val cache = checkNotNull(MediaWatcher.javaClass.getDeclaredField("cache")
-                .apply { isAccessible = true }.get(MediaWatcher))
-            val observers = cache.javaClass.getDeclaredField("boardObservers")
-                .apply { isAccessible = true }.get(cache) as Set<*>
-            assertEquals(expected, observers.size)
-        }
         assertObservers(1)
         settingsLongPress()
         rule.onNodeWithTag("settings_back").assertIsDisplayed()
@@ -503,6 +507,176 @@ class PanelActivityTest {
         rule.onNodeWithTag("music_board").assertIsDisplayed()
         assertFalse(controller!!.get().settingsShown)
         assertObservers(1)
+    }
+
+    private fun visitTab(tab: BoardTab, whileHidden: () -> Unit = {}) {
+        fun select(target: BoardTab) {
+            val button = rule.onNodeWithTag("board_tab_${target.name.lowercase()}")
+            button.performClick().assertIsSelected()
+            rule.waitUntil(5000L) { AppGraph.latestConfig.value?.boardTab == target }
+        }
+        select(tab)
+        rule.onNodeWithTag("music_board").assertDoesNotExist()
+        assertObservers(0)
+        whileHidden()
+        select(BoardTab.Board)
+        rule.onNodeWithTag("music_board").assertIsDisplayed()
+        assertObservers(1)
+    }
+
+    private fun expandButton(expanded: Boolean) = rule.onNodeWithTag("board_expand")
+        .assertIsDisplayed().assertContentDescriptionEquals(if (expanded) "ボードに戻る" else "音楽を拡大")
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun expandedSongFollowsSameAppAcrossTabsAndHonorsBackAndCollapse() {
+        withSplitSongs(Defaults.PKG_APPLE_MUSIC) { a, b, _ ->
+            expandButton(false).performClick()
+            visitTab(BoardTab.Apps) {
+                // 非表示中の一時的な別アプリの再生は追わない。
+                a.setPlaying(false)
+                b.setPlaying(true)
+                b.setPlaying(false)
+                rule.runOnIdle {
+                    a.metadataValue = MediaMetadata.Builder(a.metadataValue!!)
+                        .putString(MediaMetadata.METADATA_KEY_MEDIA_ID, "C")
+                        .putString(MediaMetadata.METADATA_KEY_TITLE, "曲C").build()
+                    a.callbacks.single().onMetadataChanged(a.metadataValue)
+                }
+                a.setPlaying(true)
+            }
+            rule.onNodeWithTag("board_title").assertTextEquals("曲C")
+            expandButton(true)
+            visitTab(BoardTab.Sets)
+            expandButton(true).performClick()
+            visitTab(BoardTab.Apps)
+            expandButton(false).performClick()
+            rule.runOnIdle { controller!!.get().onBackPressedDispatcher.onBackPressed() }
+            expandButton(false)
+            returnFromBoardSettings()
+            expandButton(false)
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun settingsRestoresExpandedPauseButNotAfterImmediateSplitReentry() {
+        withSplitSongs(Defaults.PKG_APPLE_MUSIC) { a, _, _ ->
+            expandButton(false).performClick()
+            a.setPlaying(false)
+            returnFromBoardSettings()
+            rule.onNodeWithTag("board_play").assertContentDescriptionEquals("再生")
+            expandButton(true)
+            rule.runOnIdle {
+                val activity = controller!!.get()
+                for (split in listOf(false, true)) {
+                    shadowOf(activity).setInMultiWindowMode(split)
+                    activity.onMultiWindowModeChanged(split, app.resources.configuration)
+                }
+            }
+            rule.onNodeWithTag("board_title").assertTextEquals("曲A")
+            expandButton(false)
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun returningToDifferentMusicOrStoppedPlaybackForgetsExpansion() {
+        withSplitSongs(Defaults.PKG_APPLE_MUSIC) { a, b, _ ->
+            expandButton(false).performClick()
+            visitTab(BoardTab.Sets) {
+                a.setPlaying(false)
+                b.setPlaying(true)
+            }
+            rule.onNodeWithTag("board_title").assertTextEquals("曲B")
+            expandButton(false)
+            a.setPlaying(true)
+            rule.onNodeWithTag("board_title").assertTextEquals("曲A")
+            expandButton(false).performClick()
+            b.setPlaying(false)
+            returnFromBoardSettings {
+                a.state = PlaybackState.Builder().setState(PlaybackState.STATE_STOPPED, 0L, 0f).build()
+                a.callbacks.single().onPlaybackStateChanged(a.state)
+            }
+            rule.onNodeWithTag("board_music").assertDoesNotExist()
+            rule.onNodeWithTag("board_play").assertDoesNotExist()
+            a.setPlaying(true)
+            expandButton(false)
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun disablingNewPanelInSettingsClearsExpansionBeforeNextEnable() {
+        withSplitSongs(Defaults.PKG_APPLE_MUSIC) { _, _, _ ->
+            fun switchPanel(enabled: Boolean) {
+                settingsLongPress()
+                assertObservers(0)
+                rule.onNodeWithTag("settings_item_lists").performScrollTo().performClick()
+                rule.onNodeWithTag("lists_board_enabled").performScrollTo().performClick()
+                rule.waitUntil(5000L) { AppGraph.latestConfig.value?.boardEnabled == enabled }
+                repeat(2) { rule.onNodeWithTag("settings_back").performClick() }
+            }
+            expandButton(false).performClick()
+            expandButton(true)
+            switchPanel(false)
+            rule.onNodeWithTag("panel_view_segment").assertIsDisplayed()
+            assertObservers(0)
+            switchPanel(true)
+            rule.waitUntil(5000L) { rule.onNodeWithTag("music_board").isDisplayed() }
+            expandButton(false)
+        }
+    }
+
+    @Test
+    @Config(shadows = [ControllerShadow::class, TransportShadow::class])
+    fun lyricsReturnAcrossTabsAndSettingsUsesLatestSharedPreference() {
+        withSplitSongs(Defaults.PKG_APPLE_MUSIC) { a, _, _ ->
+            rule.runOnIdle {
+                a.metadataValue = MediaMetadata.Builder(a.metadataValue!!)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, "歌手")
+                    .putString(MediaMetadata.METADATA_KEY_ALBUM, "split-mode").build()
+                a.callbacks.single().onMetadataChanged(a.metadataValue)
+            }
+            // 実際の取得先に単語同期済みのキャッシュを用意し、通信せず歌詞欄まで確かめる。
+            val request = checkNotNull(MediaWatcher.nowPlaying.value?.lyricsRequest)
+            val cache = AppGraph.lyrics.javaClass.getDeclaredField("amllCache")
+                .apply { isAccessible = true }.get(AppGraph.lyrics) as AmllCache
+            val dir = cache.javaClass.getDeclaredField("dir").apply { isAccessible = true }.get(cache) as java.io.File
+            val file = dir.resolve(AmllCache.key(request) + ".json")
+            val original = file.takeIf { it.exists() }?.readBytes()
+            val lines = listOf(LyricLine(0L, "始まり", listOf(LyricWord(0L, 0))), LyricLine(1000L, "曲Aの歌詞"))
+            val result = AmllResult(LyricsState.Synced(lines), AmllReason.INDEX_TEXT,
+                AmllTarget("raw-lyrics", "split-mode.ttml"), cacheable = true)
+            fun assertLyrics() {
+                expandButton(true)
+                rule.onNodeWithTag("player_lyrics_toggle").assertIsOn()
+                rule.waitUntil(5000L) { rule.onNodeWithContentDescription("歌詞").isDisplayed() }
+                rule.onNodeWithTag("player_lyrics").assertIsDisplayed()
+                assertEquals(result.state, AppGraph.lyrics.state.value)
+            }
+            try {
+                cache.put(request, null, result)
+                assertEquals(result, cache.get(request, null))
+                expandButton(false).performClick()
+                rule.onNodeWithTag("player_lyrics_toggle").assertIsOff().performClick()
+                rule.waitUntil(5000L) { AppGraph.latestConfig.value?.lyricsEnabled == true }
+                assertLyrics()
+                visitTab(BoardTab.Apps)
+                assertLyrics()
+                returnFromBoardSettings()
+                assertLyrics()
+                returnFromBoardSettings {
+                    runBlocking { AppGraph.config.update { it.copy(lyricsEnabled = false) } }
+                }
+                rule.waitUntil(5000L) { AppGraph.latestConfig.value?.lyricsEnabled == false }
+                expandButton(true)
+                rule.onNodeWithTag("player_lyrics_toggle").assertIsOff()
+                rule.onNodeWithTag("player_lyrics").assertDoesNotExist()
+            } finally {
+                if (original == null) file.delete() else file.writeBytes(original)
+            }
+        }
     }
 
     @Test

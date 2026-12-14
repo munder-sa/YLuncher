@@ -74,6 +74,7 @@ internal fun MusicBoard(
     onEdit: (rightSlot: Boolean) -> Unit = {},
     homeAppInfo: ((String) -> AppInfo)? = null,
     lyricsDeferred: Boolean = false,
+    displayMode: BoardDisplayMode? = null,
     widgetWeather: @Composable () -> WeatherState = { state.weather },
 ) {
     // 左ドックのために親が RTL でも、前後・シーク・日付の並びは変えない。
@@ -108,10 +109,14 @@ internal fun MusicBoard(
             return@CompositionLocalProvider
         }
 
-        // 同じアプリの音楽が続く間だけ拡大を保ち、スクロールとプレイヤーは曲ごとに作り直す。
+        // 表示対象が確定した画面だけで判定する。別アプリ・動画・待機では初回から通常表示。
+        val mode = displayMode ?: remember { BoardDisplayMode() }
         val musicPackage = if (video) null else state.now?.pkg
-        var expanded by remember(musicPackage) { mutableStateOf(false) }
-        BackHandler(enabled = expanded) { expanded = false }
+        val expanded = musicPackage != null && mode.expandedPackage == musicPackage
+        if (!expanded && mode.expandedPackage != null) {
+            SideEffect { mode.collapse() }
+        }
+        BackHandler(enabled = expanded) { mode.collapse() }
         // 退場中も購読の要否は再生状態で決め、下段には待機中の値を残す。
         val idle = state.now == null
         val weather = if (!expanded && layout.needsWeatherFor(idle)) widgetWeather() else state.weather
@@ -143,7 +148,7 @@ internal fun MusicBoard(
                         BoardPlayer(
                             now = now, position = state.position, actions = actions,
                             controls = capabilities, video = video, height = playerHeight, time = time,
-                            expanded = expanded, onExpand = { expanded = !expanded },
+                            expanded = expanded, onExpand = { mode.toggle(now.pkg) },
                             lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled,
                             lyricsDeferred = lyricsDeferred,
                             onEdit = { onEdit(false) },

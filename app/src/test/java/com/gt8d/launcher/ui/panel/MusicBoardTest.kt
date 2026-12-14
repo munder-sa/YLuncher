@@ -1377,6 +1377,49 @@ class MusicBoardTest : BoardComposeTest() {
         rule.onNode(hasAnyAncestor(hasTestTag("player_lyrics")) and hasText(text)).assertIsDisplayed()
     }
 
+    @Test fun localBindingDistinguishesWaitingFromConfirmedIdle() {
+        AppGraph.init(ApplicationProvider.getApplicationContext())
+        val active = BoardPanelBinding(BoardPlaybackState(BoardKind.Music, song)) { _, _, _ -> false }
+        val playback = mutableStateOf<BoardPanelBinding?>(active)
+        host {
+            BoundMusicBoard(state, actions, elapsedRealtime = { 0L }, playback = playback,
+                layout = BoardLayout(left = BoardWidget.Empty))
+        }
+        touch("board_expand").performClick()
+        update { playback.value = null }
+        node("music_board").assertDoesNotExist()
+        update { playback.value = active }
+        checkExpandedMusic()
+        update { playback.value = BoardPanelBinding(BoardPlaybackState()) { _, _, _ -> false } }
+        node("music_board").assertIsDisplayed()
+        node("board_music").assertDoesNotExist()
+        update { playback.value = active }
+        node("board_expand").assertContentDescriptionEquals("音楽を拡大")
+        node("board_date").assertIsDisplayed()
+    }
+
+    @Test fun restoredExpansionUsesOnlyCurrentLyricsAndNeverStartsHiddenWeather() {
+        val mode = BoardDisplayMode().apply { expand(song.pkg) }
+        var shown by mutableStateOf(true)
+        state = state.copy(lyricsEnabled = true, lyrics = LyricsState.Plain("元の歌詞"))
+        host {
+            if (shown) {
+                MusicBoard(state, actions, video, controls, itemKey, Modifier.size(405.dp, 545.dp),
+                    displayMode = mode, widgetWeather = { error("拡大中の天気購読") })
+            }
+        }
+        checkExpandedLyrics("元の歌詞")
+        update { shown = false }
+        node("music_board").assertDoesNotExist()
+        changeTrack(song.copy(title = "次の曲", metaTitle = "次の曲"))
+        update { shown = true }
+        checkExpandedLyrics("歌詞を探しています…")
+        rule.onNodeWithText("元の歌詞").assertDoesNotExist()
+        update { state = state.copy(lyrics = LyricsState.Plain("次の歌詞")) }
+        checkExpandedLyrics("次の歌詞")
+        rule.onNodeWithText("元の歌詞").assertDoesNotExist()
+    }
+
     @Test fun expandedLyricsShowLoadingDuringSameTitleTrackMatchAndRespectReturnToArtwork() {
         val first = song.copy(lyricsIdentity = LyricsIdentity("123"),
             artwork = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888))

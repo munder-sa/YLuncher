@@ -88,16 +88,21 @@ class PanelActivity : ComponentActivity() {
     internal var pipLaunchApp: (String) -> Boolean = { pkg -> appLauncher.startApp(pkg, false) }
     internal var pipLaunchComponent: (ComponentName) -> Boolean = { component -> appLauncher.startComponent(component, false) }
 
-    // 設定を開いても復元判定だけは残し、分割を抜けた時点で破棄する。
-    private var splitPlaybackMemory by mutableStateOf<BoardPlaybackMemory?>(null)
+    // 設定の往復では維持し、次の描画前に分割し直しても両方を作り直す。
+    private class SplitBoardState {
+        val playbackMemory = BoardPlaybackMemory()
+        val displayMode = BoardDisplayMode()
+    }
+
+    private var splitBoard by mutableStateOf<SplitBoardState?>(null)
     private var settingsOpen by mutableStateOf(false)
     private var settingsInitialRoute: SettingsRoute? = null
     internal val settingsShown: Boolean get() = settingsOpen
     private var safetyMode = false
 
     private fun updateSplitState(inSplit: Boolean) {
-        if (!inSplit) splitPlaybackMemory = null
-        else if (splitPlaybackMemory == null) splitPlaybackMemory = BoardPlaybackMemory()
+        if (!inSplit) splitBoard = null
+        else if (splitBoard == null) splitBoard = SplitBoardState()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -154,8 +159,9 @@ class PanelActivity : ComponentActivity() {
                                 initialRoute = settingsInitialRoute,
                                 onOpenSet = { settingsOpen = false; AppGraph.runner.open(it) })
                         } else PanelScreen(
-                            inSplit = splitPlaybackMemory != null,
-                            splitPlaybackMemory = splitPlaybackMemory,
+                            inSplit = splitBoard != null,
+                            splitPlaybackMemory = splitBoard?.playbackMemory,
+                            splitDisplayMode = splitBoard?.displayMode,
                             placement = placement,
                             onNewSet = {
                                 if (isInMultiWindowMode) {
