@@ -20,9 +20,18 @@ final class LocalAdb {
     static final String SOCKET_NAME = "gt8d-ipv6-guard";
 
     static String shell(String command) throws IOException {
+        return shell(command, 3500, false);
+    }
+
+    /** Longer fixed wait for the status bar height command (PC version allows 75 s); the end marker is required. */
+    static String shellHeight(String command) throws IOException {
+        return shell(command, 80000, true);
+    }
+
+    private static String shell(String command, int timeoutMs, boolean requireEnd) throws IOException {
         try (LocalSocket socket = new LocalSocket()) {
             socket.connect(new LocalSocketAddress(SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT));
-            socket.setSoTimeout(3500);
+            socket.setSoTimeout(timeoutMs);
             DataInputStream in = new DataInputStream(socket.getInputStream());
             OutputStream out = socket.getOutputStream();
             send(out, CNXN, 0x01000000, 4096, bytes("host::\0"));
@@ -47,6 +56,7 @@ final class LocalAdb {
                 } else if (message.command == CLSE) {
                     send(out, CLSE, 1, message.arg0, new byte[0]);
                     if (!opened) throw new IOException("ADBシェルを開始できません");
+                    if (requireEnd) throw new IOException("ADB接続が途中で切断されました");
                     return new String(result.toByteArray(), StandardCharsets.UTF_8);
                 } else {
                     throw new IOException("予期しないADB応答です");

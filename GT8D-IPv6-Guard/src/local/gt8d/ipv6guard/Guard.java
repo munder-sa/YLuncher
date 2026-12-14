@@ -20,7 +20,8 @@ import java.util.regex.Pattern;
 final class Guard {
     private static final String ROOT = "/data/local/gt8d-ipv6-guard";
     private static final int RETRY = 8011, PERIODIC = 8012;
-    private static final Object APPLY_LOCK = new Object();
+    /** Shared with HeightGuard so ADB, manual and automatic operations never overlap. */
+    static final Object APPLY_LOCK = new Object();
     private static final Pattern RULE_PRESENT =
             Pattern.compile("^32000:\\s+from all unreachable$");
 
@@ -59,13 +60,28 @@ final class Guard {
     static boolean enabled(Context context) { return preferences(context).getBoolean("enabled", false); }
     private static File flag(Context context) { return new File(storage(context).getFilesDir(), "enabled"); }
 
+    /** First run only: keep an existing "enabled" key; otherwise start IPv6 only on this GT8D. Height is untouched. */
+    static void initialize(Context context) throws Exception {
+        synchronized (APPLY_LOCK) {
+            SharedPreferences prefs = preferences(context);
+            if (prefs.getBoolean("initialized", false)) return;
+            boolean value = HeightPolicy.initialIpv6(prefs.contains("enabled"),
+                    prefs.getBoolean("enabled", false), HeightGuard.supported(context));
+            if (!prefs.edit().putBoolean("enabled", value).putBoolean("initialized", true).commit()) {
+                throw new Exception("IPv6補助の初期設定を保存できません。");
+            }
+            if (value) schedulePeriodic(context);
+        }
+    }
+
     static void setEnabled(Context context, boolean enabled) throws Exception {
         synchronized (APPLY_LOCK) {
+            if (!preferences(context).edit().putBoolean("enabled", enabled).commit()) {
+                throw new Exception("IPv6補助の設定を保存できません。");
+            }
             if (enabled) {
-                preferences(context).edit().putBoolean("enabled", true).commit();
                 schedulePeriodic(context);
             } else {
-                preferences(context).edit().putBoolean("enabled", false).commit();
                 if (flag(context).exists() && !flag(context).delete()) throw new Exception("停止用の設定を保存できません");
                 JobScheduler jobs = context.getSystemService(JobScheduler.class);
                 jobs.cancel(RETRY);

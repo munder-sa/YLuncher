@@ -11,7 +11,6 @@ import java.util.concurrent.TimeUnit;
 /** GT8D-specific bootstrap: permitted by this firmware's current SELinux policy. */
 final class Bootstrap {
     private boolean startedByUs;
-    private boolean wifiDebugWasOn;
 
     static boolean listening() {
         try (LocalSocket socket = new LocalSocket()) {
@@ -26,8 +25,6 @@ final class Bootstrap {
             Guard.log(context, "bootstrap: adbd was already listening; left untouched");
             return bootstrap;
         }
-        bootstrap.wifiDebugWasOn =
-                Settings.Global.getInt(context.getContentResolver(), "adb_wifi_enabled", 0) == 1;
         bootstrap.startedByUs = true;
         try {
             // Both properties are volatile. The abstract Unix socket has no LAN listener.
@@ -50,24 +47,45 @@ final class Bootstrap {
     }
 
     void end(Context context) {
+        end(context, startedByUs,
+                () -> property("service.adb.listen_addrs", ""),
+                () -> property("ctl.restart", "adbd"),
+                () -> property("ctl.stop", "adbd"));
+    }
+
+    @FunctionalInterface
+    interface CleanupAction {
+        void run() throws Exception;
+    }
+
+    static void end(Context context, boolean startedByUs, CleanupAction clearListenAddrs,
+            CleanupAction restartAdbd, CleanupAction stopAdbd) {
         if (!startedByUs) return;
         try {
-            property("service.adb.listen_addrs", "");
+            clearListenAddrs.run();
             Guard.log(context, "bootstrap: listen_addrs cleared");
         } catch (Exception e) {
             Guard.log(context, "bootstrap: could not clear listen_addrs: " + e);
         }
-        // Attempt the service cleanup even if clearing the socket property failed.
+
+        boolean wifiDebugEnabled = false;
         try {
-            if (wifiDebugWasOn) {
-                property("ctl.restart", "adbd");
+            wifiDebugEnabled = "1".equals(
+                    Settings.Global.getString(context.getContentResolver(), "adb_wifi_enabled"));
+        } catch (RuntimeException e) {
+            Guard.log(context, "bootstrap: could not read adb_wifi_enabled");
+        }
+
+        try {
+            if (wifiDebugEnabled) {
+                restartAdbd.run();
                 Guard.log(context, "bootstrap: adbd restarted for wireless debugging");
             } else {
-                property("ctl.stop", "adbd");
+                stopAdbd.run();
                 Guard.log(context, "bootstrap: adbd stopped");
             }
         } catch (Exception e) {
-            Guard.log(context, "bootstrap: could not " + (wifiDebugWasOn ? "restart" : "stop") + " adbd: " + e);
+            Guard.log(context, "bootstrap: could not " + (wifiDebugEnabled ? "restart" : "stop") + " adbd: " + e);
         }
     }
 
