@@ -22,7 +22,12 @@ internal data class BoardPlaybackState(
     val actions: Set<BoardAction> = emptySet(),
     // 保留中も表示を維持するための識別子。操作には使わない。
     val displayItemKey: Any? = null,
-)
+    val awaitingMetadata: Boolean = false,
+) {
+    // キュー番号が先に届いた場合、操作キーがあっても表示中の曲情報は未確定。
+    val confirmedMusic: Boolean
+        get() = kind == BoardKind.Music && nowPlaying != null && key != null && !awaitingMetadata
+}
 
 /** キャッシュと同じく Main 上で使う。通知を同期処理して短時間の消失や曲の往復も見落とさない。 */
 internal class BoardPlayback(
@@ -137,6 +142,7 @@ internal class BoardPlayback(
                     displayItemKey = shown.displayItemKey?.takeIf {
                         previous != null && target.continuesDisplay(previous)
                     } ?: Any(),
+                    awaitingMetadata = target.awaitingMetadata,
                 )
             }
         }

@@ -1091,6 +1091,78 @@ class BoardPlaybackTest {
         assertEquals(List(6) { "play" }, song.sent)
     }
 
+    @Test fun musicWithoutSeekOrFavoriteIsConfirmedOnlyAfterMetadataMatchesOnHomeAndSplit() = runTest {
+        fun state(status: Int, queueId: Long) = PlaybackState.Builder()
+            .setState(status, 0L, 1f, 1000L)
+            .setActiveQueueItemId(queueId)
+            .setActions(PlaybackState.ACTION_PLAY_PAUSE)
+            .build()
+
+        val song = add(apple, state(PlaybackState.STATE_PLAYING, 1))
+        MediaWatcher.start(app)
+        val boards = listOf(
+            MediaWatcher.homeBoardPlayback(backgroundScope), MediaWatcher.boardPlayback(backgroundScope, apple),
+        )
+        fun assertMusic(playing: Boolean, awaiting: Boolean) {
+            for (board in boards) {
+                val shown = board.state.value
+                assertEquals(BoardKind.Music, shown.kind)
+                assertEquals(playing, shown.nowPlaying!!.playing)
+                assertNotNull(shown.key)
+                assertFalse(BoardAction.Seek in shown.actions)
+                assertFalse(BoardAction.Favorite in shown.actions)
+                assertEquals(awaiting, shown.awaitingMetadata)
+                assertEquals(!awaiting, shown.confirmedMusic)
+            }
+        }
+
+        assertMusic(playing = true, awaiting = false)
+        song.callback.onPlaybackStateChanged(state(PlaybackState.STATE_PLAYING, 2))
+        assertMusic(playing = true, awaiting = true)
+        song.callback.onMetadataChanged(metadata("456"))
+        assertMusic(playing = true, awaiting = false)
+        song.callback.onPlaybackStateChanged(state(PlaybackState.STATE_PAUSED, 2))
+        assertMusic(playing = false, awaiting = false)
+        song.callback.onPlaybackStateChanged(state(PlaybackState.STATE_STOPPED, 2))
+        for (board in boards) {
+            val stopped = board.state.value
+            assertEquals(BoardPlaybackState(), stopped)
+            assertFalse(stopped.awaitingMetadata)
+            assertFalse(stopped.confirmedMusic)
+        }
+    }
+
+    @Test fun missingMetadataAndVideoAreNotConfirmedMusicOnHomeAndSplit() = runTest {
+        val song = add(apple)
+        MediaWatcher.start(app)
+        val boards = listOf(
+            MediaWatcher.homeBoardPlayback(backgroundScope), MediaWatcher.boardPlayback(backgroundScope, apple),
+        )
+        for (board in boards) {
+            val music = board.state.value
+            assertTrue(music.confirmedMusic)
+            assertFalse(music.copy(nowPlaying = null).confirmedMusic)
+        }
+        song.callback.onMetadataChanged(null)
+        for (board in boards) {
+            val held = board.state.value
+            assertEquals(BoardKind.Music, held.kind)
+            assertNotNull(held.nowPlaying)
+            assertNull(held.key)
+            assertFalse(held.awaitingMetadata)
+            assertFalse(held.confirmedMusic)
+        }
+        song.callback.onMetadataChanged(metadata(type = 2))
+        for (board in boards) {
+            val video = board.state.value
+            assertEquals(BoardKind.Video, video.kind)
+            assertNotNull(video.nowPlaying)
+            assertNotNull(video.key)
+            assertFalse(video.awaitingMetadata)
+            assertFalse(video.confirmedMusic)
+        }
+    }
+
     @Test fun bufferingConnectingAndAdsFreezeTheInterpolatedPositionUntilPlaybackResumes() = runTest {
         val song = add(apple)
         MediaWatcher.start(app)
@@ -1124,6 +1196,7 @@ class BoardPlaybackTest {
                     assertEquals(before[i].nowPlaying!!.lyricsIdentity, now.lyricsIdentity)
                     assertSame(before[i].displayItemKey!!, held.displayItemKey)
                     assertNull(held.key)
+                    assertFalse(held.confirmedMusic)
                     assertTrue(held.actions.isEmpty())
                     assertFalse(board.send(before[i].key!!, BoardAction.Seek, 100))
                 }
@@ -1135,6 +1208,7 @@ class BoardPlaybackTest {
             boards.forEachIndexed { i, board ->
                 val resumed = board.state.value
                 assertSame(before[i].displayItemKey, resumed.displayItemKey)
+                assertTrue(resumed.confirmedMusic)
                 assertTrue(resumed.nowPlaying!!.playing)
                 assertEquals(1f, resumed.nowPlaying!!.speed, 0f)
                 assertEquals(43000L, resumed.nowPlaying!!.positionAt(resumedAt + 1000))
@@ -1448,6 +1522,8 @@ class BoardPlaybackTest {
         private val keys = boards.associateWith { board ->
             val initial = board.state.value
             assertTrack(initial, initialTrack)
+            assertFalse(initial.awaitingMetadata)
+            assertTrue(initial.confirmedMusic)
             assertTrue(BoardAction.Seek in initial.actions)
             assertTrue(BoardAction.Favorite in initial.actions)
             mutableSetOf(initial.key!!)
@@ -1464,6 +1540,7 @@ class BoardPlaybackTest {
         fun assertSkipping() {
             for ((board, old) in keys) {
                 assertNull(board.state.value.key)
+                assertFalse(board.state.value.confirmedMusic)
                 assertTrue(board.state.value.actions.isEmpty())
                 old.forEach { assertItemActionsBlocked(board, it) }
             }
@@ -1474,6 +1551,8 @@ class BoardPlaybackTest {
             for ((board, seen) in keys) {
                 val shown = board.state.value
                 assertTrack(shown, track)
+                assertTrue(shown.awaitingMetadata)
+                assertFalse(shown.confirmedMusic)
                 assertFalse(BoardAction.Seek in shown.actions)
                 assertFalse(BoardAction.Favorite in shown.actions)
                 seen += shown.key!!
@@ -1486,6 +1565,8 @@ class BoardPlaybackTest {
             for ((board, old) in keys) {
                 val shown = board.state.value
                 assertTrack(shown, track)
+                assertFalse(shown.awaitingMetadata)
+                assertTrue(shown.confirmedMusic)
                 assertTrue(BoardAction.Seek in shown.actions)
                 assertTrue(BoardAction.Favorite in shown.actions)
                 old.forEach { assertItemActionsBlocked(board, it) }
