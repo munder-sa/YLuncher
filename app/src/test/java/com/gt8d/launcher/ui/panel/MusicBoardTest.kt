@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -74,6 +75,43 @@ abstract class BoardComposeTest {
     protected fun node(tag: String) = rule.onNodeWithTag(tag)
     protected fun bounds(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot
     protected val inLowerRow = hasAnyAncestor(hasTestTag("board_lower_row"))
+
+    // 中心は変更前の等間隔配置での外枠からの距離。丸めの許容幅は密度にかかわらず1px。
+    protected fun checkTransport(
+        width: Dp, height: Dp, sideCenter: Dp, label: String,
+        previous: Boolean = true, next: Boolean = true,
+    ) = with(rule.density) {
+        val frame = bounds("music_board")
+        val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        val play = node("board_play").assertIsDisplayed().assertHasClickAction().assert(button)
+            .assertContentDescriptionEquals(label).fetchSemanticsNode().boundsInRoot
+        assertEquals(width.toPx(), play.width, 1f)
+        assertEquals(height.toPx(), play.height, 1f)
+        assertEquals(frame.center.x, play.center.x, 1f)
+        val icon = rule.onNodeWithContentDescription(label, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(height.toPx() * .65f, icon.width, 1f)
+        assertEquals(height.toPx() * .65f, icon.height, 1f)
+        assertEquals(play.center.x, icon.center.x, 1f)
+        assertEquals(play.center.y, icon.center.y, 1f)
+
+        fun side(tag: String, name: String, present: Boolean, center: Float) {
+            if (!present) {
+                node(tag).assertDoesNotExist()
+                rule.onNodeWithContentDescription(name, useUnmergedTree = true).assertDoesNotExist()
+                return
+            }
+            val rect = node(tag).assertIsDisplayed().assertHasClickAction().assert(button)
+                .assertContentDescriptionEquals(name).fetchSemanticsNode().boundsInRoot
+            assertEquals(72.dp.toPx(), rect.width, 1f)
+            assertEquals(72.dp.toPx(), rect.height, 1f)
+            assertEquals(center, rect.center.x, 1f)
+            assertEquals(play.center.y, rect.center.y, 1f)
+            assertTrue(rect.right < play.left || rect.left > play.right)
+        }
+        side("board_prev", "前へ", previous, frame.left + sideCenter.toPx())
+        side("board_next", "次へ", next, frame.right - sideCenter.toPx())
+    }
 
     protected fun SemanticsNodeInteraction.checkInside(frame: DpRect): DpRect {
         val rect = assertIsDisplayed().getUnclippedBoundsInRoot()
@@ -936,6 +974,46 @@ class MusicBoardTest : BoardComposeTest() {
         node("board_idle_open").performScrollTo()
         touch("board_idle_open").performClick()
         assertEquals(listOf("music"), launches)
+    }
+
+    @Test fun transportKeepsOriginalCentersInNormalExpandedAndVideoPlayers() {
+        board(width = 405, direction = LayoutDirection.Rtl)
+        checkTransport(132.dp, 72.dp, 91.25.dp, "一時停止")
+        val previous = bounds("board_prev")
+        val next = bounds("board_next")
+        node("board_play").performTouchInput { click(Offset(width - 2f, centerY)) }
+        touch("board_expand").performClick()
+        checkTransport(144.5.dp, 92.dp, 86.25.dp, "一時停止")
+        update {
+            video = true
+            state = state.copy(now = song.copy(playing = false))
+            controls = controls.copy(next = false)
+        }
+        checkTransport(132.dp, 72.dp, 91.25.dp, "再生", next = false)
+        assertEquals(previous, bounds("board_prev"))
+        node("board_play").performTouchInput { click(Offset(2f, centerY)) }
+        update { controls = controls.copy(previous = false, next = true, play = false) }
+        assertEquals(next, bounds("board_next"))
+        node("board_play").assertDoesNotExist()
+        for (name in listOf("前へ", "再生", "一時停止")) {
+            rule.onNodeWithContentDescription(name, useUnmergedTree = true).assertDoesNotExist()
+        }
+        assertEquals(listOf(MediaAction.Pause, MediaAction.Play), media)
+    }
+
+    @Test fun narrowExpandedTransportKeepsCircularButtonAndBothNeighbors() {
+        board(width = 289)
+        checkTransport(76.5.dp, 72.dp, 62.25.dp, "一時停止")
+        touch("board_expand").performClick()
+        checkTransport(92.dp, 92.dp, 57.25.dp, "一時停止")
+        val play = bounds("board_play")
+        assertEquals(play.height, play.width, 0f)
+        update { controls = controls.copy(pause = false) }
+        node("board_play").assertDoesNotExist()
+        rule.onNodeWithContentDescription("一時停止", useUnmergedTree = true).assertDoesNotExist()
+        val origin = bounds("board_music").topLeft
+        node("board_music").performTouchInput { click(play.center - origin) }
+        assertTrue(media.isEmpty())
     }
 
     @Test fun musicWithoutArtworkKeepsControlsAndBothTiles() {

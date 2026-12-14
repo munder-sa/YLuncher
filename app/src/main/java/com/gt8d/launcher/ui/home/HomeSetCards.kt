@@ -43,6 +43,7 @@ fun HomeSetCards(
     onOpen: (Int) -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
+    selectedBackground: Color = Palette.Background1,
 ) {
     BoxWithConstraints(modifier.testTag("home_sets")) {
         val columns = PanelLayout.homeSetColumns(maxWidth.value)
@@ -58,7 +59,8 @@ fun HomeSetCards(
                                 val left = (set.slotAt(Side.Left) as? Slot.App)?.let { appInfo(it.pkg) }
                                 val right = (set.slotAt(Side.Right) as? Slot.App)?.let { appInfo(it.pkg) }
                                 val highlight = currentIndex == index + 1
-                                Row(Modifier.weight(1f).height(94.dp).clip(shape).background(Palette.Background1, shape)
+                                val background = if (highlight) selectedBackground else Palette.Background1
+                                Row(Modifier.weight(1f).height(94.dp).clip(shape).background(background, shape)
                                     .then(if (highlight) Modifier.border(3.dp, Color.White, shape) else Modifier)
                                     .clickable { onOpen(index + 1) }
                                     .semantics {

@@ -1,11 +1,20 @@
 package com.gt8d.launcher.ui.home
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.InspectableValue
 import androidx.compose.ui.platform.isDebugInspectorInfoEnabled
 import androidx.compose.ui.graphics.Color
@@ -23,6 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.gt8d.launcher.config.*
 import com.gt8d.launcher.ui.panel.AppInfo
+import com.gt8d.launcher.ui.panel.BoardControls
+import com.gt8d.launcher.ui.panel.DockStatus
+import com.gt8d.launcher.ui.panel.HomeWideContent
+import com.gt8d.launcher.ui.panel.MusicBoard
+import com.gt8d.launcher.ui.panel.PanelActions
+import com.gt8d.launcher.ui.panel.PanelState
 import com.gt8d.launcher.ui.theme.LauncherTheme
 import com.gt8d.launcher.ui.theme.Palette
 import org.junit.*
@@ -217,6 +232,84 @@ class HomeSetCardsTest {
         assertEquals(RoundedCornerShape(22.dp), border["shape"])
         assertTrue(properties(rule.onNodeWithTag("home_set_s1"), "border").isEmpty())
     }
+    @Test fun defaultCallerKeepsOriginalBackgroundOnSelectedCard() {
+        host(current = 1)
+        val card = rule.onNodeWithTag("home_set_s1").assertIsSelected()
+        assertEquals(Palette.Background1, properties(card, "background").single()["color"])
+    }
+
+    @Test fun wideHomeHighlightsOnlyTheCurrentSetWhileBoardIsEnabled() {
+        val config = Defaults.build(emptySet()).copy(screenSets = sets(2))
+        var enabled by mutableStateOf(false)
+        var current by mutableStateOf(1)
+        val opened = mutableListOf<Int>()
+        var added = 0
+        val state = PanelState(now = null, idleApp = null, panelApps = emptyList(), dockApps = emptyList(),
+            dockStatus = DockStatus(false, false), showCar = false, needsPermission = false)
+        val actions = PanelActions({}, {}, {}, {}, {}, {}, {}, {}, {})
+        val info = { pkg: String -> AppInfo(pkg, if (pkg == "left") "左アプリ" else "右アプリ", null, true) }
+        lateinit var view: android.view.View
+        controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        controller.get().setContent { LauncherTheme {
+            view = LocalView.current
+            val board: (@Composable () -> Unit)? = if (!enabled) null else {
+                {
+                    MusicBoard(state, actions, false, BoardControls(false, false, false, false, false),
+                        itemKey = null, homeAppInfo = info)
+                }
+            }
+            HomeWideContent(state, actions, config.copy(boardEnabled = enabled), info, current,
+                onOpen = { opened += it }, onNewSet = { added++ }, boardContent = board)
+        } }
+        controller.visible()
+        fun update(change: () -> Unit) = rule.runOnIdle {
+            change()
+            Snapshot.sendApplyNotifications()
+        }
+        val first = rule.onNodeWithTag("home_set_s1").assertIsSelected()
+        val second = rule.onNodeWithTag("home_set_s2").assertIsNotSelected()
+        val firstRect = first.fetchSemanticsNode().boundsInRoot
+        val secondRect = second.fetchSemanticsNode().boundsInRoot
+        fun checkColors(selected: SemanticsNodeInteraction, other: SemanticsNodeInteraction, fill: Color) {
+            val selectedRect = selected.assertIsSelected().fetchSemanticsNode().boundsInRoot
+            val otherRect = other.assertIsNotSelected().fetchSemanticsNode().boundsInRoot
+            assertEquals(3.dp, properties(selected, "border").single()["width"])
+            assertTrue(properties(other, "border").isEmpty())
+            // 同じ画面の描画画像で、文字やアイコンのない左余白と枠を比較する。
+            val image = rule.runOnIdle {
+                Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            }
+            fun sample(rect: Rect, offset: Int) = Color(image.getPixel(rect.left.toInt() + offset, rect.center.y.toInt()))
+            val inset = with(rule.density) { 8.dp.roundToPx() }
+            assertEquals(Color.White, sample(selectedRect, 1))
+            assertEquals(fill, sample(selectedRect, inset))
+            assertEquals(Palette.Background1, sample(otherRect, inset))
+            image.recycle()
+        }
+        checkColors(first, second, Palette.Background1)
+        update { enabled = true }
+        rule.onNodeWithTag("music_board").assertIsDisplayed()
+        checkColors(first, second, Color(0xFF353535))
+        assertEquals(firstRect, first.fetchSemanticsNode().boundsInRoot)
+        assertEquals(secondRect, second.fetchSemanticsNode().boundsInRoot)
+        first.assert(hasContentDescription("1  左アプリ | パネル"))
+        // 直後の色比較にタッチのリップルを重ねず、読み上げからのクリックを検証する。
+        second.assert(hasContentDescription("2  左アプリ | 右アプリ")).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(2), opened)
+        first.assertIsSelected()
+        second.assertIsNotSelected()
+        rule.onNodeWithTag("home_set_add").performClick()
+        assertEquals(1, added)
+        update { current = 2 }
+        checkColors(second, first, Color(0xFF353535))
+        update { enabled = false }
+        rule.onNodeWithTag("music_board").assertDoesNotExist()
+        checkColors(second, first, Palette.Background1)
+        first.performClick()
+        assertEquals(listOf(2, 1), opened)
+        second.assertIsSelected()
+    }
+
     @Test fun click_opensIndex() {
         var index = 0
         host(count = 2, onOpen = { index = it })

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,10 +18,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +38,7 @@ import com.gt8d.launcher.ui.layout.OneLineText
 import com.gt8d.launcher.ui.panel.MediaAction.*
 import com.gt8d.launcher.ui.theme.Dims
 import java.time.LocalDateTime
+import kotlin.math.roundToInt
 
 @Composable
 internal fun BoardPlayer(
@@ -230,15 +234,35 @@ private fun BoardTransport(
     onAction: (MediaAction) -> Unit,
 ) {
     val size = if (expanded) 92.dp else Dims.MinTouch
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceEvenly) {
+    Layout(modifier = Modifier.fillMaxWidth(), content = {
         if (controls.previous) BoardButton(Prev, onAction) else Spacer(Modifier.size(Dims.MinTouch))
         when {
             playing && controls.pause -> BoardButton(Pause, onAction, size)
             !playing && controls.play -> BoardButton(Play, onAction, size)
-            else -> Spacer(Modifier.size(size))
+            else -> Spacer(Modifier)
         }
         if (controls.next) BoardButton(Next, onAction) else Spacer(Modifier.size(Dims.MinTouch))
+    }) { measurables, constraints ->
+        // 左右16dpを除いた実幅で、円だったときのSpaceEvenlyの位置を先に決める。
+        val width = constraints.maxWidth
+        val height = size.roundToPx()
+        val side = Dims.MinTouch.roundToPx()
+        val gap = ((width - 2 * side - height) / 4f).coerceAtLeast(0f)
+        // 両側の同じ余白をpxに丸めてから引き、中央だけを隣の8dp手前まで広げる。
+        val inset = (side + gap + BoardGap.toPx()).roundToInt()
+        val limit = (if (expanded) 148.dp else 132.dp).roundToPx()
+        val playWidth = (width - 2 * inset).coerceIn(height, limit)
+
+        // 3つの円も収まらない場合は従来のRowと同じ順に残り幅を制約にする。
+        val previous = measurables[0].measure(Constraints(maxWidth = width))
+        val play = measurables[1].measure(Constraints.fixed(minOf(playWidth, width - previous.width), height))
+        val next = measurables[2].measure(Constraints(maxWidth = width - previous.width - play.width))
+        layout(width, height) {
+            val sideY = ((height - side) / 2f).roundToInt()
+            previous.placeRelative(gap.roundToInt(), sideY)
+            play.placeRelative(maxOf(previous.width, ((width - play.width) / 2f).roundToInt()), 0)
+            next.placeRelative((width - next.width - gap).roundToInt(), sideY)
+        }
     }
 }
 
@@ -251,10 +275,19 @@ private fun BoardButton(action: MediaAction, onAction: (MediaAction) -> Unit, si
         Next -> Triple(Icons.Default.SkipNext, "次へ", "board_next")
         Favorite -> Triple(Icons.Default.FavoriteBorder, "お気に入り", "board_favorite")
     }
-    val primary = action == Play || action == Pause
-    IconButton(onClick = { onAction(action) }, modifier = Modifier.size(size).testTag(tag)
-        .then(if (primary) Modifier.background(Color.White, CircleShape) else Modifier)) {
-        Icon(icon, label, Modifier.size(if (primary) size * .65f else 40.dp),
-            tint = if (primary) BoardBackground else Color.White)
+    if (action == Play || action == Pause) {
+        Box(
+            Modifier.testTag(tag).clip(CircleShape).background(Color.White)
+                .clickable(role = Role.Button, interactionSource = null, indication = ripple(color = BoardBackground)) {
+                    onAction(action)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, label, Modifier.size(size * .65f), tint = BoardBackground)
+        }
+    } else {
+        IconButton(onClick = { onAction(action) }, modifier = Modifier.size(size).testTag(tag)) {
+            Icon(icon, label, Modifier.size(40.dp), tint = Color.White)
+        }
     }
 }

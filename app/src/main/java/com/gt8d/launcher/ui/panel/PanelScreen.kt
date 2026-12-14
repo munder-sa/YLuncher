@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.gt8d.launcher.config.BoardLayout
 import com.gt8d.launcher.config.BoardTab
@@ -349,7 +350,10 @@ internal fun HomeWideContent(
                     androidx.compose.runtime.SideEffect { clockCompositionObserver() }
                     HomeClockHeader(clockHeight, weather = state.weather)
                     HomeSetCards(config.screenSets, appInfo, currentIndex, onOpen, onNewSet,
-                        Modifier.fillMaxWidth().weight(1f))
+                        Modifier.fillMaxWidth().weight(1f),
+                        selectedBackground = if (config.boardEnabled && boardContent != null) {
+                            Color(0xFF353535)
+                        } else Palette.Background1)
                     com.gt8d.launcher.ui.home.HomeAppRow(
                         state.panelApps.take(MAX_PANEL_APPS), actions.onLaunch, actions.onAdd,
                         Modifier.fillMaxWidth(), state = homeAppRowState)

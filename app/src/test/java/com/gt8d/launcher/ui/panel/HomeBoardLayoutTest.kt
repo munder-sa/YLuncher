@@ -101,6 +101,49 @@ class HomeBoardLayoutTest : BoardComposeTest() {
         assertEquals(board, node(tag).assertIsDisplayed().getUnclippedBoundsInRoot())
     }
 
+    @Test fun homeMusicAcceptsBothEndsOfTheWideButtonWithoutMovingOtherControls() {
+        board(width = 430)
+        playerOnly()
+        checkTransport(148.dp, 92.dp, 92.5.dp, "一時停止")
+        val play = bounds("board_play")
+        val next = bounds("board_next")
+        node("board_play").performTouchInput { click(Offset(2f, centerY)) }
+        update {
+            state = state.copy(now = song.copy(playing = false))
+            controls = controls.copy(previous = false)
+        }
+        checkTransport(148.dp, 92.dp, 92.5.dp, "再生", previous = false)
+        assertEquals(play, bounds("board_play"))
+        assertEquals(next, bounds("board_next"))
+        val origin = bounds("board_music").topLeft
+        node("board_music").performTouchInput { click(Offset(play.right - 2f, play.center.y) - origin) }
+        assertEquals(listOf(MediaAction.Pause, MediaAction.Play), media)
+    }
+
+    @Test @Config(qualifiers = "w900dp-h1000dp-238dpi")
+    fun narrowHomeSizesMusicAndVideoFromActualWidthWithMissingNeighbors() {
+        board(width = 360, scale = 1.3f, direction = LayoutDirection.Rtl)
+        checkTransport(122.dp, 92.dp, 75.dp, "一時停止")
+        val previous = bounds("board_prev")
+        val next = bounds("board_next")
+        val origin = bounds("board_music").topLeft
+        update { controls = controls.copy(next = false) }
+        checkTransport(122.dp, 92.dp, 75.dp, "一時停止", next = false)
+        assertEquals(previous, bounds("board_prev"))
+        node("board_music").performTouchInput { click(next.center - origin) }
+        assertTrue(media.isEmpty())
+        update {
+            video = true
+            controls = controls.copy(previous = false, next = true)
+            state = state.copy(now = song.copy(playing = false))
+        }
+        playerOnly()
+        fillsBoard("board_video")
+        checkTransport(112.dp, 72.dp, 80.dp, "再生", previous = false)
+        node("board_play").performTouchInput { click(Offset(width - 2f, centerY)) }
+        assertEquals(listOf(MediaAction.Play), media)
+    }
+
     @Test fun musicFitsHomeAndOpensOnlyAnInstalledPlayer() {
         board()
         playerOnly()
