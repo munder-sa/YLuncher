@@ -12,7 +12,7 @@
 ## 今の状態(2026-12-14 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **v4.1.0（版127）の正式版を検証（2026-12-14、Task 439）**。実機で確認済みのβ3に対して版だけを変更。GT8Dは本体とパネル中継ともに4.1.0。セット2のホームに戻して一時停止を維持。正式版の全5,766件と資料用の3件が成功。利用者が正式公開を依頼。次はmainへの取り込み、タグとGitHub Releaseの公開、配布3点の再照合。
+- **正式版 v4.1.0 公開済み（版127、2026-12-14、Task 410〜440）**。横広ホームと分割の操作をそろえ、曲送りとタブ往復で歌詞を維持。利用者のβ3確認後、`7638681` をmainに取り込み、`v4.1.0-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.1.0-release)を公開。全5,766件と資料用の3件が成功。GT8Dは本体・中継ともに正式版。セット2のホーム、一時停止、設定を維持。再取得した3点と実機の両APKを照合済み。公開作業は完了。
 - **ホームと分割の使い方（2026-12-14）**。新しいパネルの通信表示から[歌詞や曲の色](board.md#通信表示から選ぶ)を選ぶ。アプリ・セットタブ、待機や動画では「動きを減らす」。既定は白で追加設定2件ともオフ。v4の設定は上書きで引き継ぐ。[仮想端末の検証](performance/2026-12-14-v4-1-home-board.md)と[GT8Dの実測](performance/2026-12-14-v4-1-gt8d.md)で、連続操作時の描画にはばらつきあり。
 - **画面の資料（2026-12-14）**。[5つの場面](board.md#帰り道に一曲)と[編集デモの使い方](README.md#ブラウザで試す)を案内。説明用の画像はβ3と架空のデータ。GitHub Pagesは操作モック専用の `gh-pages` ルートから配信し、Android用の公開とは分ける。
 
@@ -72,6 +72,13 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 439〜440　v4.1.0 正式公開と再照合（2026-12-14）
+
+- `git merge --ff-only feat/v4-1-home-board` でmainに取り込み、`git push --atomic origin refs/heads/main refs/tags/v4.1.0-release` 成功。`git ls-remote` とGitHubで、公開時のmainとタグが `7638681529073a470623cb2a62c6806018791828` を指すことを確認。公開後のmainへの変更はこの記録のみ。タグと配布物は動かさない。
+- `gh.exe release create v4.1.0-release --verify-tag --draft` で両APKとSHA256SUMS.txtだけを添付。下書きの対象コミット、タイトル、本文と3点のファイル名・容量・SHA-256が手元と一致。`gh.exe release edit v4.1.0-release --draft=false --latest` で16時47分（JST）に公開。`gh.exe api repos/munder-sa/YLuncher/releases/latest` のIDは481265073、下書き・プレリリースはfalse。
+- `gh.exe release download v4.1.0-release` で再取得し、`cmp` と `sha256sum -c SHA256SUMS.txt` で配布元と一致。`aapt`、`apksigner verify --print-certs`、`zipalign -c 4` の検査も成功。GT8Dに入れた正式版の両APKと一致。未ログインの `curl` で公開ページ、最新への転送、デモ、資料4点、掲載画像4点、配布3点の計14件がHTTP 200。資料・画像・配布物のバイト列が一致。
+- 公開後のコード変更なし。テストとGT8Dの確認内容は次節。検証記録は `build/verification/v4.1.0/verification.json`、公開版の再取得先は `build/verification/v4.1.0-public/`。元のデザイン作業場所の未追跡4件とGitHub Pagesの `42415e9` は変更なし。以後は実利用で連続操作時の描画のばらつきに関する報告があれば、上記のGT8D記録と比較する。
 
 ## Task 439〜440　v4.1.0の準備と検証（2026-12-14）
 
