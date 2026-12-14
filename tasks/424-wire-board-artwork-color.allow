@@ -1,0 +1,9 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelContent.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelScreen.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPlayer.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/MusicBoard.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/SeekBar.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelBinding.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/SeekBarTest.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/BoardPlaybackColorTest.kt
+command /home/munde/tools/gradle-run.sh -Pkotlin.compiler.execution.strategy=in-process :app:testDebugUnitTest --tests com.gt8d.launcher.ui.panel.BoardPlaybackColorTest --tests com.gt8d.launcher.ui.panel.SeekBarTest --tests com.gt8d.launcher.ui.panel.BoardArtworkColorTest

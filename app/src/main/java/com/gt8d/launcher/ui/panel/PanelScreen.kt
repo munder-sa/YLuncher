@@ -233,6 +233,7 @@ internal fun PanelScreen(
         lyrics = lyrics,
         lyricsEnabled = config.lyricsEnabled,
         boardReduceMotion = config.boardReduceMotion,
+        boardArtworkColor = config.boardArtworkColor,
     )
 
     val actions = PanelActions(

@@ -125,6 +125,8 @@ internal fun MusicBoard(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val frame = modifier.fillMaxSize().background(BoardBackground).testTag("music_board")
         val reduced = boardMotionReduced(state.boardReduceMotion)
+        // 保留中は背景が残っていても、操作色には確定した音楽の表示キーだけを渡す。
+        val colorItemKey = if (state.boardArtworkColor && confirmedMusic && !video) itemKey else null
         // ホームは左側に時計と天気がある。右側は再生専用で、戻る操作も親に任せる。
         if (homeAppInfo != null) {
             val now = state.now
@@ -147,7 +149,7 @@ internal fun MusicBoard(
                                 expanded = !video, lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled,
                                 lyricsDeferred = lyricsDeferred,
                                 homeApp = homeAppInfo(now.pkg),
-                                artwork = artwork,
+                                artwork = artwork, colorItemKey = colorItemKey,
                             )
                         }
                     }
@@ -203,7 +205,7 @@ internal fun MusicBoard(
                         BoardPlayer(
                             now = now, position = state.position, actions = actions,
                             controls = capabilities, video = video, height = if (expanded) height else normal, time = time,
-                            resize = resize, artwork = artwork,
+                            resize = resize, artwork = artwork, colorItemKey = colorItemKey,
                             expanded = expanded, onExpand = { mode.toggle(now.pkg) },
                             lyrics = state.lyrics, lyricsEnabled = state.lyricsEnabled,
                             lyricsDeferred = lyricsDeferred,

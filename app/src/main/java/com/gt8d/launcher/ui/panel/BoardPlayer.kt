@@ -83,6 +83,7 @@ internal fun BoardPlayer(
     homeApp: AppInfo? = null,
     resize: BoardResize? = null,
     artwork: BoardArtwork? = null,
+    colorItemKey: Any? = null,
 ) {
     val homeVideo = video && homeApp != null
     val splitVideo = video && homeApp == null
@@ -95,6 +96,16 @@ internal fun BoardPlayer(
     }
     val showLyrics = paneLyrics != null
     val duration = now.durationMs?.takeIf { controls.seek && it > 0L }
+    val centerAction = when {
+        now.playing && controls.pause -> Pause
+        !now.playing && controls.play -> Play
+        else -> null
+    }
+    val playbackColor = rememberBoardArtworkColor(
+        enabled = centerAction != null || duration != null,
+        itemKey = colorItemKey,
+        artwork = now.artwork,
+    )
     Box(
         Modifier.fillMaxWidth().clip(BoardShape).background(BoardTile)
             .testTag(if (video) "board_video" else "board_music"),
@@ -187,12 +198,13 @@ internal fun BoardPlayer(
                         var active by remember { mutableStateOf(true) }
                         DisposableEffect(Unit) { onDispose { active = false } }
                         SeekBar(duration, position, { if (active) actions.onSeek(it) },
-                            tag = "board_seek", showTimes = !video, timesTag = "board_times")
+                            tag = "board_seek", showTimes = !video, timesTag = "board_times",
+                            activeTrackColor = playbackColor)
                     }
                 } else if (!splitVideo) {
                     Spacer(Modifier.height(BoardGap))
                 }
-                BoardTransport(now.playing, controls, expanded, actions.onMediaAction)
+                BoardTransport(centerAction, controls, expanded, playbackColor, actions.onMediaAction)
             }
         }
     }
@@ -262,19 +274,16 @@ private fun videoAppName(pkg: String): String? = when (pkg) {
 
 @Composable
 private fun BoardTransport(
-    playing: Boolean,
+    centerAction: MediaAction?,
     controls: BoardControls,
     expanded: Boolean,
+    playbackColor: Color,
     onAction: (MediaAction) -> Unit,
 ) {
     val size = if (expanded) 92.dp else Dims.MinTouch
     Layout(modifier = Modifier.fillMaxWidth(), content = {
         if (controls.previous) BoardButton(Prev, onAction) else Spacer(Modifier.size(Dims.MinTouch))
-        when {
-            playing && controls.pause -> BoardButton(Pause, onAction, size)
-            !playing && controls.play -> BoardButton(Play, onAction, size)
-            else -> Spacer(Modifier)
-        }
+        if (centerAction != null) BoardButton(centerAction, onAction, size, playbackColor) else Spacer(Modifier)
         if (controls.next) BoardButton(Next, onAction) else Spacer(Modifier.size(Dims.MinTouch))
     }) { measurables, constraints ->
         // 左右16dpを除いた実幅で、円だったときのSpaceEvenlyの位置を先に決める。
@@ -301,7 +310,12 @@ private fun BoardTransport(
 }
 
 @Composable
-private fun BoardButton(action: MediaAction, onAction: (MediaAction) -> Unit, size: Dp = Dims.MinTouch) {
+private fun BoardButton(
+    action: MediaAction,
+    onAction: (MediaAction) -> Unit,
+    size: Dp = Dims.MinTouch,
+    playbackColor: Color = Color.White,
+) {
     val (icon, label, tag) = when (action) {
         Play -> Triple(Icons.Default.PlayArrow, "再生", "board_play")
         Pause -> Triple(Icons.Default.Pause, "一時停止", "board_play")
@@ -311,7 +325,7 @@ private fun BoardButton(action: MediaAction, onAction: (MediaAction) -> Unit, si
     }
     if (action == Play || action == Pause) {
         Box(
-            Modifier.testTag(tag).clip(CircleShape).background(Color.White)
+            Modifier.testTag(tag).clip(CircleShape).background(playbackColor)
                 .clickable(role = Role.Button, interactionSource = null, indication = ripple(color = BoardBackground)) {
                     onAction(action)
                 },

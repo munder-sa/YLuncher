@@ -79,6 +79,7 @@ data class PanelState(
     val lyricsEnabled: Boolean = false,
     val weather: WeatherState = WeatherState(),
     val boardReduceMotion: Boolean = false,
+    val boardArtworkColor: Boolean = false,
 )
 
 data class PanelActions(

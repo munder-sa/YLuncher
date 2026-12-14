@@ -34,6 +34,7 @@ fun SeekBar(
     showTimes: Boolean = true,
     timesTag: String = "progress_times",
     touchHeight: Dp = Dims.MinTouch,
+    activeTrackColor: Color = Palette.PanelAccent,
 ) {
     val duration = durationMs ?: return
     if (duration <= 0L) return
@@ -56,6 +57,13 @@ fun SeekBar(
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(color = Palette.PanelAccent)) {
+            val colors = SliderDefaults.colors(
+                thumbColor = Palette.PanelAccent,
+                activeTrackColor = activeTrackColor,
+                inactiveTrackColor = Palette.PanelAccent.copy(alpha = 0.24f),
+                activeTickColor = Palette.PanelAccent,
+                inactiveTickColor = Palette.PanelAccent.copy(alpha = 0.24f),
+            )
             Slider(
                 value = sliderValue,
                 onValueChange = { dragPos = it },
@@ -66,13 +74,21 @@ fun SeekBar(
                     dragPos = null
                 },
                 valueRange = 0f..duration.toFloat(),
-                colors = SliderDefaults.colors(
-                    thumbColor = Palette.PanelAccent,
-                    activeTrackColor = Palette.PanelAccent,
-                    inactiveTrackColor = Palette.PanelAccent.copy(alpha = 0.24f),
-                    activeTickColor = Palette.PanelAccent,
-                    inactiveTickColor = Palette.PanelAccent.copy(alpha = 0.24f),
-                ),
+                colors = colors,
+                track = { sliderState ->
+                    SliderDefaults.Track(
+                        sliderState = sliderState,
+                        colors = colors,
+                        // 既定では経過色になる末尾の点だけを白に保つ。
+                        drawStopIndicator = { center ->
+                            drawCircle(
+                                color = Palette.PanelAccent,
+                                radius = SliderDefaults.TrackStopIndicatorSize.toPx() / 2f,
+                                center = center,
+                            )
+                        },
+                    )
+                },
                 modifier = Modifier
                     .fillMaxWidth()
                     .sizeIn(minWidth = Dims.MinTouch, minHeight = touchHeight)
