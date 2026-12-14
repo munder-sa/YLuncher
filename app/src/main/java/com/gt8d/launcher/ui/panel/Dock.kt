@@ -42,9 +42,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +65,25 @@ private val StatusRowGap = 8.dp
 val WifiBars = SemanticsPropertyKey<Int>("WifiBars")
 val CellBars = SemanticsPropertyKey<Int>("CellBars")
 
+// 既存の位置引数と末尾ラムダは引き続き端末設定に渡す。
+@Composable
+fun Dock(
+    status: DockStatus,
+    dockApps: List<AppInfo>,
+    showCar: Boolean,
+    showHome: Boolean,
+    onHome: () -> Unit,
+    onCar: () -> Unit,
+    onAppList: () -> Unit,
+    onAppListLongPress: () -> Unit,
+    onLaunch: (String) -> Unit,
+    settingsApp: AppInfo? = null,
+    onSettings: () -> Unit = {},
+) = Dock(
+    status, dockApps, showCar, showHome, onHome, onCar, onAppList, onAppListLongPress,
+    onLaunch, settingsApp, onSettings, onQuickSettings = null,
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Dock(
@@ -77,15 +98,24 @@ fun Dock(
     onLaunch: (String) -> Unit,
     settingsApp: AppInfo? = null,
     onSettings: () -> Unit = {},
+    onQuickSettings: (() -> Unit)?,
+    quickOpen: Boolean = false,
 ) {
     Column(
         modifier = Modifier.width(PanelLayout.DOCK_DP.dp).testTag("dock"),
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
+        val entry = if (onQuickSettings == null) Modifier else Modifier
+            .clickable(role = Role.Button, onClick = onQuickSettings)
+            .semantics {
+                contentDescription = "クイック設定"
+                stateDescription = if (quickOpen) "開いています" else "閉じています"
+            }
         Surface(
             color = Palette.Background1,
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().height(StatusRowHeight * 2 + StatusRowGap).testTag("dock_status"),
+            modifier = Modifier.fillMaxWidth().height(StatusRowHeight * 2 + StatusRowGap)
+                .testTag("dock_status").then(entry),
         ) {
             DockStatusCard(status)
         }

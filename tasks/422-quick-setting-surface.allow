@@ -1,0 +1,4 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/Dock.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/DockTest.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardQuickSettings.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/BoardQuickSettingsTest.kt

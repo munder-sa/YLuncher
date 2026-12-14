@@ -13,8 +13,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -389,6 +395,64 @@ class DockTest {
             val bounds = rule.onNodeWithTag(tag).getBoundsInRoot()
             assertEquals("$tag width", 64.dp, bounds.width)
             assertEquals("$tag height", 64.dp, bounds.height)
+        }
+    }
+
+    @Test fun dock_withoutQuickSettings_keepsTrailingSettingsLambdaAndPlainStatus() {
+        var settings = 0
+        rule.setContent {
+            LauncherTheme {
+                Dock(DockStatus(true, null), emptyList(), false, false, {}, {}, {}, {}, {},
+                    AppInfo("settings", "設定", null, true)) { settings++ }
+            }
+        }
+        rule.onNodeWithTag("dock_status").assertHasNoClickAction()
+        rule.onNode(hasContentDescription("クイック設定")).assertDoesNotExist()
+        rule.onNodeWithTag("dock_settings").performClick()
+        assertEquals(1, settings)
+    }
+
+    @Test fun dock_quickSettings_coversCornersWithoutCellAndKeepsStatusAndOtherActions() {
+        var status by mutableStateOf(DockStatus(false, null))
+        var open by mutableStateOf(false)
+        val events = mutableListOf<String>()
+        rule.setContent {
+            LauncherTheme {
+                Dock(status, emptyList(), false, false, {}, {}, { events += "list" },
+                    { events += "long" }, {}, AppInfo("settings", "設定", null, true),
+                    onSettings = { events += "device" },
+                    onQuickSettings = { events += "quick"; open = !open }, quickOpen = open)
+            }
+        }
+        val entry = rule.onNodeWithTag("dock_status")
+        val frame = entry.assert(hasClickAction()).assert(hasContentDescription("クイック設定"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "閉じています"))
+            .getBoundsInRoot()
+        assertEquals(80.dp, frame.width)
+        assertEquals(72.dp, frame.height)
+        rule.onNodeWithTag("dock_cell_row", true).assertDoesNotExist()
+        entry.performTouchInput { click(Offset(1f, 1f)) }
+        entry.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "開いています"))
+        entry.performTouchInput {
+            click(Offset(width - 2f, 1f))
+            click(Offset(1f, height - 2f))
+            click(Offset(width - 2f, height - 2f))
+        }
+        rule.runOnIdle { status = DockStatus(true, true, cell = CellIndicator.Signal(3, "4G")) }
+        assertEquals(frame, entry.getBoundsInRoot())
+        entry.assert(hasContentDescription("Wi-Fi 強さ 4/4")).assert(hasContentDescription("Bluetooth"))
+            .assert(hasContentDescription("モバイル通信 強さ 3/4 4G"))
+        rule.onNodeWithTag("dock_cell_label", true).assertTextEquals("4G")
+        rule.onNodeWithTag("dock_wifi", true).assert(SemanticsMatcher.expectValue(WifiBars, 4))
+        rule.onNodeWithTag("dock_cell", true).assert(SemanticsMatcher.expectValue(CellBars, 3))
+        rule.onNode(hasAnyAncestor(hasTestTag("dock_status")) and hasClickAction(), true).assertDoesNotExist()
+        entry.performTouchInput { click() }
+        rule.onNodeWithTag("dock_settings").performClick()
+        rule.onNodeWithTag("dock_applist").performTouchInput { click() }
+        rule.onNodeWithTag("dock_applist").performTouchInput { longClick() }
+        rule.runOnIdle {
+            assertEquals(List(5) { "quick" } + listOf("device", "list", "long"), events)
         }
     }
 }
