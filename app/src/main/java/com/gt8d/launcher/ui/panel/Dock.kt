@@ -65,6 +65,16 @@ private val StatusRowGap = 8.dp
 val WifiBars = SemanticsPropertyKey<Int>("WifiBars")
 val CellBars = SemanticsPropertyKey<Int>("CellBars")
 
+@Composable
+internal fun BoardDock(state: PanelState, actions: PanelActions, showHome: Boolean) {
+    val quick = LocalBoardQuick.current
+    Dock(
+        state.dockStatus, state.dockApps, state.showCar, showHome, actions.onHome,
+        actions.onCar, actions.onAppList, actions.onAppListLongPress, actions.onLaunch,
+        state.settingsApp, actions.onSettings, onQuickSettings = quick?.toggle, quickOpen = quick?.open == true,
+    )
+}
+
 // 既存の位置引数と末尾ラムダは引き続き端末設定に渡す。
 @Composable
 fun Dock(
@@ -119,74 +129,76 @@ fun Dock(
         ) {
             DockStatusCard(status)
         }
-        Surface(
-            color = Palette.Background1,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().weight(1f, fill = false).testTag("dock_apps"),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+        BoardQuickBackground(Modifier.fillMaxWidth().weight(1f, fill = false)) { apps ->
+            Surface(
+                color = Palette.Background1,
+                shape = RoundedCornerShape(16.dp),
+                modifier = apps.testTag("dock_apps"),
             ) {
-                val visibleApps = dockApps.take(MAX_DOCK_APPS).filter { it.installed }
-                for (app in visibleApps) {
-                    DockAppButton(
-                        app = app,
-                        onLaunch = onLaunch,
-                    )
-                }
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val visibleApps = dockApps.take(MAX_DOCK_APPS).filter { it.installed }
+                    for (app in visibleApps) {
+                        DockAppButton(
+                            app = app,
+                            onLaunch = onLaunch,
+                        )
+                    }
 
-                if (settingsApp != null) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(DockTouch)
-                            .clickable(onClick = onSettings)
-                            .semantics { contentDescription = "設定" }.testTag("dock_settings"),
-                    ) {
-                        if (settingsApp.icon != null) {
-                            Image(settingsApp.icon, null, Modifier.size(DockAppIcon))
-                        } else {
-                            Icon(Icons.Default.Settings, null, Modifier.size(DockActionIcon)
-                                .testTag("dock_settings_fallback"), tint = Color.White)
+                    if (settingsApp != null) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(DockTouch)
+                                .clickable(onClick = onSettings)
+                                .semantics { contentDescription = "設定" }.testTag("dock_settings"),
+                        ) {
+                            if (settingsApp.icon != null) {
+                                Image(settingsApp.icon, null, Modifier.size(DockAppIcon))
+                            } else {
+                                Icon(Icons.Default.Settings, null, Modifier.size(DockActionIcon)
+                                    .testTag("dock_settings_fallback"), tint = Color.White)
+                            }
                         }
                     }
-                }
 
-                if (showHome) {
-                    DockIconButton(
-                        icon = Icons.Default.Home,
-                        contentDescription = "ホーム",
-                        tag = "dock_home",
-                        onClick = onHome,
-                    )
-                }
-
-                if (showCar) {
-                    DockIconButton(
-                        icon = Icons.Default.DirectionsCar,
-                        contentDescription = "車",
-                        tag = "dock_car",
-                        onClick = onCar,
-                    )
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(DockTouch)
-                        .combinedClickable(
-                            onClick = onAppList,
-                            onLongClick = onAppListLongPress,
+                    if (showHome) {
+                        DockIconButton(
+                            icon = Icons.Default.Home,
+                            contentDescription = "ホーム",
+                            tag = "dock_home",
+                            onClick = onHome,
                         )
-                        .testTag("dock_applist"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Apps,
-                        contentDescription = "アプリ一覧",
-                        tint = Color.White,
-                        modifier = Modifier.size(DockActionIcon),
-                    )
+                    }
+
+                    if (showCar) {
+                        DockIconButton(
+                            icon = Icons.Default.DirectionsCar,
+                            contentDescription = "車",
+                            tag = "dock_car",
+                            onClick = onCar,
+                        )
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(DockTouch)
+                            .combinedClickable(
+                                onClick = onAppList,
+                                onLongClick = onAppListLongPress,
+                            )
+                            .testTag("dock_applist"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Apps,
+                            contentDescription = "アプリ一覧",
+                            tint = Color.White,
+                            modifier = Modifier.size(DockActionIcon),
+                        )
+                    }
                 }
             }
         }

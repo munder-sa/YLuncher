@@ -107,7 +107,7 @@ internal fun BoardPlayer(
         artwork = now.artwork,
     )
     Box(
-        Modifier.fillMaxWidth().clip(BoardShape).background(BoardTile)
+        Modifier.fillMaxWidth().quickLine(QuickPlayerTop).clip(BoardShape).background(BoardTile)
             .testTag(if (video) "board_video" else "board_music"),
     ) {
         if (!video) {
@@ -136,7 +136,8 @@ internal fun BoardPlayer(
             verticalArrangement = if (homeVideo) Arrangement.Center else Arrangement.SpaceBetween,
         ) {
             if (!homeVideo) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().quickLine(QuickHeaderBottom, bottom = true),
+                    verticalAlignment = Alignment.CenterVertically) {
                     if (homeApp == null) {
                         BoardClock(requireNotNull(time), Dims.MinTouch, Modifier.weight(1f), compact = true)
                     } else {
@@ -184,13 +185,14 @@ internal fun BoardPlayer(
                     BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
                 }
             }
-            Column {
+            Column(if (splitVideo) Modifier.quickLine(QuickControlsTop) else Modifier) {
                 if (video && homeApp != null) {
                     OneLineText(homeApp.boardLabel, Modifier.fillMaxWidth().testTag("board_heading"),
                         color = BoardCaption, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(BoardGap))
                 }
-                if (!splitVideo) BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp)
+                if (!splitVideo) BoardMetadata(now, video, expanded, actions.onMediaAction, homeApp,
+                    Modifier.quickLine(QuickControlsTop, bottom = true))
                 if (duration != null) {
                     // 同じ曲のままでも再登録などで表示時のキーを持つ送信先が変わる。
                     // 親が持つ拡大状態はそのままに、進行中のドラッグだけを破棄する。
@@ -236,13 +238,14 @@ internal fun BoardEditButton(onClick: () -> Unit) {
 @Composable
 private fun BoardMetadata(
     now: NowPlaying, video: Boolean, expanded: Boolean, onAction: (MediaAction) -> Unit, homeApp: AppInfo?,
+    modifier: Modifier = Modifier,
 ) {
     // ホームの動画は見出しにアプリ名があるので、配信元の行には繰り返さない。
     val app = if (video && homeApp == null) videoAppName(now.pkg) else null
     val title = now.title.ifBlank { app ?: if (video) "タイトル未取得" else "曲名未取得" }
     val subtitle = (app?.takeUnless { it == title } ?: now.artist)
         ?.takeIf { it.isNotBlank() && (!video || (it != title && it != homeApp?.boardLabel)) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             MarqueeText(title, Modifier.fillMaxWidth(), tag = "board_title",
                 fontSize = if (expanded) 34.sp else 28.sp, fontWeight = FontWeight.Bold)

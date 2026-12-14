@@ -27,7 +27,7 @@ internal class BoardQuickActions(
     private val displayMode: BoardDisplayMode?,
     boardVisible: Boolean,
 ) {
-    private val displayItemKey: Any?
+    val displayItemKey: Any?
     private val musicPackage: String?
     private val lyricsEnabled = config.lyricsEnabled
     val lyrics: Boolean?
@@ -35,7 +35,9 @@ internal class BoardQuickActions(
     val reduceMotion = config.boardReduceMotion
 
     init {
-        val music = playback?.takeIf { boardVisible && config.boardEnabled && it.confirmedMusic }
+        val music = playback?.takeIf {
+            boardVisible && config.boardEnabled && it.confirmedMusic && it.displayItemKey != null
+        }
         val now = music?.nowPlaying
         displayItemKey = music?.displayItemKey
         musicPackage = now?.pkg

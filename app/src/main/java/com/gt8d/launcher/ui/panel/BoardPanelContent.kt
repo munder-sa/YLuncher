@@ -52,12 +52,14 @@ internal fun EditableBoardPanel(
     onSave: suspend (BoardLayout) -> Unit,
     apps: @Composable () -> Unit = {},
     canEditLower: () -> Boolean = { state.now == null },
+    quick: BoardQuickSource? = null,
     board: @Composable (onEdit: (Boolean) -> Unit) -> Unit,
 ) {
     val index = state.currentSetIndex
     val draft = rememberBoardDraft(index, state.sets.getOrNull(index - 1)?.id)
     EditableBoard(draft, layout, onSave, canEditLower) { edit ->
-        BoardPanelContent(state, actions, tab, onSelect, apps) { board(edit) }
+        BoardPanelContent(state, actions, tab, onSelect, apps,
+            quick = quick?.copy(editing = { draft.value != null })) { board(edit) }
     }
 }
 
@@ -97,37 +99,40 @@ internal fun BoardPanelContent(
     tab: BoardTab,
     onSelect: (BoardTab) -> Unit,
     apps: @Composable () -> Unit,
+    quick: BoardQuickSource? = null,
     board: @Composable () -> Unit,
 ) {
     val direction = if (state.placement == PanelPlacement.Left) LayoutDirection.Rtl else LayoutDirection.Ltr
-    CompositionLocalProvider(LocalLayoutDirection provides direction) {
-        Row(
-            Modifier.fillMaxSize().background(BoardBackground).padding(PanelGap),
-            horizontalArrangement = Arrangement.spacedBy(PanelGap),
-        ) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
-                    if (state.needsPermission) {
-                        PermissionBanner(state.missingPermissions, actions.onOpenPermissions)
-                    }
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        when (tab) {
-                            BoardTab.Board -> board()
-                            BoardTab.Apps -> apps()
-                            BoardTab.Sets -> PanelSetCards(
-                                state.sets, state.setAppInfo, state.currentSetIndex,
-                                actions.onOpenSet, actions.onNewSet, Modifier.fillMaxSize(),
-                                selectedBackground = BoardSelectionBackground,
-                            )
+    BoardQuickHost(quick, tab, direction == LayoutDirection.Rtl, state.boardReduceMotion, actions.onAppListLongPress) {
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            Row(
+                Modifier.fillMaxSize().background(BoardBackground).padding(PanelGap),
+                horizontalArrangement = Arrangement.spacedBy(PanelGap),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(PanelGap)) {
+                        if (state.needsPermission) {
+                            BoardQuickBackground {
+                                PermissionBanner(state.missingPermissions, actions.onOpenPermissions)
+                            }
                         }
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            BoardQuickBody {
+                                when (tab) {
+                                    BoardTab.Board -> board()
+                                    BoardTab.Apps -> apps()
+                                    BoardTab.Sets -> PanelSetCards(
+                                        state.sets, state.setAppInfo, state.currentSetIndex,
+                                        actions.onOpenSet, actions.onNewSet, Modifier.fillMaxSize(),
+                                        selectedBackground = BoardSelectionBackground,
+                                    )
+                                }
+                            }
+                        }
+                        BoardQuickBackground { BoardTabs(tab, state.boardReduceMotion, onSelect) }
                     }
-                    BoardTabs(tab, state.boardReduceMotion, onSelect)
+                    BoardDock(state, actions, showHome = true)
                 }
-                Dock(
-                    state.dockStatus, state.dockApps, state.showCar, showHome = true,
-                    actions.onHome, actions.onCar, actions.onAppList, actions.onAppListLongPress,
-                    actions.onLaunch, state.settingsApp, actions.onSettings,
-                )
             }
         }
     }

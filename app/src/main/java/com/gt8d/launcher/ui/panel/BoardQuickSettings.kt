@@ -55,6 +55,20 @@ private class QuickAction(
     val onClick: () -> Unit,
 )
 
+// 背面の入力を戻す時点も、表示と同じアニメーションから決める。
+@Composable
+internal fun rememberQuickProgress(visible: Boolean, immediate: Boolean): State<Float> {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(visible, immediate) {
+        val target = if (visible) 1f else 0f
+        if (immediate) progress.snapTo(target)
+        else if (progress.value != target) {
+            progress.animateTo(target, tween(if (visible) 160 else 120, easing = QuickEase))
+        }
+    }
+    return progress.asState()
+}
+
 /** 親は閉じるときも呼び出しを保ち、visible だけを切り替える。 */
 @Composable
 internal fun BoardQuickSettings(
@@ -68,17 +82,14 @@ internal fun BoardQuickSettings(
     onReduceMotion: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
+    displayItemKey: Any? = null,
+    hostProgress: State<Float>? = null,
 ) {
-    val progress = remember { Animatable(0f) }
-    val hasOpacity by remember { derivedStateOf { progress.value > 0f } }
-    if (!visible && !hasOpacity) return
     val immediate = boardMotionReduced(reduceMotion)
-    LaunchedEffect(visible, immediate) {
-        val target = if (visible) 1f else 0f
-        if (immediate) progress.snapTo(target)
-        else progress.animateTo(target, tween(if (visible) 160 else 120, easing = QuickEase))
-    }
-    if (!visible && immediate) return
+    val progress = hostProgress ?: rememberQuickProgress(visible, immediate)
+    val hasOpacity by remember(progress) { derivedStateOf { progress.value > 0f } }
+    // ホスト内では遮蔽とメニューを親が一緒に取り外す。
+    if (hostProgress == null && !visible && (immediate || !hasOpacity)) return
     val interactive = visible && (immediate || hasOpacity)
     val actions = buildList {
         if (artworkColor != null) {
@@ -109,21 +120,26 @@ internal fun BoardQuickSettings(
                 // 横に図柄と全角3文字を置けない幅だけ、図柄を文字の上へ移す。
                 val textWidth = with(LocalDensity.current) { QuickText.toDp() * 3 }
                 val stacked = itemWidth < QuickInset * 2 + QuickIcon + QuickGap + textWidth
+                // 操作領域を優先し、上下の余白だけを実際に余るピクセル数に収める。
+                val verticalPadding = with(LocalDensity.current) {
+                    val free = (constraints.maxHeight - Dims.MinTouch.roundToPx()).coerceAtLeast(0)
+                    minOf(QuickPadding, (free / 2).toDp())
+                }
                 val scroll = Modifier.fillMaxWidth().verticalScroll(rememberScrollState(), enabled = interactive)
                     .then(if (inner < Dims.MinTouch) {
                         Modifier.horizontalScroll(rememberScrollState(), enabled = interactive)
                             .width(Dims.MinTouch + QuickPadding * 2)
                     } else Modifier)
-                    .padding(QuickPadding)
+                    .padding(horizontal = QuickPadding, vertical = verticalPadding)
                 if (vertical) {
                     Column(scroll, verticalArrangement = Arrangement.spacedBy(QuickGap)) {
-                        for (action in actions) key(action.label) {
+                        for (action in actions) key(action.label, displayItemKey) {
                             QuickButton(action, interactive, stacked, Modifier.fillMaxWidth())
                         }
                     }
                 } else {
                     Row(scroll.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(QuickGap)) {
-                        for (action in actions) key(action.label) {
+                        for (action in actions) key(action.label, displayItemKey) {
                             QuickButton(action, interactive, stacked, Modifier.weight(1f).fillMaxHeight())
                         }
                     }

@@ -275,14 +275,16 @@ internal fun PanelScreen(
 
     if (homeWide) {
         val appInfo: (String) -> AppInfo = { apps.info(it) }
-        val boardContent: (@Composable () -> Unit)? = if (!homeBoard) null else {
+        val playback = if (homeBoard) rememberBoardBinding(splitMemory = null) else null
+        val boardContent: (@Composable () -> Unit)? = if (playback == null) null else {
             {
                 BoundMusicBoard(state, actions, elapsedRealtime,
-                    playback = rememberBoardBinding(splitMemory = null), homeAppInfo = appInfo)
+                    playback = playback, homeAppInfo = appInfo)
             }
         }
         HomeWideContent(state, actions, config, appInfo, currentIndex,
             onOpen = { AppGraph.runner.open(it) }, onNewSet = onNewSet, homeAppRowState = homeAppRowState,
+            quick = if (homeBoard) quickSource(playback, null) else null,
             boardContent = boardContent)
     } else {
         val panelState = state.copy(view = view,
@@ -305,6 +307,7 @@ internal fun PanelScreen(
                         iconFor = { pkg -> apps.info(pkg).icon }, onLaunch = launchEntry)
                 },
                 canEditLower = { playback?.value?.let { it.now == null } == true },
+                quick = quickSource(playback, displayMode) { board.selected == tab && !showAppList },
             ) { onEdit ->
                 if (playback != null) {
                     BoundMusicBoard(panelState, panelActions, elapsedRealtime, config.boardLayout, onEdit, playback,
@@ -331,6 +334,20 @@ internal fun PanelScreen(
     }
 }
 
+private fun quickSource(
+    playback: androidx.compose.runtime.State<BoardPanelBinding?>?,
+    displayMode: BoardDisplayMode?,
+    available: () -> Boolean = { true },
+) = BoardQuickSource(
+    config = { AppGraph.latestConfig.value },
+    playback = playback,
+    displayMode = displayMode,
+    phase = AppGraph.boot.phase,
+    opening = AppGraph.runner.opening,
+    save = { AppGraph.config.update(it) },
+    available = available,
+)
+
 private suspend fun saveBoardLayout(layout: BoardLayout) {
     AppGraph.config.update { it.copy(boardLayout = layout) }
 }
@@ -347,41 +364,45 @@ internal fun HomeWideContent(
     onOpen: (Int) -> Unit,
     onNewSet: () -> Unit,
     homeAppRowState: LazyListState = rememberLazyListState(),
+    quick: BoardQuickSource? = null,
     boardContent: (@Composable () -> Unit)? = null,
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val playerWidth = PanelLayout.homePlayerWidthDp(maxWidth.value)
-        Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                val clockHeight = maxHeight * 0.22f
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    if (state.needsPermission) {
-                        PermissionBanner(state.missingPermissions, actions.onOpenPermissions)
+    val source = quick?.takeIf { config.boardEnabled && boardContent != null }
+    BoardQuickHost(source, BoardTab.Board, false, state.boardReduceMotion, actions.onAppListLongPress) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val playerWidth = PanelLayout.homePlayerWidthDp(maxWidth.value)
+            Row(Modifier.fillMaxSize().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                BoardQuickBackground(Modifier.weight(1f).fillMaxHeight()) { left ->
+                    BoxWithConstraints(left) {
+                        val clockHeight = maxHeight * 0.22f
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            if (state.needsPermission) {
+                                PermissionBanner(state.missingPermissions, actions.onOpenPermissions)
+                            }
+                            val clockCompositionObserver = LocalClockCompositionObserver.current
+                            androidx.compose.runtime.SideEffect { clockCompositionObserver() }
+                            HomeClockHeader(clockHeight, weather = state.weather)
+                            HomeSetCards(config.screenSets, appInfo, currentIndex, onOpen, onNewSet,
+                                Modifier.fillMaxWidth().weight(1f),
+                                selectedBackground = if (config.boardEnabled && boardContent != null) {
+                                    Color(0xFF353535)
+                                } else Palette.Background1)
+                            com.gt8d.launcher.ui.home.HomeAppRow(
+                                state.panelApps.take(MAX_PANEL_APPS), actions.onLaunch, actions.onAdd,
+                                Modifier.fillMaxWidth(), state = homeAppRowState)
+                        }
                     }
-                    val clockCompositionObserver = LocalClockCompositionObserver.current
-                    androidx.compose.runtime.SideEffect { clockCompositionObserver() }
-                    HomeClockHeader(clockHeight, weather = state.weather)
-                    HomeSetCards(config.screenSets, appInfo, currentIndex, onOpen, onNewSet,
-                        Modifier.fillMaxWidth().weight(1f),
-                        selectedBackground = if (config.boardEnabled && boardContent != null) {
-                            Color(0xFF353535)
-                        } else Palette.Background1)
-                    com.gt8d.launcher.ui.home.HomeAppRow(
-                        state.panelApps.take(MAX_PANEL_APPS), actions.onLaunch, actions.onAdd,
-                        Modifier.fillMaxWidth(), state = homeAppRowState)
                 }
+                val player = Modifier.width(playerWidth.dp).fillMaxHeight()
+                if (boardContent != null) {
+                    Box(player.testTag("home_player")) { BoardQuickBody(boardContent) }
+                } else {
+                    HomeMiniPlayer(state.now, state.idleApp, state.position, appInfo, actions.onMediaAction,
+                        actions.onSeek, actions.onLaunch, player, lyrics = state.lyrics,
+                        lyricsEnabled = state.lyricsEnabled, onToggleLyrics = actions.onToggleLyrics)
+                }
+                BoardDock(state, actions, showHome = false)
             }
-            val player = Modifier.width(playerWidth.dp).fillMaxHeight()
-            if (boardContent != null) {
-                Box(player.testTag("home_player")) { boardContent() }
-            } else {
-                HomeMiniPlayer(state.now, state.idleApp, state.position, appInfo, actions.onMediaAction,
-                    actions.onSeek, actions.onLaunch, player, lyrics = state.lyrics,
-                    lyricsEnabled = state.lyricsEnabled, onToggleLyrics = actions.onToggleLyrics)
-            }
-            Dock(state.dockStatus, state.dockApps, state.showCar, showHome = false, actions.onHome,
-                actions.onCar, actions.onAppList, actions.onAppListLongPress, actions.onLaunch,
-                state.settingsApp, actions.onSettings)
         }
     }
 }

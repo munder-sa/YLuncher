@@ -1,0 +1,10 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/PanelScreen.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelContent.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPlayer.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardQuickSettings.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardQuickActions.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/MusicBoard.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPanelBinding.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/Dock.kt
+create app/src/main/java/com/gt8d/launcher/ui/panel/BoardQuickHost.kt
+create app/src/test/java/com/gt8d/launcher/ui/panel/BoardQuickIntegrationTest.kt
