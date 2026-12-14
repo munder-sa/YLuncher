@@ -10,6 +10,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -141,6 +142,45 @@ class BoardQuickIntegrationTest : BoardComposeTest() {
         assertEquals(seek, bounds("board_seek"))
         assertEquals(original, screenPixels().brightPixels(strip))
         assertTrue(events.isEmpty())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun splitSetsMenuCoversTheWhiteBorderAndKeepsTheNextRowInPlace() {
+        val state = PanelState(null, null, panelApps = emptyList(), dockApps = listOf(info("dock")),
+            dockStatus = DockStatus(true, null), showCar = false, needsPermission = false,
+            placement = PanelPlacement.Right, sets = saved.screenSets, currentSetIndex = 1, setAppInfo = info)
+        val quick = BoardQuickSource({ saved }, playback, mode, phase, opening, save = {})
+        host {
+            Box(Modifier.size(506.dp, height).testTag("screen")) {
+                BoardPanelContent(state, actions, BoardTab.Sets, {}, apps = {}, quick = quick, board = {})
+            }
+        }
+        val origin = bounds("screen").topLeft
+        val first = bounds("panel_set_set1").translate(-origin)
+        val second = bounds("panel_set_set2").translate(-origin)
+        val before = screenPixels()
+        val top = bounds("panel_sets").translate(-origin).top.roundToInt()
+        val columns = first.left.roundToInt() until first.right.roundToInt()
+        assertEquals(Color.White, before[first.center.x.roundToInt(), top + 1])
+        assertTrue(before.brightPixels(bounds("panel_set_set2")).isNotEmpty())
+
+        toggle()
+        val popup = bounds(menu).translate(-origin)
+        assertTrue(top + 1 < popup.top && popup.bottom <= second.top)
+        val open = screenPixels()
+        for (x in columns) {
+            for (y in top until popup.top.roundToInt()) assertEquals(BoardBackground, open[x, y])
+            for (y in popup.bottom.roundToInt() until second.bottom.roundToInt()) assertEquals(before[x, y], open[x, y])
+        }
+
+        tap(second.center)
+        node(menu).assertDoesNotExist()
+        assertEquals(first, bounds("panel_set_set1").translate(-origin))
+        assertEquals(second, bounds("panel_set_set2").translate(-origin))
+        val closed = screenPixels()
+        for (x in columns) {
+            for (y in top until first.bottom.roundToInt()) assertEquals(before[x, y], closed[x, y])
+        }
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)

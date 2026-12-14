@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -207,6 +208,7 @@ internal fun BoardQuickBody(content: @Composable () -> Unit) {
         content()
         return
     }
+    val listVisible = !layer.boardVisible
     Layout(modifier = Modifier.fillMaxSize().clipToBounds(), content = {
         Box(if (layer.blocking) HiddenBackground else Modifier) {
             // 閉じている間はホストの更新でプレイヤーの文字を再構成しない。
@@ -215,15 +217,14 @@ internal fun BoardQuickBody(content: @Composable () -> Unit) {
         if (layer.blocking) {
             Spacer(layer.shield())
             Spacer(Modifier.background(BoardBackground).testTag("board_quick_page"))
+            if (listVisible) Spacer(Modifier.background(BoardBackground))
             QuickMenu(layer)
         }
     }) { children, constraints ->
         val body = children.first().measure(constraints)
         val shield = children.getOrNull(1)?.measure(constraints)
-        val page = children.getOrNull(2)?.measure(constraints)
-        val popup = children.getOrNull(3) ?: return@Layout layout(body.width, body.height) {
-            body.place(0, 0)
-        }
+        val popup = children.getOrNull(if (listVisible) 4 else 3)
+            ?: return@Layout layout(body.width, body.height) { body.place(0, 0) }
         // 本文の座標だけで表示範囲を決め、メニューの余白はその範囲に合わせる。
         val top = body[QuickPlayerTop]
         val header = body[QuickHeaderBottom].takeUnless { it == AlignmentLine.Unspecified } ?: 0
@@ -236,10 +237,16 @@ internal fun BoardQuickBody(content: @Composable () -> Unit) {
         val gap = if (header == 0) 10.dp else 28.dp
         val y = if (fullPage) (body.height - menu.height) / 2
             else header + minOf(gap.roundToPx(), (available - menu.height) / 2)
+        val cover = when {
+            fullPage -> children[2].measure(constraints)
+            // 一覧は上の余白とメニューの角の裏まで隠し、下の行は元の位置に残す。
+            listVisible -> children[3].measure(Constraints.fixed(body.width, y + menu.height))
+            else -> null
+        }
         layout(body.width, body.height) {
             body.place(0, 0)
             shield?.place(0, 0)
-            if (fullPage) page?.place(0, 0)
+            cover?.place(0, 0)
             menu.place(0, y)
         }
     }
