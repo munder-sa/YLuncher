@@ -1,0 +1,4 @@
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardPlayer.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardQuickHost.kt
+write app/src/main/java/com/gt8d/launcher/ui/panel/BoardQuickSettings.kt
+write app/src/test/java/com/gt8d/launcher/ui/panel/BoardQuickIntegrationTest.kt

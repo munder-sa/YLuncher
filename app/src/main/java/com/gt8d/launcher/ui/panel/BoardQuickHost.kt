@@ -208,7 +208,10 @@ internal fun BoardQuickBody(content: @Composable () -> Unit) {
         return
     }
     Layout(modifier = Modifier.fillMaxSize().clipToBounds(), content = {
-        Box(if (layer.blocking) HiddenBackground else Modifier) { content() }
+        Box(if (layer.blocking) HiddenBackground else Modifier) {
+            // 閉じている間はホストの更新でプレイヤーの文字を再構成しない。
+            CompositionLocalProvider(LocalBoardQuick provides layer.takeIf { it.blocking }, content = content)
+        }
         if (layer.blocking) {
             Spacer(layer.shield())
             Spacer(Modifier.background(BoardBackground).testTag("board_quick_page"))

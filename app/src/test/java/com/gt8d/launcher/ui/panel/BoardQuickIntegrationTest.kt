@@ -1,5 +1,6 @@
 package com.gt8d.launcher.ui.panel
 
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -8,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -28,7 +31,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w1400dp-h1000dp-mdpi")
@@ -56,11 +61,11 @@ class BoardQuickIntegrationTest : BoardComposeTest() {
         onSettings = { events += "device" }, onNewSet = { events += "new" },
     )
 
-    private fun screen(side: PanelPlacement? = null) = host {
+    private fun screen(side: PanelPlacement? = null, needsPermission: Boolean = side != null) = host {
         val home = side == null
         val state = PanelState(null, null, panelApps = listOf(info("app")), dockApps = listOf(info("dock")),
             dockStatus = DockStatus(true, null), settingsApp = info("device"), showCar = false,
-            needsPermission = !home, placement = side, lyricsEnabled = saved.lyricsEnabled,
+            needsPermission = needsPermission, placement = side, lyricsEnabled = saved.lyricsEnabled,
             boardReduceMotion = saved.boardReduceMotion)
         val quick = BoardQuickSource({ saved }, playback, if (home) null else mode, phase, opening,
             save = { update ->
@@ -99,6 +104,56 @@ class BoardQuickIntegrationTest : BoardComposeTest() {
     private fun toggle() = node("dock_status").performTouchInput { click() }
     private fun choose(label: String) = rule.onNodeWithText(label).performTouchInput { click() }
     private fun tap(point: Offset) = node("screen").performTouchInput { click(point) }
+
+    private fun screenPixels() = node("screen").drawPanelPixels(rule,
+        controller.get().findViewById<View>(android.R.id.content))
+
+    private fun PixelMap.brightPixels(area: Rect): Set<Int> {
+        val rect = area.translate(-bounds("screen").topLeft)
+        return buildSet {
+            for (y in rect.top.roundToInt() until rect.bottom.roundToInt()) {
+                for (x in rect.left.roundToInt() until rect.right.roundToInt()) {
+                    if (this@brightPixels[x, y].red > .6f) add(y * width + x)
+                }
+            }
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun splitMenuHidesArtistBelowItsEdgeAndRestoresTheSamePixelsOnDismiss() {
+        height = 641.dp
+        playback.value = binding(music.copy(nowPlaying = song.copy(artist = "Haru")))
+        screen(PanelPlacement.Right, needsPermission = false)
+        node("music_board").assertWidthIsEqualTo(405.dp)
+        val artist = bounds("board_subtitle")
+        val seek = bounds("board_seek")
+        val before = screenPixels()
+        toggle()
+        val edge = bounds(menu).bottom
+        assertTrue("artist=$artist edge=$edge seek=$seek", artist.top < edge && edge < artist.bottom)
+        val strip = Rect(artist.left, edge, artist.right, seek.top)
+        val original = before.brightPixels(strip)
+        assertTrue(original.isNotEmpty())
+        assertTrue(screenPixels().brightPixels(strip).isEmpty())
+        tap(seek.center)
+        node(menu).assertDoesNotExist()
+        assertEquals(artist, bounds("board_subtitle"))
+        assertEquals(seek, bounds("board_seek"))
+        assertEquals(original, screenPixels().brightPixels(strip))
+        assertTrue(events.isEmpty())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun homeMenuKeepsTheTitleVisibleBelowIt() {
+        height = 641.dp
+        screen()
+        val title = bounds("board_title")
+        val original = screenPixels().brightPixels(title)
+        assertTrue(original.isNotEmpty())
+        toggle()
+        assertTrue(bounds(menu).bottom <= title.top)
+        assertEquals(original, screenPixels().brightPixels(title))
+    }
 
     @Test fun wideHomeKeepsLeftColumnAndRoutesOnlyTheChosenAction() {
         screen()

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -64,6 +65,11 @@ private fun Modifier.lyricsHeight(target: Dp, resize: BoardResize?, plain: Boole
         }
     }.height(target)
 }
+
+// blocking は閉じる進捗が 0 になるまで続く。行の寸法と歌詞の同期を保ち、描画だけを止める。
+@Composable
+private fun Modifier.hideBehindQuickMenu(): Modifier =
+    if (LocalBoardQuick.current?.blocking == true) drawWithContent {} else this
 
 @Composable
 internal fun BoardPlayer(
@@ -174,8 +180,8 @@ internal fun BoardPlayer(
                     val extra = if (homeApp != null) (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f) else 0f
                     val reserved = if (duration != null) 360.dp + 96.dp * extra else 264.dp + 72.dp * extra
                     LyricsPane(paneLyrics, now,
-                        Modifier.fillMaxWidth().lyricsHeight(maxOf(120.dp, height - reserved), resize,
-                            plain = paneLyrics is LyricsState.Plain))
+                        Modifier.hideBehindQuickMenu().fillMaxWidth()
+                            .lyricsHeight(maxOf(120.dp, height - reserved), resize, plain = paneLyrics is LyricsState.Plain))
                 }
             }
             if (splitVideo) {
@@ -245,7 +251,8 @@ private fun BoardMetadata(
     val title = now.title.ifBlank { app ?: if (video) "タイトル未取得" else "曲名未取得" }
     val subtitle = (app?.takeUnless { it == title } ?: now.artist)
         ?.takeIf { it.isNotBlank() && (!video || (it != title && it != homeApp?.boardLabel)) }
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val row = if (homeApp == null && !expanded) modifier.hideBehindQuickMenu() else modifier
+    Row(row.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             MarqueeText(title, Modifier.fillMaxWidth(), tag = "board_title",
                 fontSize = if (expanded) 34.sp else 28.sp, fontWeight = FontWeight.Bold)
