@@ -1,6 +1,6 @@
 # YLuncher 共有引き継ぎ
 
-最終更新: 2026-12-14 (JST)
+最終更新: 2026-12-15 (JST)
 
 ## 書き方の決まり
 
@@ -9,10 +9,11 @@
 - 各節には Task・変更理由・実行コマンド・テスト件数/失敗件数・ログの場所・コミット・実機の版・未確認事項を残す。認証情報は書かない。
 - 交代の手順は `AGENTS.md` の「交代」。Codex 暫定司令塔の時期(2026-11-04〜11-06)の古い記録は `docs/archive/HANDOFF-2026-11-04.md`(更新しない)。
 
-## 今の状態(2026-12-14 時点)
+## 今の状態(2026-12-15 時点)
 
 - **担当: Codex 司令塔**（2026-12-12、ユーザーがこの会話で指名）。
-- **正式版 v4.1.0 公開済み（版127、2026-12-14、Task 410〜440）**。横広ホームと分割の操作をそろえ、曲送りとタブ往復で歌詞を維持。利用者のβ3確認後、`7638681` をmainに取り込み、`v4.1.0-release` と[GitHub Release](https://github.com/munder-sa/YLuncher/releases/tag/v4.1.0-release)を公開。全5,766件と資料用の3件が成功。GT8Dは本体・中継ともに正式版。セット2のホーム、一時停止、設定を維持。再取得した3点と実機の両APKを照合済み。公開作業は完了。
+- **GT8Dシステム補助 2.0.0（版7、2026-12-15、Task 459）**。[正式版](https://github.com/munder-sa/YLuncher/releases/tag/gt8d-system-guard-v2.0.0-release)を公開し、GT8Dのβ2に上書きした。ステータスバー非表示とIPv6補助はともにオン。セット3のYouTubeとGoogleマップは上端0pxから高さ954pxまで表示。ワイヤレスデバッグとYLuncherの設定を維持した。[使い方と戻し方](../GT8D-IPv6-Guard/README.md) ／ [検証範囲](../GT8D-IPv6-Guard/docs/verification.md)
+- **YLuncher本体・パネル中継は[v4.1.0](https://github.com/munder-sa/YLuncher/releases/tag/v4.1.0-release)（版127）のまま**。GitHubのLatestもv4.1.0。2026-12-14に公開した `7638681` から両アプリの変更はない。補助アプリだけを更新できる。
 - **ホームと分割の使い方（2026-12-14）**。新しいパネルの通信表示から[歌詞や曲の色](board.md#通信表示から選ぶ)を選ぶ。アプリ・セットタブ、待機や動画では「動きを減らす」。既定は白で追加設定2件ともオフ。v4の設定は上書きで引き継ぐ。[仮想端末の検証](performance/2026-12-14-v4-1-home-board.md)と[GT8Dの実測](performance/2026-12-14-v4-1-gt8d.md)で、連続操作時の描画にはばらつきあり。
 - **画面の資料（2026-12-14）**。[5つの場面](board.md#帰り道に一曲)と[編集デモの使い方](README.md#ブラウザで試す)を案内。説明用の画像はβ3と架空のデータ。GitHub Pagesは操作モック専用の `gh-pages` ルートから配信し、Android用の公開とは分ける。
 
@@ -72,6 +73,16 @@
 </details>
 
 # 記録(新しい順)
+
+## Task 459　GT8Dシステム補助 2.0.0 正式公開（2026-12-15）
+
+- ユーザーの指定でβ2（版6）から正式版（版7）へ更新。YLuncher v4.1.0の公開記録 `3e29581` を起点に補助アプリとPC用復旧ツールを `b283bf6` に取り込んだ。`CODEX_MODEL=gpt-6.2-sol CODEX_REASONING_EFFORT=medium codex-run tasks/459-gt8d-guard-release-200.md` で委譲。許可したマニフェストの1行だけを変更し、版と資料を `e8e4a30` にまとめた。
+- `python3 -I -B GT8D-IPv6-Guard/build.py` で署名付きAPKを作成。`javac --release 8 -Xlint:all -Werror` 成功。シェル13件、判定79件、無線デバッグ9件、起動通知8件、PCツール26件、計135件成功。失敗0。[コマンドと結果](../GT8D-IPv6-Guard/docs/verification.md#開発時の検証)。WindowsでもZIPを展開し、8ファイルのハッシュと `height.py status` の0.0dip表示を確認した。
+- `adb install -r` でGT8Dの補助アプリだけを上書き。`dumpsys package`、`cmd overlay lookup`、`dumpsys window`、`ip -6 rule show`、`dumpsys jobscheduler` で版7、上端0px、対象ルール1件、更新直後の再確認後に定期確認8012だけが残ることを確認。設定本体と1世代バックアップは各々の更新前と一致した。
+- `env GRADLE_OPTS='-Dorg.gradle.project.kotlin.compiler.execution.strategy=in-process -Dorg.gradle.workers.max=2' codex-verify tasks/459-gt8d-guard-release-200.md` 成功。Debug・Releaseそれぞれ本体2,874件、中継9件、計5,766件。失敗・スキップ0。XMLのテスト名をv4.1.0と全件照合した。最初のDebugでは `PanelActivityTest` のアイコン取得1件、次は `HomeBoardBindingTest` の表示待ち5件が失敗。各クラス単独で41件・15件成功。並列数を2に下げた全体検証でも成功した。コード、期待値、待ち時間は変更していない。原因は未特定。
+- `git push --atomic` でmainと `gt8d-system-guard-v2.0.0-release` を `e8e4a30` にそろえ、`gh.exe release create --verify-tag --draft --latest=false` で3点を添付。下書きで本文・タグ・配布物を照合し、`gh.exe release edit --draft=false --prerelease=false --latest=false` で09:17（JST）に正式公開。Release IDは482483800。GitHub APIと未ログインの転送先でLatestはv4.1.0（ID 481265073）と確認。公開後のmain更新はこの記録のみ。
+- `gh.exe release download` と未ログインの `curl` で再取得し、`cmp` と `sha256sum -c SHA256SUMS.txt` で配布元と一致。公開APK、ZIP内のAPK、実機のAPKも一致。`apksigner verify --print-certs`、`aapt2 dump badging`、`zipalign -c 4` 成功。証明書、権限、実行コード、資源、同梱スクリプトはβ2と同じ。公開ページ、3ファイル、画像2点、資料6点のHTTP 200を確認。ログと再取得物は `build/verification/gt8d-system-guard-v2.0.0/`。
+- 正式版では本体を再起動していない。起動時の実機確認はβ1、上端の往復とPCからの再接続はβ2、処理中の無線デバッグ切り替えは自動テストで確認。次の通常起動で不具合が出たら、補助アプリを開く前に起動時の `height boot` と無線デバッグ設定を照合する。
 
 ## Task 439〜440　v4.1.0 正式公開と再照合（2026-12-14）
 
